@@ -251,7 +251,12 @@ class CreateLabel extends Action {
 		$provider = $shipment->get_shipping_provider_instance();
 
 		if ( ! $check && $provider && is_a( $provider, '\Vendidero\Shiptastic\Interfaces\ShippingProviderAuto' ) ) {
-			$fields = $provider->get_label_fields( $shipment );
+			$fields = \Vendidero\Shiptastic\Warehouse\Returns::with_label_shipment(
+				$shipment,
+				function () use ( $provider, $shipment ) {
+					return $provider->get_label_fields( $shipment );
+				}
+			);
 
 			if ( ! is_wp_error( $fields ) ) {
 				$data['canEdit'] = true;

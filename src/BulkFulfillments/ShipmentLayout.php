@@ -299,7 +299,7 @@ class ShipmentLayout {
 		foreach ( $order_shipment->get_backordered_items_left_for_shipping() as $order_item_id => $data ) {
 			$product = $order_shipment->get_order_item_product( $data['item'] );
 
-			if ( wc_stc_get_product_location_name( $product ) !== $item->get_location() ) {
+			if ( \Vendidero\Shiptastic\Warehouse\Orders::get_item_location_name( $data['item'], $order_shipment->get_order() ) !== $item->get_location() ) {
 				continue;
 			}
 
@@ -426,12 +426,14 @@ class ShipmentLayout {
 			$data['items'][] = array_merge(
 				self::get_item_data( $order_shipment, $order_item, $inner_box ),
 				array(
-					'total'       => ( isset( $totals[ $line_key ] ) ? $totals[ $line_key ] : 0 ) + ( isset( $left[ $line_key ] ) ? $left[ $line_key ]['available'] : 0 ),
-					'backordered' => isset( $left[ $line_key ] ) ? $left[ $line_key ]['backordered'] : 0,
-					'product_id'  => isset( $locations[ $line_key ] ) ? $locations[ $line_key ]['product_id'] : 0,
-					'location'    => isset( $locations[ $line_key ] ) ? $locations[ $line_key ]['location'] : '',
-					'warehouse'   => isset( $locations[ $line_key ] ) ? $locations[ $line_key ]['warehouse'] : '',
-					'sort'        => isset( $locations[ $line_key ] ) ? $locations[ $line_key ]['sort'] : '99999|~',
+					'total'           => ( isset( $totals[ $line_key ] ) ? $totals[ $line_key ] : 0 ) + ( isset( $left[ $line_key ] ) ? $left[ $line_key ]['available'] : 0 ),
+					'backordered'     => isset( $left[ $line_key ] ) ? $left[ $line_key ]['backordered'] : 0,
+					'product_id'      => isset( $locations[ $line_key ] ) ? $locations[ $line_key ]['product_id'] : 0,
+					'location'        => isset( $locations[ $line_key ] ) ? $locations[ $line_key ]['location'] : '',
+					'warehouse'       => isset( $locations[ $line_key ] ) ? $locations[ $line_key ]['warehouse'] : '',
+					// Lines from several warehouses: the line's warehouse.
+					'warehouse_title' => isset( $locations[ $line_key ] ) ? $locations[ $line_key ]['warehouse_title'] : '',
+					'sort'            => isset( $locations[ $line_key ] ) ? $locations[ $line_key ]['sort'] : '99999|~',
 				)
 			);
 		}

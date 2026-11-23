@@ -7,6 +7,87 @@ Nothing is released yet, so the DB schema, scripts and classes may be replaced f
 
 ---
 
+## New before release
+
+- We'd like to rework the warehouse implementation on a per-product basis. Products should be able to "live" in multiple
+  warehouses. Allow warehouses to be  bound to shipping zones. The default woo stock product option should be treated as the stock
+  available for the default warehouse. Optionally, allow setting up stock on a per-warehouse basis for the product. The location need
+  to be set on a per-warehouse basis too.
+
+### Multi-warehouse products (design, replaces §3.6 groups and the single product warehouse; all in free)
+
+Decisions: Woo stock = total across warehouses; one line ships from one warehouse (first with enough stock); warehouse
+groups are removed; everything in the free plugin.
+
+- **Warehouses** (no groups): each warehouse is a location of its own: sender address (optional override of the shipper
+  address), backorder setting, storage location schema, **priority** (the existing sort order) and **shipping zones**
+  it serves (none selected = all zones). One warehouse is the **default warehouse** (setting, created on install as
+  "Main warehouse" from the shipper address); shipments and orders without a warehouse (`''`) resolve to it.
+- **Products** (`_stc_warehouses` meta: warehouse name => stock, location): every shipping product lives in the default
+  warehouse plus any number of additional warehouses, each with an optional **stock** (empty = not tracked, i.e.
+  available) and a **storage location** (validated against that warehouse's schema). Variations have their own stock
+  per warehouse, storage locations inherit from the parent unless overridden (as today).
+- **Stock**: WooCommerce's stock stays the **total**. The default warehouse's share is derived: total minus the stock of
+  the other (tracked) warehouses, never below 0 (saving a total lower than the other warehouses' sum shows a notice).
+  Products not managing stock: every warehouse counts as available.
+- **Allocation** (`Warehouse\Allocation`): candidates = the product's warehouses serving the destination's shipping
+  zone (Woo's zone matching), by priority; the first having the line's full quantity ships the line, otherwise the
+  highest-priority candidate (the rest is a backorder, §3.7). No candidate serves the zone: the default warehouse.
+  Filterable.
+- **Cart/checkout**: packages are split by allocated warehouse (instead of location/group), then by provider as today.
+  The allocated warehouse is stored on the order item (`_stc_warehouse`) and the shipping line (`_location`).
+- **Stock changes**: Woo reduces/restores the total as usual; additionally the allocated (non-default, tracked)
+  warehouse's stock is reduced on `woocommerce_reduce_order_item_stock` and restored when Woo restores stock.
+- **Orders/shipments/fulfillment**: `split_items_by_location()` uses the order item's warehouse (admin/REST/legacy orders
+  without one: allocation against the shipping address). Shipment `location` = warehouse name, shipment items keep
+  their warehouse snapshot. Pick lists, queue location filters and the app use the item's warehouse and its storage
+  location.
+- **Migration** (dev data only, nothing released): `_warehouse_name` + `_warehouse_location` become the product's
+  warehouse entry; grouped warehouses take over their group's address and backorder setting; groups are deleted;
+  shipments/queue rows with a group as location point to its first warehouse.
+- **UI**: Warehouses list (priority by drag & drop, default marker, zones), warehouse page (zones, address, backorders,
+  schema); product "Shipping" tab: table of warehouses (default first: stock derived/read-only, location; additional:
+  add/remove, stock, location); variations: stock per warehouse.
+
+Order of work: 1. model + migration (warehouses, default, zones, product meta), 2. stock + allocation, 3. cart/order/
+shipment integration, 4. admin UI (warehouses, product, variations), 5. fulfillment/pick list adjustments, 6. tests.
+
+Status (2026-11-23): ✅ 1-4 and the pick list (5) implemented and tested (`Warehouse\Stock`, `Warehouse\Allocation`,
+`Warehouse\Orders`, `Warehouse\Migration`, tests/unit-tests/warehouses.php). The default warehouse keeps the location
+key `''` (packages, shipments, queue), so single-warehouse shops are unchanged. Open:
+- Admin UI not yet checked in the browser (warehouse list/page, product + variation tables).
+- ✅ Products may leave the default warehouse (default row unchecked, `_stc_exclude_default_warehouse` on the parent,
+  variations follow; only while the product lives in another warehouse): no default stock, never allocated there,
+  zones none of its warehouses serve fall back to its highest-priority warehouse.
+- ✅ Warehouse stock follows WooCommerce's stock record of each order item (`_reduced_stock`, synced whenever an order
+  item is saved): placing, cancelling, admin quantity edits/removed lines, restocked refunds. Allocating at the first
+  reduction counts the line's quantity as still available (WooCommerce reduced the total already).
+- ✅ Warehouse fulfillment type (the former "Type": self → Internal fulfillment, external → External fulfillment, new:
+  Dropship), `Warehouse::is_internal()`. External fulfillment/dropship packages are not queued (no fulfillment app,
+  pick lists, picking list PDFs); changing a type re-syncs the queue. Hand-off (`Warehouse\Handoff`): once an order
+  needs fulfillment their shipments are created (processing) and handed off asynchronously: "Warehouse hand-off"
+  e-mail (`WC_STC_Email_Warehouse_Handoff`, items + shipping address, dropship wording) to the warehouse's hand-off
+  recipients, order note, shipment → ready for shipping, once per shipment (`_handoff_date`). Manually created
+  shipments are handed off once processing/ready for shipping. No storage locations for non-internal warehouses.
+  Reporting back (`Handoff::report_shipped()`: tracking number, provider, shipped, order note, customer notified as
+  usual): a no-login report link per shipment in the hand-off e-mail (`Warehouse\ShipmentReport`,
+  `?stc-shipment-report={id}&token={secret}`), a CSV tracking import (`Admin\TrackingImport`, WooCommerce →
+  Shipments → "Import tracking numbers": shipment or order number, tracking number, provider; header row optional),
+  REST (`wc/v3/shipments?warehouse={name}&status=ready-for-shipping`, `warehouse` field; update via the existing
+  shipment endpoint). Returns (`Warehouse\Returns`): your return address by default (also dropship); warehouses may
+  receive their returns themselves ("Returns go to this warehouse", requires a custom address), applied once all
+  items of a return come from such a warehouse. Labels: while a label form is built or a label created
+  (`Warehouse\Returns::with_label_shipment()`, entry points Shipment::get_label_settings_html()/create_label() and the
+  app's create label step) the provider's return address (filter `woocommerce_shiptastic_shipping_provider_address_data`,
+  e.g. DHL inlay returns) is the warehouse's address for shipments whose returns go to their warehouse. Later:
+  carrier/3PL API connectors.
+- ✅ Shiptastic Pro: picking list PDFs have one line per warehouse and product (the shipment item's warehouse) with
+  the product's storage location within that warehouse. Inner boxes are stored in the product's box warehouse (its
+  first internal fulfillment warehouse, `Helper::get_product_box_warehouse_name()`): box locations are validated
+  there and only used when picking there (app pick lists and picking lists).
+- ✅ Fulfillment app: pick lines name their warehouse in case an order's lines come from several warehouses (online and
+  offline pick lists); queue/report labels name the default warehouse once there are several warehouses.
+
 ## 1. Goals (original brief)
 
 - **One loop**: a single, regularly synced, FIFO queue of orders that are ready to ship. All workflows work on this queue,

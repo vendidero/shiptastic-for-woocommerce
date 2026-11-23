@@ -47,16 +47,20 @@ class Warehouse extends WC_Data {
 	 * @var array
 	 */
 	protected $data = array(
-		'date_created'     => null,
-		'order'            => 0,
-		'type'             => '',
-		'description'      => '',
-		'title'            => '',
-		'name'             => '',
-		'group'            => '',
-		'address'          => array(),
-		'override_address' => false,
-		'location_schema'  => array(),
+		'date_created'         => null,
+		'order'                => 0,
+		'type'                 => '',
+		'description'          => '',
+		'title'                => '',
+		'name'                 => '',
+		'address'              => array(),
+		'zones'                => array(),
+		// External fulfillment/dropship: who receives the hand-off e-mail (comma separated).
+		'handoff_recipients'   => '',
+		// Returns of items shipped from this warehouse go to its address (instead of your return address).
+		'returns_to_warehouse' => false,
+		'override_address'     => false,
+		'location_schema'      => array(),
 	);
 
 	/**
@@ -239,53 +243,133 @@ class Warehouse extends WC_Data {
 	}
 
 	/**
-	 * Whether this entry is a warehouse group (location) rather than a warehouse.
+	 * Warehouse groups were removed (each warehouse is a location of its own), kept for compatibility.
 	 *
 	 * @return bool
 	 */
 	public function is_group() {
-		return 'group' === $this->get_type();
+		return false;
 	}
 
 	/**
-	 * The name of the group (location) the warehouse belongs to. Warehouses within the same group ship together.
+	 * Whether this is the default warehouse: it holds the product stock not assigned to other warehouses and ships
+	 * everything without a warehouse (location `''`).
 	 *
-	 * @param string $context
+	 * @return bool
+	 */
+	public function is_default() {
+		$default = \Vendidero\Shiptastic\Warehouse\Helper::get_default_warehouse();
+
+		return $default && $default->get_name() === $this->get_name();
+	}
+
+	/**
+	 * The location (key) of shipments/packages from this warehouse: its name, an empty string for the default warehouse.
 	 *
 	 * @return string
 	 */
-	public function get_group( $context = 'view' ) {
-		return $this->get_prop( 'group', $context );
-	}
-
-	public function set_group( $group ) {
-		$this->set_prop( 'group', wc_clean( (string) $group ) );
+	public function get_location_name() {
+		return $this->is_default() ? '' : $this->get_name();
 	}
 
 	/**
-	 * @return Warehouse|null
-	 */
-	public function get_group_instance() {
-		if ( $this->is_group() || '' === $this->get_group() ) {
-			return null;
-		}
-
-		$group = \Vendidero\Shiptastic\Warehouse\Helper::get_warehouse_by_name( $this->get_group() );
-
-		return ( $group && $group->is_group() ) ? $group : null;
-	}
-
-	/**
-	 * Returns the location this warehouse ships from: its group or, in case it does not belong
-	 * to an (existing) group, the warehouse itself. Location settings (e.g. the sender address)
-	 * are read from the location.
+	 * Compatibility: each warehouse is its own location.
 	 *
 	 * @return Warehouse
 	 */
 	public function get_location() {
-		$group = $this->get_group_instance();
+		return $this;
+	}
 
-		return $group ? $group : $this;
+	/**
+	 * Whether your own team fulfills shipments from this warehouse (fulfillment queue/app, pick lists, storage
+	 * locations). External fulfillment and dropship warehouses are handed off instead, see Warehouse\Handoff.
+	 *
+	 * @return bool
+	 */
+	public function is_internal() {
+		/**
+		 * Filter whether a warehouse is fulfilled internally.
+		 *
+		 * @param bool $is_internal
+		 * @param Warehouse $warehouse
+		 *
+		 * @package Vendidero/Shiptastic
+		 */
+		return (bool) apply_filters( "{$this->get_general_hook_prefix()}is_internal", ! in_array( $this->get_type(), array( 'external', 'dropship' ), true ), $this );
+	}
+
+	/**
+	 * Whether returns of items shipped from this warehouse go to it (its custom address), see Warehouse\Returns.
+	 *
+	 * @param string $context
+	 *
+	 * @return bool
+	 */
+	public function get_returns_to_warehouse( $context = 'view' ) {
+		return (bool) $this->get_prop( 'returns_to_warehouse', $context );
+	}
+
+	public function set_returns_to_warehouse( $returns_to_warehouse ) {
+		$this->set_prop( 'returns_to_warehouse', wc_string_to_bool( $returns_to_warehouse ) );
+	}
+
+	/**
+	 * @return bool
+	 */
+	public function is_dropship() {
+		return 'dropship' === $this->get_type();
+	}
+
+	/**
+	 * @param string $context
+	 *
+	 * @return string Comma separated e-mail addresses.
+	 */
+	public function get_handoff_recipients( $context = 'view' ) {
+		return (string) $this->get_prop( 'handoff_recipients', $context );
+	}
+
+	public function set_handoff_recipients( $recipients ) {
+		$recipients = array_filter( array_map( 'trim', explode( ',', (string) $recipients ) ), 'is_email' );
+
+		$this->set_prop( 'handoff_recipients', implode( ', ', array_map( 'sanitize_email', $recipients ) ) );
+	}
+
+	/**
+	 * Shipping zones (ids) the warehouse ships to. Empty: all zones.
+	 *
+	 * @param string $context
+	 *
+	 * @return int[]
+	 */
+	public function get_zones( $context = 'view' ) {
+		return array_values( array_map( 'absint', (array) $this->get_prop( 'zones', $context ) ) );
+	}
+
+	public function set_zones( $zones ) {
+		$zones = is_array( $zones ) ? $zones : ( '' === $zones || null === $zones ? array() : array( $zones ) );
+		$zones = array_filter(
+			$zones,
+			function ( $zone ) {
+				return '' !== $zone && null !== $zone && is_numeric( $zone );
+			}
+		);
+
+		$this->set_prop( 'zones', array_values( array_unique( array_map( 'absint', $zones ) ) ) );
+	}
+
+	/**
+	 * Whether the warehouse ships to a shipping zone (zone 0 = "Locations not covered by your other zones").
+	 *
+	 * @param int|null $zone_id Null: unknown destination (every warehouse serves it).
+	 *
+	 * @return bool
+	 */
+	public function serves_zone( $zone_id ) {
+		$zones = $this->get_zones();
+
+		return empty( $zones ) || is_null( $zone_id ) || in_array( absint( $zone_id ), $zones, true );
 	}
 
 	/**
@@ -334,7 +418,7 @@ class Warehouse extends WC_Data {
 	 * @return \Vendidero\Shiptastic\Warehouse\LocationSchema
 	 */
 	public function get_location_schema_instance() {
-		return new \Vendidero\Shiptastic\Warehouse\LocationSchema( $this->is_group() ? array() : $this->get_location_schema() );
+		return new \Vendidero\Shiptastic\Warehouse\LocationSchema( $this->get_location_schema() );
 	}
 
 	/**
@@ -358,7 +442,7 @@ class Warehouse extends WC_Data {
 	}
 
 	/**
-	 * Whether the group overrides the (shipper) address. Addresses may only be overridden for groups.
+	 * Whether the warehouse overrides the (shipper) address.
 	 *
 	 * @param string $context
 	 *
@@ -373,13 +457,12 @@ class Warehouse extends WC_Data {
 	}
 
 	/**
-	 * Whether a custom address is used for this location. Only groups may override the address,
-	 * warehouses (grouped or not) and the default location use the shipper address.
+	 * Whether a custom (sender) address is used for this warehouse, the shipper address otherwise.
 	 *
 	 * @return bool
 	 */
 	public function has_address() {
-		return $this->is_group() && true === $this->get_override_address() && '' !== $this->get_address_prop( 'address_1' ) && '' !== $this->get_address_prop( 'country' );
+		return true === $this->get_override_address() && '' !== $this->get_address_prop( 'address_1' ) && '' !== $this->get_address_prop( 'country' );
 	}
 
 	/**

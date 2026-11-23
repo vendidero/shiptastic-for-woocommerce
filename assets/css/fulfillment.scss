@@ -3090,3 +3090,26 @@ option.is-unfit {
     box-shadow: 0 0 0 2px var(--stc-color-success);
   }
 }
+
+// Summary e-mail of Shiptastic Pro (not available): disabled teaser.
+.stc-summary-teaser {
+  margin: 0;
+  min-width: 0;
+
+  .stc-input {
+    opacity: .6;
+  }
+
+  .stc-hint {
+    margin: 0;
+  }
+}
+
+// Lines from several warehouses: the line's warehouse above its name.
+.stc-item-warehouse {
+  color: var(--stc-color-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+}

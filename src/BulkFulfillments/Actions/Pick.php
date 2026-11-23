@@ -59,7 +59,8 @@ class Pick extends Action {
 	 * @param \WC_Order $order
 	 * @param array $line_keys
 	 *
-	 * @return array line key => product_id, location, warehouse (empty without location), sort (see StorageLocations::get_sort_key())
+	 * @return array line key => product_id, location, warehouse (empty without location), sort (see StorageLocations::get_sort_key()),
+	 *               warehouse_title (lines from several warehouses only)
 	 */
 	public static function get_line_locations( $order, $line_keys ) {
 		$lines       = array();
@@ -79,15 +80,16 @@ class Pick extends Action {
 			$lines[ $line_key ] = array( $order_item, $inner_box, $product_id );
 		}
 
-		$locations = StorageLocations::get_product_locations( $product_ids );
-
 		foreach ( $lines as $line_key => $line ) {
 			list( $order_item, $inner_box, $product_id ) = $line;
 
-			$location  = isset( $locations[ $product_id ] ) ? $locations[ $product_id ]['location_code'] : '';
-			$warehouse = isset( $locations[ $product_id ] ) ? $locations[ $product_id ]['warehouse'] : wc_stc_get_product_warehouse_name( $product_id );
+			// The warehouse the line ships from and the product's storage location there.
+			$warehouse = is_a( $order_item, 'WC_Order_Item_Product' ) ? \Vendidero\Shiptastic\Warehouse\Orders::get_item_warehouse_name( $order_item, $order ) : wc_stc_get_product_warehouse_name( $product_id );
+			$product   = $product_id ? wc_get_product( $product_id ) : null;
+			$location  = $product ? LocationSchema::normalize_code( wc_shiptastic_get_product( $product )->get_warehouse_location( 'view', $warehouse ) ) : '';
 
-			if ( '' !== $inner_box && ( $box = InnerBoxes::get_order_item_box( $order_item, $inner_box ) ) && ! empty( $box['location'] ) ) {
+			// Inner boxes are stored at their own location within the product's box warehouse.
+			if ( '' !== $inner_box && ( $box = InnerBoxes::get_order_item_box( $order_item, $inner_box ) ) && ! empty( $box['location'] ) && ( ! $product || \Vendidero\Shiptastic\Warehouse\Helper::get_product_box_warehouse_name( $product ) === $warehouse ) ) {
 				$location = LocationSchema::normalize_code( $box['location'] );
 			}
 
@@ -98,6 +100,15 @@ class Pick extends Action {
 				'sort'           => StorageLocations::get_sort_key( $warehouse, $location ),
 				'sort_warehouse' => $warehouse,
 			);
+		}
+
+		// Lines from several warehouses (e.g. a shipment created manually): each line names its warehouse.
+		$warehouses = array_unique( wp_list_pluck( $result, 'sort_warehouse' ) );
+
+		foreach ( $result as $line_key => $line ) {
+			$warehouse = count( $warehouses ) > 1 ? wc_stc_get_warehouse( $line['sort_warehouse'] ) : null;
+
+			$result[ $line_key ]['warehouse_title'] = $warehouse ? $warehouse->get_title() : '';
 		}
 
 		return $result;
@@ -122,11 +133,12 @@ class Pick extends Action {
 			$items[ $line_key ] = array_merge(
 				ShipmentLayout::get_item_data( $order_shipment, $order->get_item( $order_item_id ), $inner_box ),
 				array(
-					'quantity'   => $required[ $line_key ],
-					'product_id' => $location['product_id'],
-					'location'   => $location['location'],
-					'warehouse'  => $location['warehouse'],
-					'sort'       => $location['sort'],
+					'quantity'        => $required[ $line_key ],
+					'product_id'      => $location['product_id'],
+					'location'        => $location['location'],
+					'warehouse'       => $location['warehouse'],
+					'warehouse_title' => $location['warehouse_title'],
+					'sort'            => $location['sort'],
 				)
 			);
 

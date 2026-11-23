@@ -48,6 +48,10 @@ class Bootstrap {
 		$this->container->get( MethodHelper::class )::init();
 		$this->container->get( Automation::class )::init();
 		$this->container->get( Backorders::class )::init();
+		Warehouse\Orders::init();
+		Warehouse\Handoff::init();
+		Warehouse\ShipmentReport::init();
+		Warehouse\Returns::init();
 		BulkFulfillments\QueueSync::init();
 		BulkFulfillments\RunProcessor::init();
 		BulkFulfillments\RunExport::init();

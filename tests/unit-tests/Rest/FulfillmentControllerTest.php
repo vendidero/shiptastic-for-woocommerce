@@ -343,23 +343,9 @@ class FulfillmentControllerTest extends \Vendidero\Shiptastic\Tests\Framework\Un
 	}
 
 	public function test_workflow_editor_data() {
-		$group = new \Vendidero\Shiptastic\Warehouse();
-		$group->set_props(
-			array(
-				'title' => 'North',
-				'type'  => 'group',
-			)
-		);
-		$group->save();
-
-		$grouped = new \Vendidero\Shiptastic\Warehouse();
-		$grouped->set_props(
-			array(
-				'title' => 'Hamburg',
-				'group' => $group->get_name(),
-			)
-		);
-		$grouped->save();
+		$other = new \Vendidero\Shiptastic\Warehouse();
+		$other->set_title( 'Hamburg' );
+		$other->save();
 
 		$single = new \Vendidero\Shiptastic\Warehouse();
 		$single->set_title( 'Berlin' );
@@ -391,12 +377,12 @@ class FulfillmentControllerTest extends \Vendidero\Shiptastic\Tests\Framework\Un
 		$this->assertEmpty( $actions['pack']['settings'] );
 		$this->assertEquals( 'checkbox', array_column( $actions['update_shipment_status']['settings'], null, 'key' )['require_shipping_provider']['type'] );
 
-		// Locations: default, groups and warehouses without group
+		// Locations: the warehouses (the default warehouse's location is '')
 		$locations = wp_list_pluck( $data['locations'], 'value' );
 		$this->assertContains( '', $locations );
-		$this->assertContains( $group->get_name(), $locations );
+		$this->assertContains( $other->get_name(), $locations );
 		$this->assertContains( $single->get_name(), $locations );
-		$this->assertNotContains( $grouped->get_name(), $locations );
+		$this->assertNotContains( wc_stc_get_default_warehouse()->get_name(), $locations );
 
 		$this->assertArrayNotHasKey( 'users', $data );
 	}

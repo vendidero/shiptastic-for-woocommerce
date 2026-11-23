@@ -115,6 +115,7 @@ class Emails {
 			'WC_STC_Email_Customer_Return_Shipment_Delivered' => 'customer_return_shipment_delivered',
 			'WC_STC_Email_Customer_Guest_Return_Shipment_Request' => 'customer_guest_return_shipment_request',
 			'WC_STC_Email_New_Return_Shipment_Request' => 'new_return_shipment_request',
+			'WC_STC_Email_Warehouse_Handoff'           => 'warehouse_handoff',
 		);
 	}
 

@@ -180,8 +180,88 @@ class Product {
 		return is_callable( array( $this->product, 'get_customs_description' ) ) ? $this->product->get_customs_description( $context ) : $this->get_parent_product_if_available()->get_meta( '_customs_description', true, $context );
 	}
 
+	/**
+	 * Compatibility: the warehouse the product ships from without a known destination.
+	 *
+	 * @param string $context
+	 *
+	 * @return string
+	 */
 	public function get_warehouse_name( $context = 'view' ) {
-		return $this->get_parent_product_if_available()->get_meta( '_warehouse_name', true, $context );
+		return 'edit' === $context ? '' : \Vendidero\Shiptastic\Warehouse\Helper::get_product_warehouse_name( $this );
+	}
+
+	/**
+	 * The product's warehouse entries (`_stc_warehouses`): warehouse name => stock (int, null: not tracked), location
+	 * (storage location code). The default warehouse's entry holds its location only (its stock is derived from the
+	 * WooCommerce stock, see Warehouse\Stock).
+	 *
+	 * Variations (view context): the parent's warehouses, the variation's own entries override stock/location (an empty
+	 * location inherits the parent's).
+	 *
+	 * @param string $context
+	 *
+	 * @return array[] name => array( stock, location )
+	 */
+	public function get_warehouses( $context = 'view' ) {
+		$own = self::sanitize_warehouses( $this->product->get_meta( '_stc_warehouses', true, $context ) );
+
+		if ( 'view' !== $context || ! $this->product->get_parent_id() ) {
+			return $own;
+		}
+
+		$parent = self::sanitize_warehouses( $this->get_parent_product_if_available()->get_meta( '_stc_warehouses', true, $context ) );
+
+		foreach ( $parent as $name => $entry ) {
+			$own_entry       = isset( $own[ $name ] ) ? $own[ $name ] : array();
+			$parent[ $name ] = array(
+				'stock'    => array_key_exists( 'stock', $own_entry ) ? $own_entry['stock'] : null,
+				'location' => ! empty( $own_entry['location'] ) ? $own_entry['location'] : $entry['location'],
+			);
+		}
+
+		// Entries of the variation only (e.g. a warehouse added to the variation).
+		return array_merge( $parent, array_diff_key( $own, $parent ) );
+	}
+
+	/**
+	 * @param array $warehouses name => array( stock, location )
+	 */
+	public function set_warehouses( $warehouses ) {
+		$warehouses = self::sanitize_warehouses( $warehouses );
+
+		if ( empty( $warehouses ) ) {
+			$this->product->delete_meta_data( '_stc_warehouses' );
+		} else {
+			$this->product->update_meta_data( '_stc_warehouses', $warehouses );
+		}
+	}
+
+	/**
+	 * @param mixed $warehouses
+	 *
+	 * @return array[] name => array( stock, location )
+	 */
+	public static function sanitize_warehouses( $warehouses ) {
+		$sanitized = array();
+
+		foreach ( (array) $warehouses as $name => $entry ) {
+			$name  = wc_clean( (string) $name );
+			$entry = is_array( $entry ) ? $entry : array();
+
+			if ( '' === $name ) {
+				continue;
+			}
+
+			$stock = isset( $entry['stock'] ) && '' !== $entry['stock'] && null !== $entry['stock'] ? wc_stock_amount( $entry['stock'] ) : null;
+
+			$sanitized[ $name ] = array(
+				'stock'    => is_null( $stock ) ? null : max( 0, $stock ),
+				'location' => isset( $entry['location'] ) ? \Vendidero\Shiptastic\Warehouse\LocationSchema::normalize_code( wc_clean( (string) $entry['location'] ) ) : '',
+			);
+		}
+
+		return $sanitized;
 	}
 
 	public function is_non_returnable( $context = 'view' ) {
@@ -311,30 +391,89 @@ class Product {
 		$this->product->update_meta_data( '_ship_separately_via', $shipping_provider );
 	}
 
-	public function set_warehouse_name( $name ) {
-		$this->product->update_meta_data( '_warehouse_name', $name );
-	}
-
 	/**
-	 * The storage location code within the product's warehouse, e.g. A-03-2-B.
-	 * Variations may define their own location, otherwise the parent's location is used.
+	 * Whether the product lives in the default warehouse (default: yes). Products stored elsewhere only may leave it,
+	 * as long as they live in another warehouse. Variations follow their parent.
 	 *
 	 * @param string $context
 	 *
-	 * @return string
+	 * @return bool
 	 */
-	public function get_warehouse_location( $context = 'view' ) {
-		$location = (string) $this->product->get_meta( '_warehouse_location', true, $context );
+	public function is_in_default_warehouse( $context = 'view' ) {
+		$excluded = wc_string_to_bool( $this->get_parent_product_if_available()->get_meta( '_stc_exclude_default_warehouse', true, $context ) );
 
-		if ( '' === $location && 'view' === $context && $this->product->get_parent_id() > 0 ) {
-			$location = (string) $this->get_parent_product_if_available()->get_meta( '_warehouse_location', true, $context );
+		if ( 'view' === $context && $excluded ) {
+			$default = \Vendidero\Shiptastic\Warehouse\Helper::get_default_warehouse();
+			$others  = array_filter(
+				array_keys( wc_shiptastic_get_product( $this->get_parent_product_if_available() )->get_warehouses( 'edit' ) ),
+				function ( $name ) use ( $default ) {
+					return ( ! $default || $default->get_name() !== $name ) && \Vendidero\Shiptastic\Warehouse\Helper::get_warehouse_by_name( $name );
+				}
+			);
+
+			// Not in any other warehouse: the default after all.
+			$excluded = ! empty( $others );
 		}
 
-		return $location;
+		return ! $excluded;
 	}
 
-	public function set_warehouse_location( $location ) {
-		$this->product->update_meta_data( '_warehouse_location', \Vendidero\Shiptastic\Warehouse\LocationSchema::normalize_code( wc_clean( (string) $location ) ) );
+	/**
+	 * @param bool $in_default
+	 */
+	public function set_in_default_warehouse( $in_default ) {
+		if ( wc_string_to_bool( $in_default ) ) {
+			$this->product->delete_meta_data( '_stc_exclude_default_warehouse' );
+		} else {
+			$this->product->update_meta_data( '_stc_exclude_default_warehouse', 'yes' );
+		}
+	}
+
+	/**
+	 * Adds the product to a warehouse (keeps an existing entry), see set_warehouses().
+	 *
+	 * @param string $name
+	 * @param array $entry stock, location
+	 */
+	public function add_warehouse( $name, $entry = array() ) {
+		$warehouses          = $this->get_warehouses( 'edit' );
+		$warehouses[ $name ] = array_merge( isset( $warehouses[ $name ] ) ? $warehouses[ $name ] : array(), $entry );
+
+		$this->set_warehouses( $warehouses );
+	}
+
+	/**
+	 * The storage location code within a warehouse, e.g. A-03-2-B.
+	 *
+	 * @param string $context
+	 * @param string|null $warehouse_name Null: the default warehouse.
+	 *
+	 * @return string
+	 */
+	public function get_warehouse_location( $context = 'view', $warehouse_name = null ) {
+		if ( is_null( $warehouse_name ) ) {
+			$default        = \Vendidero\Shiptastic\Warehouse\Helper::get_default_warehouse();
+			$warehouse_name = $default ? $default->get_name() : '';
+		}
+
+		$warehouses = $this->get_warehouses( $context );
+
+		return isset( $warehouses[ $warehouse_name ] ) ? $warehouses[ $warehouse_name ]['location'] : '';
+	}
+
+	/**
+	 * @param string $location
+	 * @param string|null $warehouse_name Null: the default warehouse.
+	 */
+	public function set_warehouse_location( $location, $warehouse_name = null ) {
+		if ( is_null( $warehouse_name ) ) {
+			$default        = \Vendidero\Shiptastic\Warehouse\Helper::get_default_warehouse();
+			$warehouse_name = $default ? $default->get_name() : '';
+		}
+
+		if ( '' !== $warehouse_name ) {
+			$this->add_warehouse( $warehouse_name, array( 'location' => $location ) );
+		}
 	}
 
 	public function set_shipping_weight( $weight ) {

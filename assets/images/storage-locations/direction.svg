@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 170" role="img" aria-hidden="true">
+  <rect width="280" height="170" fill="#fff"/>
+  <defs>
+    <marker id="d-blue" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#2271b1"/>
+    </marker>
+  </defs>
+  <g font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" text-anchor="middle">
+    <!-- Ascending -->
+    <g transform="translate(0 0)">
+      <circle cx="22" cy="44" r="6" fill="#2271b1"/>
+      <g fill="#f0f0f1" stroke="#8c8f94">
+        <rect x="40" y="22" width="36" height="22" rx="3"/>
+        <rect x="84" y="22" width="36" height="22" rx="3"/>
+        <rect x="128" y="22" width="36" height="22" rx="3"/>
+        <rect x="172" y="22" width="36" height="22" rx="3"/>
+        <rect x="216" y="22" width="36" height="22" rx="3"/>
+      </g>
+      <g fill="#1e1e1e">
+        <text x="58" y="38">1</text><text x="102" y="38">2</text><text x="146" y="38">3</text><text x="190" y="38">4</text><text x="234" y="38">5</text>
+      </g>
+      <path d="M30 56 H250" stroke="#2271b1" stroke-width="2.5" marker-end="url(#d-blue)"/>
+      <g fill="#2271b1">
+        <circle cx="58" cy="70" r="8"/><circle cx="102" cy="70" r="8"/><circle cx="146" cy="70" r="8"/><circle cx="190" cy="70" r="8"/><circle cx="234" cy="70" r="8"/>
+      </g>
+      <g fill="#fff" font-size="10">
+        <text x="58" y="74">1</text><text x="102" y="74">2</text><text x="146" y="74">3</text><text x="190" y="74">4</text><text x="234" y="74">5</text>
+      </g>
+    </g>
+    <!-- Descending (numbered from the back) -->
+    <g transform="translate(0 84)">
+      <circle cx="22" cy="44" r="6" fill="#2271b1"/>
+      <g fill="#f0f0f1" stroke="#8c8f94">
+        <rect x="40" y="22" width="36" height="22" rx="3"/>
+        <rect x="84" y="22" width="36" height="22" rx="3"/>
+        <rect x="128" y="22" width="36" height="22" rx="3"/>
+        <rect x="172" y="22" width="36" height="22" rx="3"/>
+        <rect x="216" y="22" width="36" height="22" rx="3"/>
+      </g>
+      <g fill="#1e1e1e">
+        <text x="58" y="38">5</text><text x="102" y="38">4</text><text x="146" y="38">3</text><text x="190" y="38">2</text><text x="234" y="38">1</text>
+      </g>
+      <path d="M30 56 H250" stroke="#2271b1" stroke-width="2.5" marker-end="url(#d-blue)"/>
+      <g fill="#2271b1">
+        <circle cx="58" cy="70" r="8"/><circle cx="102" cy="70" r="8"/><circle cx="146" cy="70" r="8"/><circle cx="190" cy="70" r="8"/><circle cx="234" cy="70" r="8"/>
+      </g>
+      <g fill="#fff" font-size="10">
+        <text x="58" y="74">1</text><text x="102" y="74">2</text><text x="146" y="74">3</text><text x="190" y="74">4</text><text x="234" y="74">5</text>
+      </g>
+    </g>
+  </g>
+</svg>

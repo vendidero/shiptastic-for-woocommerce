@@ -41,7 +41,7 @@ class FulfillmentQueueTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTes
 		$product->set_props( $props );
 
 		if ( $warehouse_name ) {
-			wc_shiptastic_get_product( $product )->set_warehouse_name( $warehouse_name );
+			wc_shiptastic_get_product( $product )->add_warehouse( $warehouse_name );
 		}
 
 		$product->save();
@@ -143,26 +143,20 @@ class FulfillmentQueueTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTes
 	}
 
 	public function test_sync_one_item_per_package() {
-		$group = new Warehouse();
-		$group->set_props(
-			array(
-				'title' => 'Nord',
-				'type'  => 'group',
-			)
-		);
-		$group->save();
-
 		$warehouse = new Warehouse();
 		$warehouse->set_props(
 			array(
-				'title' => 'Hamburg',
-				'group' => 'nord',
+				'title' => 'Nord',
 			)
 		);
 		$warehouse->save();
+		// The test warehouses have priority over the default warehouse.
+		$default = wc_stc_get_default_warehouse();
+		$default->set_order( 100 );
+		$default->save();
 
 		$p_default = $this->create_product( array( 'weight' => 1 ) );
-		$p_nord    = $this->create_product( array( 'weight' => 2 ), 'hamburg' );
+		$p_nord    = $this->create_product( array( 'weight' => 2 ), 'nord' );
 		$paid      = strtotime( '2026-01-10 10:00:00' );
 		$order     = $this->create_order( array( array( $p_default, 2 ), array( $p_nord, 3 ) ), 'processing', $paid );
 
@@ -294,6 +288,10 @@ class FulfillmentQueueTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTes
 		$warehouse = new Warehouse();
 		$warehouse->set_title( 'Berlin' );
 		$warehouse->save();
+		// The test warehouses have priority over the default warehouse.
+		$default = wc_stc_get_default_warehouse();
+		$default->set_order( 100 );
+		$default->save();
 
 		$p_default = $this->create_product();
 		$p_berlin  = $this->create_product( array(), 'berlin' );

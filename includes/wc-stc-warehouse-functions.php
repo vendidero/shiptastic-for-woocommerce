@@ -18,9 +18,15 @@ function wc_stc_get_warehouse( $warehouse = false ) {
 }
 
 function wc_stc_get_warehouse_types() {
+	/*
+	 * Internal fulfillment: picked and packed by your team (fulfillment app, pick lists, storage locations).
+	 * External fulfillment (e.g. a 3PL) and dropship (the supplier ships): handed off by e-mail, not part of the
+	 * fulfillment queue.
+	 */
 	$types = array(
-		'self'     => _x( 'Self-operated', 'shipments', 'shiptastic-for-woocommerce' ),
-		'external' => _x( 'Externally operated', 'shipments', 'shiptastic-for-woocommerce' ),
+		'self'     => _x( 'Internal fulfillment', 'shipments', 'shiptastic-for-woocommerce' ),
+		'external' => _x( 'External fulfillment', 'shipments', 'shiptastic-for-woocommerce' ),
+		'dropship' => _x( 'Dropship', 'shipments', 'shiptastic-for-woocommerce' ),
 	);
 
 	return apply_filters( 'woocommerce_shiptastic_warehouse_types', $types );
@@ -34,12 +40,9 @@ function wc_stc_get_warehouse_list( $args = array() ) {
 }
 
 function wc_stc_get_warehouse_select( $args = array() ) {
-	$list   = wc_stc_get_warehouse_list( $args );
-	$select = array(
-		'' => _x( 'Default', 'shipments-warehouse', 'shiptastic-for-woocommerce' ),
-	);
+	$select = array();
 
-	foreach ( $list as $warehouse ) {
+	foreach ( wc_stc_get_warehouse_list( $args ) as $warehouse ) {
 		$select[ $warehouse->get_name() ] = $warehouse->get_title();
 	}
 
@@ -47,8 +50,15 @@ function wc_stc_get_warehouse_select( $args = array() ) {
 }
 
 /**
- * Returns the location (warehouse group, ungrouped warehouse or empty string for the default location)
- * a product ships from. Packages and shipments are split by location.
+ * @return \Vendidero\Shiptastic\Warehouse|null
+ */
+function wc_stc_get_default_warehouse() {
+	return \Vendidero\Shiptastic\Warehouse\Helper::get_default_warehouse();
+}
+
+/**
+ * Returns the location (warehouse name, empty string for the default warehouse) a product ships from without a known
+ * destination. Packages and shipments are split by location.
  *
  * @param WC_Product|\Vendidero\Shiptastic\Product|int $product
  *
@@ -70,20 +80,19 @@ function wc_stc_get_product_warehouse_name( $product ) {
 }
 
 /**
+ * Compatibility: warehouse groups were removed.
+ *
  * @return \Vendidero\Shiptastic\Warehouse[]
  */
 function wc_stc_get_warehouse_group_list( $args = array() ) {
-	return \Vendidero\Shiptastic\Warehouse\Helper::get_group_list( $args );
+	return array();
 }
 
+/**
+ * Compatibility: warehouse groups were removed.
+ *
+ * @return array
+ */
 function wc_stc_get_warehouse_group_select() {
-	$select = array(
-		'' => _x( 'None (own location)', 'shipments-warehouse-group', 'shiptastic-for-woocommerce' ),
-	);
-
-	foreach ( wc_stc_get_warehouse_group_list() as $group ) {
-		$select[ $group->get_name() ] = $group->get_title();
-	}
-
-	return $select;
+	return array();
 }

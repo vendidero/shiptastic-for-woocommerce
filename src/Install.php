@@ -28,6 +28,9 @@ class Install {
 		self::maybe_set_default_bank_account();
 		self::update_providers();
 
+		// Multi-warehouse products: default warehouse, warehouse groups removed, product warehouse entries.
+		\Vendidero\Shiptastic\Warehouse\Migration::maybe_migrate();
+
 		// Queue tags (workflow filters): fill them for the queued orders once.
 		\Vendidero\Shiptastic\BulkFulfillments\QueueTags::maybe_backfill();
 

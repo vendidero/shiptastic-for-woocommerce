@@ -17,7 +17,6 @@ class WarehouseSettings {
 
 	public static function init() {
 		add_action( 'woocommerce_admin_field_warehouse_list', array( __CLASS__, 'output_warehouse_list' ) );
-		add_action( 'woocommerce_admin_field_warehouse_group_list', array( __CLASS__, 'output_group_list' ) );
 		add_action( 'woocommerce_shiptastic_admin_settings_after_save_packaging_warehouses', array( __CLASS__, 'save_warehouse_list' ), 10 );
 
 		add_action( 'admin_menu', array( __CLASS__, 'add_page' ), 25 );
@@ -30,6 +29,7 @@ class WarehouseSettings {
 		add_action( 'wp_ajax_woocommerce_stc_preview_warehouse_locations', array( __CLASS__, 'ajax_preview' ) );
 		add_action( 'woocommerce_admin_field_warehouse_location_overrides', array( __CLASS__, 'output_location_overrides' ) );
 		add_action( 'woocommerce_admin_field_warehouse_location_preview', array( __CLASS__, 'output_location_preview' ) );
+		add_action( 'woocommerce_admin_field_warehouse_location_guide', array( __CLASS__, 'output_location_guide' ) );
 	}
 
 	public static function enqueue_scripts() {
@@ -73,9 +73,6 @@ class WarehouseSettings {
 				'id'    => 'warehouse_list_options',
 			),
 			array(
-				'type' => 'warehouse_group_list',
-			),
-			array(
 				'type' => 'warehouse_list',
 			),
 			array(
@@ -85,76 +82,41 @@ class WarehouseSettings {
 		);
 	}
 
-	public static function output_group_list( $value ) {
-		ob_start();
-		?>
-		<tr valign="top">
-			<th scope="row" class="titledesc"><?php echo esc_html_x( 'Warehouse groups', 'shipments', 'shiptastic-for-woocommerce' ); ?> <?php echo wc_help_tip( _x( 'A group represents a physical location. Warehouses within the same group ship together, warehouses of different groups (or without a group) are split into separate packages and shipments. Configure the sender address per group.', 'shipments', 'shiptastic-for-woocommerce' ) ); ?></th>
-			<td class="forminp" id="warehouse_group_list_wrapper">
-				<div class="wc_input_table_wrapper">
-					<table class="widefat wc_input_table sortable" cellspacing="0">
-						<thead>
-						<tr>
-							<th class="sort">&nbsp;</th>
-							<th><?php echo esc_html_x( 'Title', 'shipments', 'shiptastic-for-woocommerce' ); ?></th>
-							<th style="width: 12ch;"><?php echo esc_html_x( 'Warehouses', 'shipments', 'shiptastic-for-woocommerce' ); ?></th>
-							<th class="actions" style="width: 5ch;"><?php echo esc_html_x( 'Actions', 'shipments', 'shiptastic-for-woocommerce' ); ?></th>
-						</tr>
-						</thead>
-						<tbody class="warehouse_group_list">
-						<?php
-						$count  = 0;
-						$counts = self::get_group_warehouse_counts();
+	/**
+	 * Shipping zones a warehouse may serve (zone 0: locations not covered by other zones).
+	 *
+	 * @return string[] zone id => name
+	 */
+	public static function get_zone_options() {
+		$options = array();
 
-						foreach ( wc_stc_get_warehouse_group_list() as $group ) :
-							?>
-							<tr class="item">
-								<td class="sort"></td>
-								<td>
-									<input type="text" name="warehouse_group[<?php echo esc_attr( $count ); ?>][title]" value="<?php echo esc_attr( wp_unslash( $group->get_title() ) ); ?>" />
-									<input type="hidden" name="warehouse_group[<?php echo esc_attr( $count ); ?>][warehouse_id]" value="<?php echo esc_attr( $group->get_id() ); ?>" />
-								</td>
-								<td class="text" style="width: 12ch;"><?php echo esc_html( isset( $counts[ $group->get_name() ] ) ? $counts[ $group->get_name() ] : 0 ); ?></td>
-								<td class="actions" style="width: 5ch;">
-									<a class="button wc-stc-shipment-action-button wc-stc-warehouse-edit edit tip" aria-label="<?php echo esc_attr_x( 'Edit group', 'shipments', 'shiptastic-for-woocommerce' ); ?>" href="<?php echo esc_url( self::get_settings_url( $group->get_id() ) ); ?>"><?php echo esc_html_x( 'Edit group', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
-								</td>
-							</tr>
-							<?php
-							++$count;
-						endforeach;
-						?>
-						</tbody>
-						<tfoot>
-						<tr>
-							<th colspan="4"><a href="#" class="add button"><?php echo esc_html_x( '+ Add group', 'shipments', 'shiptastic-for-woocommerce' ); ?></a> <a href="#" class="remove_rows button"><?php echo esc_html_x( 'Remove selected group(s)', 'shipments', 'shiptastic-for-woocommerce' ); ?></a></th>
-						</tr>
-						<tr class="template item" style="display: none">
-							<td class="sort"></td>
-							<td><input type="text" name="warehouse_group[size][title]" value="" /></td>
-							<td class="text" style="width: 12ch;"></td>
-							<td style="width: 5ch;"></td>
-						</tr>
-						</tfoot>
-					</table>
-				</div>
-			</td>
-		</tr>
-		<?php
-		$html = ob_get_clean();
+		if ( class_exists( 'WC_Shipping_Zones' ) ) {
+			foreach ( \WC_Shipping_Zones::get_zones( 'admin' ) as $zone ) {
+				$options[ absint( $zone['id'] ) ] = $zone['zone_name'];
+			}
 
-		echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			$options[0] = _x( 'Locations not covered by your other zones', 'shipments', 'shiptastic-for-woocommerce' );
+		}
+
+		return $options;
 	}
 
-	protected static function get_group_warehouse_counts() {
-		$counts = array();
+	/**
+	 * @param Warehouse $warehouse
+	 *
+	 * @return string E.g. "Germany, Austria" or "All zones".
+	 */
+	protected static function get_zones_text( $warehouse ) {
+		$options = self::get_zone_options();
+		$names   = array();
 
-		foreach ( wc_stc_get_warehouse_list() as $warehouse ) {
-			if ( $group = $warehouse->get_group_instance() ) {
-				$counts[ $group->get_name() ] = isset( $counts[ $group->get_name() ] ) ? $counts[ $group->get_name() ] + 1 : 1;
+		foreach ( $warehouse->get_zones() as $zone_id ) {
+			if ( isset( $options[ $zone_id ] ) ) {
+				$names[] = $options[ $zone_id ];
 			}
 		}
 
-		return $counts;
+		return empty( $names ) ? _x( 'All zones', 'shipments', 'shiptastic-for-woocommerce' ) : implode( ', ', $names );
 	}
 
 	protected static function render_select( $name, $options, $selected = '' ) {
@@ -168,12 +130,12 @@ class WarehouseSettings {
 	}
 
 	public static function output_warehouse_list( $value ) {
-		$types  = wc_stc_get_warehouse_types();
-		$groups = wc_stc_get_warehouse_group_select();
+		$types   = wc_stc_get_warehouse_types();
+		$default = wc_stc_get_default_warehouse();
 		ob_start();
 		?>
 		<tr valign="top">
-			<th scope="row" class="titledesc"><?php echo esc_html_x( 'Warehouses', 'shipments', 'shiptastic-for-woocommerce' ); ?> <?php echo wc_help_tip( _x( 'Assign products to a warehouse within the product shipping settings. Products without a warehouse are shipped from your default location (shipper address). A warehouse without a group is a location of its own.', 'shipments', 'shiptastic-for-woocommerce' ) ); ?></th>
+			<th scope="row" class="titledesc"><?php echo esc_html_x( 'Warehouses', 'shipments', 'shiptastic-for-woocommerce' ); ?> <?php echo wc_help_tip( _x( 'Products live in the default warehouse (holding the WooCommerce stock not assigned to other warehouses) and may be added to further warehouses within the product shipping settings. Orders ship from the first warehouse (by priority, drag & drop) serving the customer\'s shipping zone and having the quantity in stock.', 'shipments', 'shiptastic-for-woocommerce' ) ); ?></th>
 			<td class="forminp" id="warehouse_list_wrapper">
 				<div class="wc_input_table_wrapper">
 					<table class="widefat wc_input_table sortable" cellspacing="0">
@@ -181,8 +143,9 @@ class WarehouseSettings {
 						<tr>
 							<th class="sort">&nbsp;</th>
 							<th><?php echo esc_html_x( 'Title', 'shipments', 'shiptastic-for-woocommerce' ); ?></th>
-							<th style="width: 14ch;"><?php echo esc_html_x( 'Type', 'shipments', 'shiptastic-for-woocommerce' ); ?></th>
-							<th style="width: 16ch;"><?php echo esc_html_x( 'Group', 'shipments', 'shiptastic-for-woocommerce' ); ?> <?php echo wc_help_tip( _x( 'Warehouses within the same group ship together.', 'shipments', 'shiptastic-for-woocommerce' ) ); ?></th>
+							<th style="width: 20ch;"><?php echo esc_html_x( 'Fulfillment', 'shipments', 'shiptastic-for-woocommerce' ); ?></th>
+							<th><?php echo esc_html_x( 'Shipping zones', 'shipments', 'shiptastic-for-woocommerce' ); ?></th>
+							<th style="width: 9ch;"><?php echo esc_html_x( 'Default', 'shipments-warehouse', 'shiptastic-for-woocommerce' ); ?> <?php echo wc_help_tip( _x( 'The default warehouse holds the WooCommerce stock not assigned to other warehouses and ships orders no other warehouse serves.', 'shipments', 'shiptastic-for-woocommerce' ) ); ?></th>
 							<th class="actions" style="width: 5ch;"><?php echo esc_html_x( 'Actions', 'shipments', 'shiptastic-for-woocommerce' ); ?></th>
 						</tr>
 						</thead>
@@ -197,8 +160,9 @@ class WarehouseSettings {
 									<input type="text" name="warehouse[<?php echo esc_attr( $count ); ?>][title]" value="<?php echo esc_attr( wp_unslash( $warehouse->get_title() ) ); ?>" />
 									<input type="hidden" name="warehouse[<?php echo esc_attr( $count ); ?>][warehouse_id]" value="<?php echo esc_attr( $warehouse->get_id() ); ?>" />
 								</td>
-								<td style="width: 14ch;"><?php self::render_select( "warehouse[{$count}][type]", $types, $warehouse->get_type() ); ?></td>
-								<td style="width: 16ch;"><?php self::render_select( "warehouse[{$count}][group]", $groups, $warehouse->get_group_instance() ? $warehouse->get_group() : '' ); ?></td>
+								<td style="width: 20ch;"><?php self::render_select( "warehouse[{$count}][type]", $types, $warehouse->get_type() ); ?></td>
+								<td class="text"><?php echo esc_html( self::get_zones_text( $warehouse ) ); ?></td>
+								<td style="width: 9ch; text-align: center;"><input type="radio" name="warehouse_default" value="<?php echo esc_attr( $warehouse->get_id() ); ?>" <?php checked( $default && $default->get_id() === $warehouse->get_id() ); ?> /></td>
 								<td class="actions" style="width: 5ch;">
 									<a class="button wc-stc-shipment-action-button wc-stc-warehouse-edit edit tip" aria-label="<?php echo esc_attr_x( 'Edit warehouse', 'shipments', 'shiptastic-for-woocommerce' ); ?>" href="<?php echo esc_url( self::get_settings_url( $warehouse->get_id() ) ); ?>"><?php echo esc_html_x( 'Edit warehouse', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
 								</td>
@@ -210,13 +174,14 @@ class WarehouseSettings {
 						</tbody>
 						<tfoot>
 						<tr>
-							<th colspan="5"><a href="#" class="add button"><?php echo esc_html_x( '+ Add warehouse', 'shipments', 'shiptastic-for-woocommerce' ); ?></a> <a href="#" class="remove_rows button"><?php echo esc_html_x( 'Remove selected warehouse(s)', 'shipments', 'shiptastic-for-woocommerce' ); ?></a></th>
+							<th colspan="6"><a href="#" class="add button"><?php echo esc_html_x( '+ Add warehouse', 'shipments', 'shiptastic-for-woocommerce' ); ?></a> <a href="#" class="remove_rows button"><?php echo esc_html_x( 'Remove selected warehouse(s)', 'shipments', 'shiptastic-for-woocommerce' ); ?></a></th>
 						</tr>
 						<tr class="template item" style="display: none">
 							<td class="sort"></td>
 							<td><input type="text" name="warehouse[size][title]" value="" /></td>
-							<td style="width: 14ch;"><?php self::render_select( 'warehouse[size][type]', $types ); ?></td>
-							<td style="width: 16ch;"><?php self::render_select( 'warehouse[size][group]', $groups ); ?></td>
+							<td style="width: 20ch;"><?php self::render_select( 'warehouse[size][type]', $types ); ?></td>
+							<td class="text"><?php echo esc_html_x( 'All zones', 'shipments', 'shiptastic-for-woocommerce' ); ?></td>
+							<td style="width: 9ch;"></td>
 							<td style="width: 5ch;"></td>
 						</tr>
 						</tfoot>
@@ -231,43 +196,29 @@ class WarehouseSettings {
 	}
 
 	/**
-	 * Saves the group and warehouse lists. Rows without a title are removed, existing entries missing
-	 * from the posted lists are deleted. Groups are saved first so that warehouses may reference them.
+	 * Saves the warehouse list (titles, types, priority, default). Rows without a title are removed, existing
+	 * warehouses missing from the list are deleted. The default warehouse cannot be removed (it is kept).
 	 *
 	 * @return void
 	 */
 	public static function save_warehouse_list() {
 		// Nonce is verified by WC_Admin_Settings before saving.
 		// phpcs:disable WordPress.Security.NonceVerification.Missing
-		$posted_groups     = isset( $_POST['warehouse_group'] ) && is_array( $_POST['warehouse_group'] ) ? wc_clean( wp_unslash( $_POST['warehouse_group'] ) ) : array();
-		$posted_warehouses = isset( $_POST['warehouse'] ) && is_array( $_POST['warehouse'] ) ? wc_clean( wp_unslash( $_POST['warehouse'] ) ) : array();
+		$posted         = isset( $_POST['warehouse'] ) && is_array( $_POST['warehouse'] ) ? wc_clean( wp_unslash( $_POST['warehouse'] ) ) : array();
+		$posted_default = isset( $_POST['warehouse_default'] ) ? absint( wp_unslash( $_POST['warehouse_default'] ) ) : 0;
 		// phpcs:enable
-
-		self::save_list( $posted_groups, wc_stc_get_warehouse_group_list(), true );
-		self::save_list( $posted_warehouses, wc_stc_get_warehouse_list(), false );
-	}
-
-	/**
-	 * @param array $posted
-	 * @param Warehouse[] $existing
-	 * @param bool $is_group
-	 *
-	 * @return void
-	 */
-	protected static function save_list( $posted, $existing, $is_group ) {
 		$existing_ids    = array();
 		$saved_ids       = array();
 		$order           = 0;
 		$available_types = array_keys( wc_stc_get_warehouse_types() );
+		$default         = wc_stc_get_default_warehouse();
 
-		foreach ( $existing as $warehouse ) {
+		foreach ( wc_stc_get_warehouse_list() as $warehouse ) {
 			$existing_ids[] = $warehouse->get_id();
 		}
 
 		foreach ( $posted as $key => $data ) {
-			/**
-			 * Skip the hidden template row.
-			 */
+			// Skip the hidden template row.
 			if ( 'size' === $key || ! is_array( $data ) ) {
 				continue;
 			}
@@ -275,7 +226,7 @@ class WarehouseSettings {
 			$warehouse_id = isset( $data['warehouse_id'] ) ? absint( $data['warehouse_id'] ) : 0;
 			$title        = isset( $data['title'] ) ? trim( $data['title'] ) : '';
 
-			if ( empty( $title ) ) {
+			if ( empty( $title ) && ! ( $default && $warehouse_id === $default->get_id() ) ) {
 				continue;
 			}
 
@@ -285,30 +236,32 @@ class WarehouseSettings {
 				continue;
 			}
 
-			$props = array(
-				'title' => $title,
-				'order' => ++$order,
+			$warehouse->set_props(
+				array(
+					'title' => empty( $title ) ? $warehouse->get_title() : $title,
+					'order' => ++$order,
+					'type'  => isset( $data['type'] ) && in_array( $data['type'], $available_types, true ) ? $data['type'] : 'self',
+				)
 			);
-
-			if ( $is_group ) {
-				$props['type'] = 'group';
-			} else {
-				$group          = isset( $data['group'] ) ? $data['group'] : '';
-				$group_instance = $group ? \Vendidero\Shiptastic\Warehouse\Helper::get_warehouse_by_name( $group ) : null;
-
-				$props['type']  = isset( $data['type'] ) && in_array( $data['type'], $available_types, true ) ? $data['type'] : 'self';
-				$props['group'] = ( $group_instance && $group_instance->is_group() ) ? $group : '';
-			}
-
-			$warehouse->set_props( $props );
 			$warehouse->save();
 			$saved_ids[] = $warehouse->get_id();
+		}
+
+		// The default warehouse is kept.
+		if ( $default && ! in_array( $default->get_id(), $saved_ids, true ) ) {
+			$saved_ids[] = $default->get_id();
 		}
 
 		foreach ( array_diff( $existing_ids, $saved_ids ) as $delete_id ) {
 			if ( $warehouse = wc_stc_get_warehouse( $delete_id ) ) {
 				$warehouse->delete( true );
 			}
+		}
+
+		\Vendidero\Shiptastic\Warehouse\Helper::clear_cache();
+
+		if ( $posted_default && in_array( $posted_default, $saved_ids, true ) && ( $new_default = wc_stc_get_warehouse( $posted_default ) ) ) {
+			\Vendidero\Shiptastic\Warehouse\Helper::set_default_warehouse( $new_default->get_name() );
 		}
 	}
 
@@ -339,104 +292,63 @@ class WarehouseSettings {
 				'desc_tip' => _x( 'An internal description, e.g. to identify the warehouse.', 'shipments', 'shiptastic-for-woocommerce' ),
 				'value'    => $warehouse->get_description( 'edit' ),
 			),
-		);
-
-		if ( ! $warehouse->is_group() ) {
-			$settings = array_merge(
-				$settings,
-				array(
-					array(
-						'title'   => _x( 'Type', 'shipments', 'shiptastic-for-woocommerce' ),
-						'type'    => 'select',
-						'id'      => 'warehouse_type',
-						'options' => wc_stc_get_warehouse_types(),
-						'value'   => $warehouse->get_type( 'edit' ),
-					),
-					array(
-						'title'    => _x( 'Group', 'shipments', 'shiptastic-for-woocommerce' ),
-						'type'     => 'select',
-						'id'       => 'warehouse_group',
-						'desc_tip' => _x( 'Warehouses within the same group ship together and share the group\'s sender address. A warehouse without a group is a location of its own.', 'shipments', 'shiptastic-for-woocommerce' ),
-						'options'  => wc_stc_get_warehouse_group_select(),
-						'value'    => $warehouse->get_group_instance() ? $warehouse->get_group( 'edit' ) : '',
-					),
-				)
-			);
-		}
-
-		/**
-		 * Location settings are managed by the group in case the warehouse belongs to one.
-		 */
-		if ( $group = $warehouse->get_group_instance() ) {
-			$settings[] = array(
-				'type' => 'sectionend',
-				'id'   => 'warehouse_general_options',
-			);
-
-			$settings[] = array(
-				'title' => _x( 'Location', 'shipments', 'shiptastic-for-woocommerce' ),
-				/* translators: 1: group edit url 2: group title */
-				'desc'  => sprintf( _x( 'The sender address is managed by the group <a href="%1$s">%2$s</a>.', 'shipments', 'shiptastic-for-woocommerce' ), esc_url( self::get_settings_url( $group->get_id() ) ), esc_html( $group->get_title() ) ),
-				'type'  => 'title',
-				'id'    => 'warehouse_location_options',
-			);
-
-			$settings[] = array(
-				'type' => 'sectionend',
-				'id'   => 'warehouse_location_options',
-			);
-
-			$settings = array_merge( $settings, self::get_storage_location_settings( $warehouse ) );
-
-			return apply_filters( 'woocommerce_shiptastic_warehouse_settings', $settings, $warehouse );
-		}
-
-		/**
-		 * Addresses may only be overridden for groups. Ungrouped warehouses use the shipper address.
-		 */
-		if ( ! $warehouse->is_group() ) {
-			$settings[] = array(
-				'type' => 'sectionend',
-				'id'   => 'warehouse_general_options',
-			);
-
-			$settings[] = array(
-				'title' => _x( 'Address', 'shipments', 'shiptastic-for-woocommerce' ),
-				'desc'  => _x( 'Shipments from this warehouse use your shipper address. Add the warehouse to a group to use a different sender address.', 'shipments', 'shiptastic-for-woocommerce' ),
-				'type'  => 'title',
-				'id'    => 'warehouse_address_info',
-			);
-
-			$settings[] = array(
-				'type' => 'sectionend',
-				'id'   => 'warehouse_address_info',
-			);
-
-			$settings = array_merge( $settings, self::get_storage_location_settings( $warehouse ) );
-
-			return apply_filters( 'woocommerce_shiptastic_warehouse_settings', $settings, $warehouse );
-		}
-
-		$settings = array_merge(
-			$settings,
 			array(
-				array(
-					'title' => _x( 'Custom address', 'shipments', 'shiptastic-for-woocommerce' ),
-					'desc'  => _x( 'Use a different sender address for shipments from this group.', 'shipments', 'shiptastic-for-woocommerce' ) . '<div class="wc-shiptastic-additional-desc">' . _x( 'By default, your shipper address is used.', 'shipments', 'shiptastic-for-woocommerce' ) . '</div>',
-					'type'  => 'shiptastic_toggle',
-					'id'    => 'warehouse_override_address',
-					'value' => $warehouse->get_override_address( 'edit' ),
+				'title'    => _x( 'Fulfillment', 'shipments', 'shiptastic-for-woocommerce' ),
+				'type'     => 'select',
+				'id'       => 'warehouse_type',
+				'desc_tip' => _x( 'Internal fulfillment: your team picks and packs (fulfillment app, pick lists, storage locations). External fulfillment (e.g. a 3PL) and dropship (your supplier ships): shipments are handed off by e-mail and are not part of the fulfillment queue.', 'shipments', 'shiptastic-for-woocommerce' ),
+				'options'  => wc_stc_get_warehouse_types(),
+				'value'    => $warehouse->get_type( 'edit' ),
+			),
+			array(
+				'title'             => _x( 'Hand-off recipients', 'shipments', 'shiptastic-for-woocommerce' ),
+				'type'              => 'text',
+				'id'                => 'warehouse_handoff_recipients',
+				'desc'              => _x( 'Comma separated. Shipments from this warehouse are sent to these addresses (items and shipping address) once the order needs fulfillment, see the "Warehouse hand-off" e-mail. Leave empty to hand off manually.', 'shipments', 'shiptastic-for-woocommerce' ),
+				'value'             => $warehouse->get_handoff_recipients( 'edit' ),
+				'placeholder'       => 'fulfillment@example.com',
+				'custom_attributes' => array(
+					'data-show_if_warehouse_type' => 'external,dropship',
 				),
-				array(
-					'type' => 'sectionend',
-					'id'   => 'warehouse_general_options',
+			),
+			array(
+				'title'             => _x( 'Shipping zones', 'shipments', 'shiptastic-for-woocommerce' ),
+				'type'              => 'multiselect',
+				'class'             => 'wc-enhanced-select',
+				'id'                => 'warehouse_zones',
+				'desc_tip'          => _x( 'The shipping zones this warehouse ships to. Leave empty to ship to all zones.', 'shipments', 'shiptastic-for-woocommerce' ),
+				'options'           => self::get_zone_options(),
+				'value'             => array_map( 'strval', $warehouse->get_zones( 'edit' ) ),
+				'custom_attributes' => array(
+					'data-placeholder' => _x( 'All zones', 'shipments', 'shiptastic-for-woocommerce' ),
 				),
-				array(
-					'title' => '',
-					'type'  => 'title',
-					'id'    => 'warehouse_address_options',
+			),
+			array(
+				'title' => _x( 'Custom address', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc'  => _x( 'Use a different sender address for shipments from this warehouse.', 'shipments', 'shiptastic-for-woocommerce' ) . '<div class="wc-shiptastic-additional-desc">' . _x( 'By default, your shipper address is used.', 'shipments', 'shiptastic-for-woocommerce' ) . '</div>',
+				'type'  => 'shiptastic_toggle',
+				'id'    => 'warehouse_override_address',
+				'value' => $warehouse->get_override_address( 'edit' ),
+			),
+			array(
+				'title'             => _x( 'Returns', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc'              => _x( 'Returns go to this warehouse.', 'shipments', 'shiptastic-for-woocommerce' ) . '<div class="wc-shiptastic-additional-desc">' . _x( 'Returns of items shipped from this warehouse are addressed to it (e.g. your fulfillment partner handles returns). By default, returns go to your return address, also for dropship.', 'shipments', 'shiptastic-for-woocommerce' ) . '</div>',
+				'type'              => 'shiptastic_toggle',
+				'id'                => 'warehouse_returns_to_warehouse',
+				'value'             => $warehouse->get_returns_to_warehouse( 'edit' ),
+				'custom_attributes' => array(
+					'data-show_if_warehouse_override_address' => '',
 				),
-			)
+			),
+			array(
+				'type' => 'sectionend',
+				'id'   => 'warehouse_general_options',
+			),
+			array(
+				'title' => '',
+				'type'  => 'title',
+				'id'    => 'warehouse_address_options',
+			),
 		);
 
 		foreach ( Warehouse::get_address_props() as $prop ) {
@@ -444,9 +356,7 @@ class WarehouseSettings {
 				'title'             => General::get_address_label_by_prop( $prop ),
 				'type'              => 'country' === $prop ? 'shipments_country_select' : 'text',
 				'id'                => "warehouse_address_{$prop}",
-				/**
-				 * The country select does not offer an empty option - default to the store country.
-				 */
+				// The country select does not offer an empty option - default to the store country.
 				'value'             => ( 'country' === $prop && '' === $warehouse->get_address_prop( $prop, 'edit' ) ) ? get_option( 'woocommerce_default_country', '' ) : $warehouse->get_address_prop( $prop, 'edit' ),
 				'custom_attributes' => array(
 					'data-show_if_warehouse_override_address' => '',
@@ -458,6 +368,11 @@ class WarehouseSettings {
 			'type' => 'sectionend',
 			'id'   => 'warehouse_address_options',
 		);
+
+		// Storage locations: internal fulfillment only (others manage their own storage).
+		if ( $warehouse->is_internal() ) {
+			$settings = array_merge( $settings, self::get_storage_location_settings( $warehouse ) );
+		}
 
 		return apply_filters( 'woocommerce_shiptastic_warehouse_settings', $settings, $warehouse );
 	}
@@ -478,6 +393,10 @@ class WarehouseSettings {
 				'desc'  => _x( 'Describe how storage location codes (e.g. A-03-2-B) are structured in this warehouse. Locations are sorted level by level to order pick lists along the walking path. Without levels, location codes are sorted naturally.', 'shipments', 'shiptastic-for-woocommerce' ),
 				'type'  => 'title',
 				'id'    => 'warehouse_storage_location_options',
+			),
+			array(
+				'type' => 'warehouse_location_guide',
+				'id'   => 'warehouse_location_guide',
 			),
 			array(
 				'title'    => _x( 'Separator', 'shipments', 'shiptastic-for-woocommerce' ),
@@ -512,6 +431,52 @@ class WarehouseSettings {
 				'id'   => 'warehouse_storage_location_options',
 			),
 		);
+	}
+
+	/**
+	 * Illustrated explanation of the storage location options (levels, direction, snake, zones, overrides).
+	 *
+	 * @param array $value
+	 */
+	public static function output_location_guide( $value ) {
+		$figures = array(
+			'levels'    => array(
+				_x( 'Levels', 'shipments-storage-location-guide', 'shiptastic-for-woocommerce' ),
+				_x( 'A location code consists of levels, from coarse to fine: e.g. zone KUEHL, aisle 03, rack 2. Pick lists are sorted by the first level, then within it by the second level and so on.', 'shipments', 'shiptastic-for-woocommerce' ),
+			),
+			'direction' => array(
+				_x( 'Direction', 'shipments-storage-location-guide', 'shiptastic-for-woocommerce' ),
+				_x( 'Ascending walks from the lowest to the highest value. Choose descending in case the numbering starts at the back, so that pickers still start at the front.', 'shipments', 'shiptastic-for-woocommerce' ),
+			),
+			'snake'     => array(
+				_x( 'Snake', 'shipments-storage-location-guide', 'shiptastic-for-woocommerce' ),
+				_x( 'Without snake, every aisle is walked from the front, pickers walk back empty (left). With snake on the rack level, every second aisle is walked backwards: one continuous path (right).', 'shipments', 'shiptastic-for-woocommerce' ),
+			),
+			'zones'     => array(
+				_x( 'Zones (list)', 'shipments-storage-location-guide', 'shiptastic-for-woocommerce' ),
+				_x( 'A level of type list (first level only) uses names in an order you define by drag & drop, e.g. walk the cold storage first. Unknown values are sorted last.', 'shipments', 'shiptastic-for-woocommerce' ),
+			),
+			'overrides' => array(
+				_x( 'Overrides', 'shipments-storage-location-guide', 'shiptastic-for-woocommerce' ),
+				_x( 'Spots outside the pattern (e.g. a pallet space) are sorted like a regular location, so they are picked on the way.', 'shipments', 'shiptastic-for-woocommerce' ),
+			),
+		);
+		?>
+		<?php // Outside the settings table (full width, like WooCommerce's notice field): close it and open a new one. ?>
+		</table>
+		<div class="wc-shiptastic-additional-desc wc-stc-location-guide">
+			<?php foreach ( $figures as $figure => $texts ) : ?>
+				<figure class="wc-stc-location-guide-figure">
+					<img src="<?php echo esc_url( add_query_arg( 'ver', \Vendidero\Shiptastic\Package::get_version(), \Vendidero\Shiptastic\Package::get_url( 'assets/images/storage-locations/' . $figure . '.svg' ) ) ); ?>" alt="" width="280" height="170" loading="lazy" />
+					<figcaption>
+						<strong><?php echo esc_html( $texts[0] ); ?></strong>
+						<span><?php echo esc_html( $texts[1] ); ?></span>
+					</figcaption>
+				</figure>
+			<?php endforeach; ?>
+		</div>
+		<table class="form-table">
+		<?php
 	}
 
 	protected static function render_input_table_start( $title, $tip, $wrapper_id, $columns ) {
@@ -578,7 +543,7 @@ class WarehouseSettings {
 			<input type="hidden" class="wc-stc-location-level-key" name="warehouse_location_levels[<?php echo esc_attr( $index ); ?>][key]" value="<?php echo esc_attr( $key ); ?>" />
 		</td>
 		<td style="width: 18ch;"><?php self::render_select( "warehouse_location_levels[{$index}][type]", LocationSchema::get_level_types(), $level['type'] ); ?></td>
-		<td style="width: 14ch;"><?php self::render_select( "warehouse_location_levels[{$index}][direction]", LocationSchema::get_directions(), $level['direction'] ); ?></td>
+		<td style="width: 20ch;"><?php self::render_select( "warehouse_location_levels[{$index}][direction]", LocationSchema::get_directions(), $level['direction'] ); ?></td>
 		<td style="width: 8ch;" class="toggle wc-stc-location-level-snake">
 			<?php
 			Admin::render_toggle_field(
@@ -903,50 +868,35 @@ class WarehouseSettings {
 
 		$warehouse->set_description( $get_posted( 'warehouse_description' ) );
 
-		if ( ! $warehouse->is_group() ) {
-			$type = $get_posted( 'warehouse_type' );
+		$type = $get_posted( 'warehouse_type' );
 
-			if ( array_key_exists( $type, wc_stc_get_warehouse_types() ) ) {
-				$warehouse->set_type( $type );
-			}
-
-			if ( isset( $_POST['warehouse_group'] ) ) {
-				$group = $get_posted( 'warehouse_group' );
-				$group = $group ? \Vendidero\Shiptastic\Warehouse\Helper::get_warehouse_by_name( $group ) : null;
-
-				$warehouse->set_group( ( $group && $group->is_group() ) ? $group->get_name() : '' );
-			}
+		if ( array_key_exists( $type, wc_stc_get_warehouse_types() ) ) {
+			$warehouse->set_type( $type );
 		}
 
-		/**
-		 * Storage location schema (warehouses only).
-		 */
-		if ( ! $warehouse->is_group() && isset( $_POST['warehouse_location_separator'] ) ) {
+		$warehouse->set_handoff_recipients( $get_posted( 'warehouse_handoff_recipients' ) );
+		$warehouse->set_zones( isset( $_POST['warehouse_zones'] ) ? array_map( 'absint', (array) wp_unslash( $_POST['warehouse_zones'] ) ) : array() ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+
+		// Storage location schema.
+		if ( isset( $_POST['warehouse_location_separator'] ) ) {
 			$warehouse->set_location_schema( self::get_posted_location_schema( wp_unslash( $_POST ) ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		}
 
-		/**
-		 * Addresses may only be overridden for groups.
-		 */
-		if ( $warehouse->is_group() ) {
-			$warehouse->set_override_address( ! empty( $_POST['warehouse_override_address'] ) );
+		$warehouse->set_override_address( ! empty( $_POST['warehouse_override_address'] ) );
+		$warehouse->set_returns_to_warehouse( ! empty( $_POST['warehouse_returns_to_warehouse'] ) );
 
-			$address = array();
+		$address = array();
 
-			foreach ( Warehouse::get_address_props() as $prop ) {
-				$address[ $prop ] = $get_posted( "warehouse_address_{$prop}" );
-			}
-
-			/**
-			 * The country is always posted (select without empty option) - do not store an address
-			 * consisting of the country only.
-			 */
-			if ( '' === implode( '', array_diff_key( $address, array( 'country' => '' ) ) ) ) {
-				$address = array();
-			}
-
-			$warehouse->set_address( $address );
+		foreach ( Warehouse::get_address_props() as $prop ) {
+			$address[ $prop ] = $get_posted( "warehouse_address_{$prop}" );
 		}
+
+		// The country is always posted (select without empty option) - do not store an address consisting of the country only.
+		if ( '' === implode( '', array_diff_key( $address, array( 'country' => '' ) ) ) ) {
+			$address = array();
+		}
+
+		$warehouse->set_address( $address );
 		// phpcs:enable
 
 		do_action( 'woocommerce_shiptastic_before_save_warehouse_settings', $warehouse );

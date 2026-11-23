@@ -3611,7 +3611,12 @@ abstract class Shipment extends WC_Data {
 
 		if ( $provider = $this->get_shipping_provider_instance() ) {
 			$hook_prefix = $hook_prefix . '_' . $provider->get_name();
-			$html        = $provider->get_label_fields_html( $this );
+			$html        = \Vendidero\Shiptastic\Warehouse\Returns::with_label_shipment(
+				$this,
+				function () use ( $provider ) {
+					return $provider->get_label_fields_html( $this );
+				}
+			);
 		}
 
 		/**
@@ -3654,7 +3659,12 @@ abstract class Shipment extends WC_Data {
 
 		if ( $provider = $this->get_shipping_provider_instance() ) {
 			$provider_name = $provider->get_name();
-			$result        = $provider->create_label( $this, $props );
+			$result        = \Vendidero\Shiptastic\Warehouse\Returns::with_label_shipment(
+				$this,
+				function () use ( $provider, $props ) {
+					return $provider->create_label( $this, $props );
+				}
+			);
 
 			do_action( "{$hook_prefix}after_create_{$provider_name}label", $props, $this, $result );
 

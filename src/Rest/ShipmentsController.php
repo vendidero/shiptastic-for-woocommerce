@@ -219,6 +219,11 @@ class ShipmentsController extends \WC_REST_Controller {
 			'count_total' => true,
 		);
 
+		// Shipments of a warehouse (e.g. an external fulfillment partner fetching its open shipments).
+		if ( ! empty( $request['warehouse'] ) && ( $warehouse = wc_stc_get_warehouse( wc_clean( wp_unslash( $request['warehouse'] ) ) ) ) ) {
+			$prepared_args['location'] = $warehouse->get_location_name();
+		}
+
 		if ( isset( $request['before'] ) && isset( $request['after'] ) ) {
 			$prepared_args['date_created'] = $request['after'] . '...' . $request['before'];
 		} elseif ( isset( $request['after'] ) ) {
@@ -1225,6 +1230,8 @@ class ShipmentsController extends \WC_REST_Controller {
 			'tracking_instruction'    => $shipment->get_tracking_instruction( $context ),
 			'shipping_provider'       => $shipment->get_shipping_provider( $context ),
 			'shipping_provider_title' => $shipment->get_shipping_provider_title( $context ),
+			// The warehouse the shipment ships from (its location, the default warehouse for '').
+			'warehouse'               => $shipment->get_location_instance() ? $shipment->get_location_instance()->get_name() : '',
 			'packing_slip_path'       => $shipment->get_packing_slip_path( $context ),
 			'commercial_invoice_path' => $shipment->get_commercial_invoice_path( $context ),
 			'content_dimensions'      => array(
@@ -1338,13 +1345,13 @@ class ShipmentsController extends \WC_REST_Controller {
 
 		$params['context']['default'] = 'view';
 
-		$params['offset']   = array(
+		$params['offset']    = array(
 			'description'       => _x( 'Offset the result set by a specific number of items.', 'shipments', 'shiptastic-for-woocommerce' ),
 			'type'              => 'integer',
 			'sanitize_callback' => 'absint',
 			'validate_callback' => 'rest_validate_request_arg',
 		);
-		$params['order']    = array(
+		$params['order']     = array(
 			'default'           => 'desc',
 			'description'       => _x( 'Order sort attribute ascending or descending.', 'shipments', 'shiptastic-for-woocommerce' ),
 			'enum'              => array( 'asc', 'desc' ),
@@ -1352,7 +1359,7 @@ class ShipmentsController extends \WC_REST_Controller {
 			'type'              => 'string',
 			'validate_callback' => 'rest_validate_request_arg',
 		);
-		$params['orderby']  = array(
+		$params['orderby']   = array(
 			'default'           => 'date_created',
 			'description'       => _x( 'Sort collection by object attribute.', 'shipments', 'shiptastic-for-woocommerce' ),
 			'enum'              => array(
@@ -1368,13 +1375,13 @@ class ShipmentsController extends \WC_REST_Controller {
 			'type'              => 'string',
 			'validate_callback' => 'rest_validate_request_arg',
 		);
-		$params['order_id'] = array(
+		$params['order_id']  = array(
 			'description'       => _x( 'Limit result set to shipments belonging to a certain order id.', 'shipments', 'shiptastic-for-woocommerce' ),
 			'type'              => 'integer',
 			'sanitize_callback' => 'absint',
 			'validate_callback' => 'rest_validate_request_arg',
 		);
-		$params['status']   = array(
+		$params['status']    = array(
 			'description'       => _x( 'Limit result set to shipments having a certain status.', 'shipments', 'shiptastic-for-woocommerce' ),
 			'type'              => 'array',
 			'items'             => array(
@@ -1383,19 +1390,19 @@ class ShipmentsController extends \WC_REST_Controller {
 			),
 			'validate_callback' => 'rest_validate_request_arg',
 		);
-		$params['after']    = array(
+		$params['after']     = array(
 			'description'       => _x( 'Limit response to shipments created after a given ISO8601 compliant date.', 'shipments', 'shiptastic-for-woocommerce' ),
 			'type'              => 'string',
 			'format'            => 'date-time',
 			'validate_callback' => 'rest_validate_request_arg',
 		);
-		$params['before']   = array(
+		$params['before']    = array(
 			'description'       => _x( 'Limit response to shipments created before a given ISO8601 compliant date.', 'shipments', 'shiptastic-for-woocommerce' ),
 			'type'              => 'string',
 			'format'            => 'date-time',
 			'validate_callback' => 'rest_validate_request_arg',
 		);
-		$params['type']     = array(
+		$params['type']      = array(
 			'description'       => _x( 'Limit result set to shipments of a certain type.', 'shipments', 'shiptastic-for-woocommerce' ),
 			'default'           => 'simple',
 			'enum'              => wc_stc_get_shipment_types(),
@@ -1403,6 +1410,13 @@ class ShipmentsController extends \WC_REST_Controller {
 			'type'              => 'string',
 			'validate_callback' => 'rest_validate_request_arg',
 		);
+		$params['warehouse'] = array(
+			'description'       => _x( 'Limit result set to shipments from a warehouse (name).', 'shipments', 'shiptastic-for-woocommerce' ),
+			'type'              => 'string',
+			'sanitize_callback' => 'sanitize_text_field',
+			'validate_callback' => 'rest_validate_request_arg',
+		);
+
 		return $params;
 	}
 
@@ -1469,6 +1483,12 @@ class ShipmentsController extends \WC_REST_Controller {
 					'description' => _x( 'Shipment shipping service provider.', 'shipments', 'shiptastic-for-woocommerce' ),
 					'type'        => 'string',
 					'context'     => array( 'view', 'edit' ),
+				),
+				'warehouse'               => array(
+					'description' => _x( 'The warehouse (name) the shipment ships from.', 'shipments', 'shiptastic-for-woocommerce' ),
+					'type'        => 'string',
+					'context'     => array( 'view', 'edit' ),
+					'readonly'    => true,
 				),
 				'shipping_provider_title' => array(
 					'description' => _x( 'Shipment shipping service provider title.', 'shipments', 'shiptastic-for-woocommerce' ),

@@ -193,8 +193,10 @@ class Run {
 	public static function update( $run_id, $changes ) {
 		global $wpdb;
 
-		$set    = array();
-		$values = array();
+		$set      = array();
+		$values   = array();
+		$finishes = isset( $changes['status'] ) && in_array( $changes['status'], array( 'completed', 'cancelled' ), true );
+		$previous = $finishes ? self::get( $run_id ) : null;
 
 		foreach ( (array) $changes as $key => $value ) {
 			if ( 'increment' === $key ) {
@@ -230,7 +232,21 @@ class Run {
 			$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->stc_fulfillment_runs} SET " . implode( ', ', $set ) . ' WHERE run_id = %d', $values ) );
 		}
 
-		return self::get( $run_id );
+		$run = self::get( $run_id );
+
+		if ( $finishes && $run && $previous && ! $previous->is_finished() && $run->is_finished() ) {
+			/**
+			 * Action that fires once a fulfillment run ended (completed or cancelled), interactive runs included, e.g.
+			 * to send a summary.
+			 *
+			 * @param Run $run
+			 *
+			 * @package Vendidero/Shiptastic
+			 */
+			do_action( 'woocommerce_shiptastic_fulfillment_run_finished', $run );
+		}
+
+		return $run;
 	}
 
 	/**

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 170" role="img" aria-hidden="true">
+  <rect width="280" height="170" fill="#fff"/>
+  <defs>
+    <marker id="o-blue" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#2271b1"/>
+    </marker>
+  </defs>
+  <!-- The walking path along regular locations -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" text-anchor="middle">
+    <g fill="#f0f0f1" stroke="#8c8f94">
+      <rect x="14" y="24" width="52" height="26" rx="4"/>
+      <rect x="78" y="24" width="52" height="26" rx="4"/>
+      <rect x="150" y="24" width="52" height="26" rx="4"/>
+      <rect x="214" y="24" width="52" height="26" rx="4"/>
+    </g>
+    <g fill="#1e1e1e">
+      <text x="40" y="42">A-01</text><text x="104" y="42">A-02</text><text x="176" y="42">A-03</text><text x="240" y="42">A-04</text>
+    </g>
+    <!-- A spot outside the pattern, sorted like A-02 -->
+    <rect x="98" y="104" width="84" height="30" rx="5" fill="#fcf9e8" stroke="#dba617" stroke-width="1.5"/>
+    <text x="140" y="124" fill="#8a6100">PALETTE</text>
+    <rect x="98" y="142" width="84" height="20" rx="4" fill="#fff" stroke="#dba617" stroke-dasharray="3 2"/>
+    <text x="140" y="156" fill="#8a6100" font-size="11">= A-02</text>
+  </g>
+  <path d="M10 66 H90 Q104 66 112 80 L120 96" stroke="#2271b1" stroke-width="2.5" fill="none"/>
+  <path d="M160 96 L168 80 Q176 66 190 66 H262" stroke="#2271b1" stroke-width="2.5" fill="none" marker-end="url(#o-blue)"/>
+  <circle cx="12" cy="66" r="5" fill="#2271b1"/>
+</svg>

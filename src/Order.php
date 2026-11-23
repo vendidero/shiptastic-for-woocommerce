@@ -685,11 +685,11 @@ class Order {
 	}
 
 	/**
-	 * Splits items (available for shipping) by location.
+	 * Splits items (available for shipping) by location (warehouse, `''` for the default warehouse).
 	 *
-	 * Packages created during checkout (shipping lines containing packaged items) have already been split
-	 * by location - the location stored within the shipping line is used. Otherwise (e.g. manually created orders)
-	 * items are split based on the product's location.
+	 * Items store the warehouse they were allocated to (checkout, stock reduction). Otherwise the location of the
+	 * shipping line (packages created during checkout) or, e.g. for manually created orders, the warehouse allocated
+	 * against the order's shipping address is used.
 	 *
 	 * @param array $items item_id => item data
 	 * @param string|int $method_id The shipping line item id or empty string.
@@ -700,22 +700,23 @@ class Order {
 		$split       = array();
 		$method_line = '' === $method_id ? ( $this->has_multiple_packages() ? false : $this->get_shipping_method_by_id( '' ) ) : $this->get_shipping_method_by_id( $method_id );
 
-		if ( $method_line && ! empty( $method_line->get_meta( '_packaged_items', true ) ) ) {
-			$split[ (string) $method_line->get_meta( '_location', true ) ] = $items;
-		} else {
-			foreach ( $items as $item_id => $item_data ) {
-				$location_name = '';
+		$line_location = ( $method_line && ! empty( $method_line->get_meta( '_packaged_items', true ) ) ) ? (string) $method_line->get_meta( '_location', true ) : null;
 
-				if ( ( $order_item = $this->get_order()->get_item( $item_id ) ) && ( $product = $this->get_order_item_product( $order_item ) ) ) {
-					$location_name = wc_stc_get_product_location_name( $product );
+		foreach ( $items as $item_id => $item_data ) {
+			$location_name = is_null( $line_location ) ? '' : $line_location;
+			$order_item    = $this->get_order()->get_item( $item_id );
+
+			if ( $order_item && is_a( $order_item, 'WC_Order_Item_Product' ) ) {
+				if ( '' !== (string) $order_item->get_meta( \Vendidero\Shiptastic\Warehouse\Orders::ITEM_META, true ) || is_null( $line_location ) ) {
+					$location_name = \Vendidero\Shiptastic\Warehouse\Orders::get_item_location_name( $order_item, $this->get_order() );
 				}
-
-				if ( ! isset( $split[ $location_name ] ) ) {
-					$split[ $location_name ] = array();
-				}
-
-				$split[ $location_name ][ $item_id ] = $item_data;
 			}
+
+			if ( ! isset( $split[ $location_name ] ) ) {
+				$split[ $location_name ] = array();
+			}
+
+			$split[ $location_name ][ $item_id ] = $item_data;
 		}
 
 		/**

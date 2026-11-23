@@ -160,6 +160,17 @@ class QueueSync {
 		}
 	}
 
+	/**
+	 * Re-syncs all eligible orders (from the start), e.g. after a warehouse's type changed.
+	 */
+	public static function resync_all() {
+		delete_option( self::CURSOR_OPTION );
+
+		if ( self::is_enabled() && function_exists( 'WC' ) && WC()->queue() ) {
+			WC()->queue()->schedule_single( time() + 10, self::RECONCILE_HOOK, array(), self::GROUP );
+		}
+	}
+
 	public static function maybe_schedule_reconcile() {
 		if ( ! function_exists( 'WC' ) || ! WC()->queue() ) {
 			return;
@@ -271,6 +282,13 @@ class QueueSync {
 
 		foreach ( $packages as $key => $package ) {
 			$packages[ $key ]['is_ready'] = $package['is_ready'] && $package['has_shipments'];
+
+			// External fulfillment/dropship warehouses: handed off, not fulfilled by your team.
+			$warehouse = \Vendidero\Shiptastic\Warehouse\Helper::get_location( $package['location'] );
+
+			if ( $warehouse && ! $warehouse->is_internal() ) {
+				unset( $packages[ $key ] );
+			}
 		}
 
 		/**

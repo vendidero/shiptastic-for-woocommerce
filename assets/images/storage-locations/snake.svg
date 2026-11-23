@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 170" role="img" aria-hidden="true">
+  <rect width="280" height="170" fill="#fff"/>
+  <defs>
+    <marker id="s-blue" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#2271b1"/>
+    </marker>
+    <marker id="s-red" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#d63638"/>
+    </marker>
+    <g id="s-racks" fill="#f0f0f1" stroke="#8c8f94" stroke-width="1">
+      <rect x="0" y="0" width="10" height="110" rx="2"/>
+      <rect x="34" y="0" width="10" height="110" rx="2"/>
+      <rect x="68" y="0" width="10" height="110" rx="2"/>
+      <rect x="102" y="0" width="10" height="110" rx="2"/>
+    </g>
+  </defs>
+
+  <!-- Without snake: every aisle is walked from the front, the way back is wasted -->
+  <g transform="translate(14 20)">
+    <use href="#s-racks"/>
+    <g fill="none" stroke-width="2.5">
+      <path d="M19 110 V8" stroke="#2271b1" marker-end="url(#s-blue)"/>
+      <path d="M53 110 V8" stroke="#2271b1" marker-end="url(#s-blue)"/>
+      <path d="M87 110 V8" stroke="#2271b1" marker-end="url(#s-blue)"/>
+    </g>
+    <!-- Walking back empty to the front -->
+    <g fill="none" stroke="#d63638" stroke-width="1.5" stroke-dasharray="4 3">
+      <path d="M25 6 V116 Q25 120 29 120 H49 Q53 120 53 116"/>
+      <path d="M59 6 V116 Q59 120 63 120 H83 Q87 120 87 116"/>
+    </g>
+    <circle cx="19" cy="124" r="5" fill="#2271b1"/>
+    <g font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="#1e1e1e">
+      <text x="19" y="142">1</text><text x="53" y="142">2</text><text x="87" y="142">3</text>
+    </g>
+  </g>
+
+  <path d="M140 20 V160" stroke="#dcdcde" stroke-width="1"/>
+
+  <!-- With snake: every second aisle is walked backwards -->
+  <g transform="translate(154 20)">
+    <use href="#s-racks"/>
+    <path d="M22 108 V6 Q22 -6 39 -6 Q56 -6 56 6 V104 Q56 116 73 116 Q90 116 90 104 V6" stroke="#00a32a" stroke-width="2.5" fill="none" marker-end="url(#s-green)"/>
+    <circle cx="22" cy="122" r="5" fill="#00a32a"/>
+    <g font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="#1e1e1e">
+      <text x="22" y="140">1</text><text x="56" y="140">2</text><text x="90" y="140">3</text>
+    </g>
+  </g>
+  <defs>
+    <marker id="s-green" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#00a32a"/>
+    </marker>
+  </defs>
+  <g font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="700" text-anchor="middle">
+    <text x="128" y="164" fill="#d63638">✕</text>
+    <text x="268" y="164" fill="#00a32a">✓</text>
+  </g>
+</svg>

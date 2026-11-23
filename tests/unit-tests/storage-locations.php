@@ -166,14 +166,18 @@ class StorageLocationsTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTes
 		$warehouse = new Warehouse();
 		$warehouse->set_title( 'Main' );
 		$warehouse->save();
+		// The test warehouses have priority over the default warehouse.
+		$default = wc_stc_get_default_warehouse();
+		$default->set_order( 100 );
+		$default->save();
 
 		$products = array();
 
 		foreach ( array( 'a2' => '2-1', 'a1' => '1-5', 'none' => '', 'a10' => '10-1' ) as $key => $code ) {
 			$product   = WC_Helper_Product::create_simple_product();
 			$s_product = wc_shiptastic_get_product( $product );
-			$s_product->set_warehouse_name( 'main' );
-			$s_product->set_warehouse_location( $code );
+			$s_product->add_warehouse( 'main' );
+			$s_product->set_warehouse_location( $code, 'main' );
 			$product->save();
 
 			$products[ $key ] = $product->get_id();
@@ -214,7 +218,7 @@ class StorageLocationsTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTes
 		// Products without a location are not returned
 		$product   = wc_get_product( $products['a2'] );
 		$s_product = wc_shiptastic_get_product( $product );
-		$s_product->set_warehouse_location( '' );
+		$s_product->set_warehouse_location( '', 'main' );
 		$product->save();
 
 		$this->assertArrayNotHasKey( $products['a2'], StorageLocations::get_product_locations( array( $products['a2'] ) ) );
@@ -274,16 +278,6 @@ class StorageLocationsTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTes
 		$warehouse->save();
 		$this->assertCount( 1, wc_stc_get_warehouse( $warehouse->get_id() )->get_location_schema_instance()->get_levels() );
 
-		// Groups have no storage locations
-		$group = new Warehouse();
-		$group->set_props(
-			array(
-				'title' => 'Group',
-				'type'  => 'group',
-			)
-		);
-		$group->save();
-		$this->assertFalse( wc_stc_get_warehouse( $group->get_id() )->get_location_schema_instance()->has_levels() );
 	}
 
 	public function test_admin_product_save() {
@@ -291,22 +285,30 @@ class StorageLocationsTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTes
 		$warehouse->set_title( 'Main' );
 		$warehouse->set_location_schema( array( 'levels' => array( array( 'type' => 'numeric' ), array( 'type' => 'alpha' ) ) ) );
 		$warehouse->save();
+		// The test warehouses have priority over the default warehouse.
+		$default = wc_stc_get_default_warehouse();
+		$default->set_order( 100 );
+		$default->save();
 
 		$product = WC_Helper_Product::create_simple_product();
 
 
-		$_POST['_warehouse_name']     = 'main';
-		$_POST['_warehouse_location'] = ' 12-b ';
+		$_POST['_stc_warehouses'] = array(
+			'main' => array(
+				'in'       => '1',
+				'location' => ' 12-b ',
+			),
+		);
 
 		\Vendidero\Shiptastic\Admin\Admin::save_product( $product );
 		$product->save();
 
-		unset( $_POST['_warehouse_name'], $_POST['_warehouse_location'] );
+		unset( $_POST['_stc_warehouses'] );
 
 		$s_product = wc_shiptastic_get_product( wc_get_product( $product->get_id() ) );
 
 		$this->assertEquals( 'main', $s_product->get_warehouse_name() );
-		$this->assertEquals( '12-B', $s_product->get_warehouse_location() );
+		$this->assertEquals( '12-B', $s_product->get_warehouse_location( 'view', 'main' ) );
 
 		$locations = StorageLocations::get_product_locations( array( $product->get_id() ) );
 		$this->assertEquals( '000012000002', $locations[ $product->get_id() ]['pick_sequence'] );
@@ -316,11 +318,14 @@ class StorageLocationsTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTes
 		$warehouse = new Warehouse();
 		$warehouse->set_title( 'Main' );
 		$warehouse->save();
+		// The test warehouses have priority over the default warehouse.
+		$default = wc_stc_get_default_warehouse();
+		$default->set_order( 100 );
+		$default->save();
 
 		$parent = WC_Helper_Product::create_variation_product();
 		$s_parent = wc_shiptastic_get_product( $parent );
-		$s_parent->set_warehouse_name( 'main' );
-		$s_parent->set_warehouse_location( '3-1' );
+		$s_parent->set_warehouse_location( '3-1', 'main' );
 		$parent->save();
 
 		$children = $parent->get_children();
@@ -328,7 +333,7 @@ class StorageLocationsTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTes
 		$other    = wc_get_product( $children[1] );
 
 		$s_child = wc_shiptastic_get_product( $child );
-		$s_child->set_warehouse_location( '1-1' );
+		$s_child->set_warehouse_location( '1-1', 'main' );
 		$child->save();
 
 		$locations = StorageLocations::get_product_locations( array( $child->get_id(), $other->get_id() ) );

@@ -462,7 +462,17 @@ class Simple extends WC_Data implements ShippingProvider {
 			$this->address_data[ $address_type ] = wc_stc_get_shipment_setting_address_fields( $address_type );
 		}
 
-		return $this->address_data[ $address_type ];
+		/**
+		 * Filter the shipping provider's address data (shipper, return), e.g. the return address printed on a label of the
+		 * shipment currently being labelled (see Warehouse\Returns).
+		 *
+		 * @param array $address_data
+		 * @param string $address_type shipper or return
+		 * @param Simple $provider
+		 *
+		 * @package Vendidero/Shiptastic
+		 */
+		return apply_filters( 'woocommerce_shiptastic_shipping_provider_address_data', $this->address_data[ $address_type ], $address_type, $this );
 	}
 
 	public function get_shipper_address_data() {

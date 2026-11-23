@@ -2972,3 +2972,92 @@ table.wc-stc-shipping-providers {
     display: none !important;
   }
 }
+// Product warehouses (shipping tab, variations): warehouse, stock, storage location.
+.wc-stc-product-warehouses-wrapper {
+  padding: 0 12px 12px 162px;
+
+  .description {
+    display: block;
+    margin: 8px 0 0;
+  }
+
+  @media screen and (max-width: 1280px) {
+    padding-left: 12px;
+  }
+}
+
+.wc-stc-product-warehouses {
+  max-width: 640px;
+
+  th,
+  td {
+    padding: 6px 8px;
+    vertical-align: middle;
+  }
+
+  .wc-stc-product-warehouses-stock {
+    width: 18ch;
+  }
+
+  td input.short {
+    width: 100%;
+    min-width: 0;
+    float: none;
+  }
+
+  td label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    float: none;
+    width: auto;
+  }
+}
+
+.wc-stc-product-warehouses-variation {
+  margin-top: 8px;
+
+  .wc-stc-product-warehouses {
+    max-width: none;
+  }
+}
+
+// Warehouse: illustrated guide to storage locations (levels, direction, snake, zones, overrides), within an
+// additional description box.
+// Full width (outside the settings table), all figures in one row (wrapping on narrow screens).
+.wc-shiptastic-admin-settings .wc-shiptastic-additional-desc.wc-stc-location-guide {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+  margin: 1em 0;
+  padding: 1em;
+  background: #fff;
+  box-shadow: 0 1px 1px 0 rgba(0, 0, 0, 0.1);
+
+  @media screen and (max-width: 1100px) {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  }
+}
+
+.wc-stc-location-guide-figure {
+  margin: 0;
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  figcaption {
+    margin-top: 8px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #50575e;
+
+    strong {
+      display: block;
+      color: #1e1e1e;
+    }
+  }
+}

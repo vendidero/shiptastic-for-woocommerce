@@ -90,34 +90,92 @@ class Helper {
 		return null;
 	}
 
+	const DEFAULT_OPTION = 'woocommerce_shiptastic_default_warehouse';
+
+	/**
+	 * The default warehouse (setting, the first warehouse otherwise): holds the product stock not assigned to other
+	 * warehouses and ships everything without a warehouse (location `''`).
+	 *
+	 * @return \Vendidero\Shiptastic\Warehouse|null
+	 */
+	public static function get_default_warehouse() {
+		$warehouse = self::get_warehouse_by_name( (string) get_option( self::DEFAULT_OPTION, '' ) );
+
+		if ( ! $warehouse ) {
+			$list      = self::get_warehouse_list();
+			$warehouse = empty( $list ) ? null : $list[0];
+		}
+
+		return $warehouse;
+	}
+
+	/**
+	 * @param string $name
+	 */
+	public static function set_default_warehouse( $name ) {
+		if ( self::get_warehouse_by_name( $name ) ) {
+			update_option( self::DEFAULT_OPTION, $name );
+		}
+	}
+
+	/**
+	 * Creates the default warehouse ("Main warehouse", shipper address) in case there is none.
+	 *
+	 * @return \Vendidero\Shiptastic\Warehouse|null
+	 */
+	public static function maybe_create_default_warehouse() {
+		if ( $default = self::get_default_warehouse() ) {
+			if ( ! get_option( self::DEFAULT_OPTION ) ) {
+				update_option( self::DEFAULT_OPTION, $default->get_name() );
+			}
+
+			return $default;
+		}
+
+		$warehouse = new \Vendidero\Shiptastic\Warehouse();
+		$warehouse->set_props(
+			array(
+				'title' => _x( 'Main warehouse', 'shipments', 'shiptastic-for-woocommerce' ),
+				'type'  => 'self',
+				'order' => 0,
+			)
+		);
+		$warehouse->save();
+		self::clear_cache();
+
+		if ( ! $warehouse->get_id() ) {
+			return null;
+		}
+
+		update_option( self::DEFAULT_OPTION, $warehouse->get_name() );
+
+		return wc_stc_get_warehouse( $warehouse->get_id() );
+	}
+
 	/**
 	 * @param array $args
 	 *
 	 * @return \Vendidero\Shiptastic\Warehouse[]
 	 */
 	public static function get_group_list( $args = array() ) {
-		return self::get_warehouse_list( array_merge( $args, array( 'type' => 'group' ) ) );
+		return array();
 	}
 
 	/**
-	 * Returns the location (warehouse group or ungrouped warehouse) for a warehouse name.
-	 * Returns null for the default location (no or unknown warehouse).
+	 * The location (warehouse) of a location name: the warehouse, the default warehouse for `''` or unknown names.
 	 *
 	 * @param string $warehouse_name
 	 *
 	 * @return \Vendidero\Shiptastic\Warehouse|null
 	 */
 	public static function get_location_by_warehouse_name( $warehouse_name ) {
-		if ( $warehouse = self::get_warehouse_by_name( $warehouse_name ) ) {
-			return $warehouse->get_location();
-		}
+		$warehouse = self::get_warehouse_by_name( $warehouse_name );
 
-		return null;
+		return $warehouse ? $warehouse : self::get_default_warehouse();
 	}
 
 	/**
-	 * Returns the location instance by its name (a group name or the name of an ungrouped warehouse).
-	 * Returns null for the default location.
+	 * The location (warehouse) by its name, see get_location_by_warehouse_name().
 	 *
 	 * @param string $location_name
 	 *
@@ -128,52 +186,98 @@ class Helper {
 	}
 
 	/**
-	 * Returns the name of the warehouse a product is stored in, in case the warehouse exists.
+	 * The location name (key) of a warehouse name: `''` for the default warehouse or unknown warehouses.
+	 *
+	 * @param string $warehouse_name
+	 *
+	 * @return string
+	 */
+	public static function get_location_name( $warehouse_name ) {
+		$warehouse = self::get_warehouse_by_name( $warehouse_name );
+
+		return $warehouse ? $warehouse->get_location_name() : '';
+	}
+
+	/**
+	 * The warehouses a product lives in: the default warehouse plus the product's additional warehouses, by priority.
+	 *
+	 * @param \WC_Product|\Vendidero\Shiptastic\Product|int $product
+	 *
+	 * @return \Vendidero\Shiptastic\Warehouse[] name => warehouse
+	 */
+	public static function get_product_warehouses( $product ) {
+		$s_product = is_a( $product, '\Vendidero\Shiptastic\Product' ) ? $product : ( $product ? wc_shiptastic_get_product( $product ) : null );
+		$names     = ( $s_product && $s_product->get_product() ) ? array_keys( $s_product->get_warehouses() ) : array();
+		$default   = self::get_default_warehouse();
+		$list      = array();
+
+		// Products may leave the default warehouse (stored in other warehouses only).
+		$in_default = ! $s_product || ! $s_product->get_product() || $s_product->is_in_default_warehouse();
+
+		foreach ( self::get_warehouse_list() as $warehouse ) {
+			$is_default = $default && $default->get_name() === $warehouse->get_name();
+
+			if ( ( $is_default && $in_default ) || ( ! $is_default && in_array( $warehouse->get_name(), $names, true ) ) ) {
+				$list[ $warehouse->get_name() ] = $warehouse;
+			}
+		}
+
+		/**
+		 * Filter the warehouses a product lives in (by priority).
+		 *
+		 * @param \Vendidero\Shiptastic\Warehouse[] $list name => warehouse
+		 * @param \Vendidero\Shiptastic\Product|null $s_product
+		 *
+		 * @package Vendidero/Shiptastic
+		 */
+		return apply_filters( 'woocommerce_shiptastic_product_warehouses', $list, $s_product );
+	}
+
+	/**
+	 * The warehouse a product's inner boxes (Shiptastic Pro) are stored in: the product's first internal fulfillment
+	 * warehouse (by priority). Box storage locations refer to this warehouse.
+	 *
+	 * @param \WC_Product|\Vendidero\Shiptastic\Product|int $product
+	 *
+	 * @return string
+	 */
+	public static function get_product_box_warehouse_name( $product ) {
+		foreach ( self::get_product_warehouses( $product ) as $name => $warehouse ) {
+			if ( $warehouse->is_internal() ) {
+				return $name;
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * The warehouse a product ships from without a known destination/quantity: the highest-priority warehouse having
+	 * stock (see Allocation).
 	 *
 	 * @param \WC_Product|\Vendidero\Shiptastic\Product|int $product
 	 *
 	 * @return string
 	 */
 	public static function get_product_warehouse_name( $product ) {
-		$s_product = null;
+		$s_product = is_a( $product, '\Vendidero\Shiptastic\Product' ) ? $product : ( $product ? wc_shiptastic_get_product( $product ) : null );
+		$name      = ( $s_product && $s_product->get_product() ) ? Allocation::get_warehouse_name( $s_product->get_product(), 1 ) : '';
 
-		if ( is_a( $product, '\Vendidero\Shiptastic\Product' ) ) {
-			$s_product = $product;
-		} elseif ( $product ) {
-			$s_product = wc_shiptastic_get_product( $product );
-		}
-
-		$warehouse_name = '';
-
-		if ( $s_product && $s_product->get_product() ) {
-			$name = $s_product->get_warehouse_name();
-
-			if ( ! empty( $name ) && ( $warehouse = self::get_warehouse_by_name( $name ) ) && ! $warehouse->is_group() ) {
-				$warehouse_name = $warehouse->get_name();
-			}
-		}
-
-		return apply_filters( 'woocommerce_shiptastic_product_warehouse_name', $warehouse_name, $s_product );
+		return apply_filters( 'woocommerce_shiptastic_product_warehouse_name', $name, $s_product );
 	}
 
 	/**
-	 * Returns the location name a product ships from, used to split packages: the warehouse group, the
-	 * (ungrouped) warehouse itself or an empty string for the default location.
+	 * The location a product ships from (without a known destination), `''` for the default warehouse.
 	 *
 	 * @param \WC_Product|\Vendidero\Shiptastic\Product|int $product
 	 *
 	 * @return string
 	 */
 	public static function get_product_location_name( $product ) {
-		$location_name = '';
-
-		if ( $location = self::get_location_by_warehouse_name( self::get_product_warehouse_name( $product ) ) ) {
-			$location_name = $location->get_name();
-		}
+		$location_name = self::get_location_name( self::get_product_warehouse_name( $product ) );
 
 		/**
-		 * Filter to adjust the location (warehouse group or ungrouped warehouse) a product is shipped from.
-		 * An empty string refers to the default location.
+		 * Filter to adjust the location (warehouse name, `''` for the default warehouse) a product is shipped from.
 		 *
 		 * @param string $location_name The location name.
 		 * @param \WC_Product|\Vendidero\Shiptastic\Product|int $product The product.

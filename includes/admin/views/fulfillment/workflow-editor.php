@@ -380,6 +380,26 @@ $range_filters = array(
 				 */
 				do_action( 'woocommerce_shiptastic_fulfillment_app_workflow_editor_after' );
 				?>
+
+				<?php if ( has_action( 'woocommerce_shiptastic_fulfillment_app_workflow_editor_summary' ) ) : ?>
+					<?php
+					/**
+					 * Action to output the summary e-mail settings of the workflow editor (Shiptastic Pro).
+					 *
+					 * @package Vendidero/Shiptastic
+					 */
+					do_action( 'woocommerce_shiptastic_fulfillment_app_workflow_editor_summary' );
+					?>
+				<?php else : ?>
+					<h3 class="stc-section-title"><?php echo esc_html_x( 'Summary e-mail', 'shipments', 'shiptastic-for-woocommerce' ); ?> <?php echo \Vendidero\Shiptastic\BulkFulfillments\App::get_pro_badge(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></h3>
+					<fieldset class="stc-card stc-form-grid stc-summary-teaser" disabled>
+						<label class="stc-field is-full">
+							<span class="stc-label"><?php echo esc_html_x( 'Send a summary', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
+							<select class="stc-input"><option><?php echo esc_html_x( 'Never', 'shipments-summary', 'shiptastic-for-woocommerce' ); ?></option></select>
+						</label>
+						<p class="stc-hint stc-field"><?php echo esc_html_x( 'Get a summary of each run by e-mail: fulfilled and failed orders, the labels and documents created attached.', 'shipments', 'shiptastic-for-woocommerce' ); ?></p>
+					</fieldset>
+				<?php endif; ?>
 			</div>
 		</div>
 

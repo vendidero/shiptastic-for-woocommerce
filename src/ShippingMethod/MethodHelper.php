@@ -179,6 +179,9 @@ class MethodHelper {
 		$new_packages = array();
 
 		foreach ( $packages as $index => $package_details ) {
+			// Warehouses ship to certain shipping zones: allocate against the package's destination.
+			$zone_id = \Vendidero\Shiptastic\Warehouse\Allocation::get_zone_id( isset( $package_details['destination'] ) ? $package_details['destination'] : array() );
+
 			foreach ( $package_details['contents'] as $content_key => $item ) {
 				$product = $item['data'];
 
@@ -189,7 +192,10 @@ class MethodHelper {
 				}
 
 				$s_product     = wc_shiptastic_get_product( $product );
-				$location_name = wc_stc_get_product_location_name( $s_product );
+				$location_name = \Vendidero\Shiptastic\Warehouse\Helper::get_location_name( \Vendidero\Shiptastic\Warehouse\Allocation::get_warehouse_name( $product, isset( $item['quantity'] ) ? $item['quantity'] : 1, $zone_id ) );
+
+				/** This filter is documented in src/Warehouse/Helper.php */
+				$location_name = apply_filters( 'woocommerce_shiptastic_product_location_name', $location_name, $s_product );
 				$provider_name = $s_product->is_shipped_separately() ? $s_product->get_ship_separately_via() : '';
 				$package_key   = self::get_cart_package_key( $location_name, $provider_name );
 

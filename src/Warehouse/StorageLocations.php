@@ -16,10 +16,12 @@ class StorageLocations {
 	 * storage location, keyed by product id.
 	 *
 	 * @param int[] $product_ids
+	 * @param string[] $warehouse_names product id => warehouse name the product is picked in (e.g. the warehouse of
+	 *                                  the order line), the warehouse the product ships from otherwise.
 	 *
 	 * @return array
 	 */
-	public static function get_product_locations( $product_ids ) {
+	public static function get_product_locations( $product_ids, $warehouse_names = array() ) {
 		$locations = array();
 
 		foreach ( array_filter( array_unique( array_map( 'absint', (array) $product_ids ) ) ) as $product_id ) {
@@ -27,14 +29,13 @@ class StorageLocations {
 				continue;
 			}
 
-			$s_product = wc_shiptastic_get_product( $product );
-			$code      = LocationSchema::normalize_code( $s_product->get_warehouse_location() );
+			$s_product      = wc_shiptastic_get_product( $product );
+			$warehouse_name = isset( $warehouse_names[ $product_id ] ) ? $warehouse_names[ $product_id ] : wc_stc_get_product_warehouse_name( $s_product );
+			$code           = LocationSchema::normalize_code( $s_product->get_warehouse_location( 'view', $warehouse_name ) );
 
 			if ( '' === $code ) {
 				continue;
 			}
-
-			$warehouse_name = wc_stc_get_product_warehouse_name( $s_product );
 
 			$locations[ $product_id ] = array(
 				'warehouse'     => $warehouse_name,
@@ -53,9 +54,9 @@ class StorageLocations {
 	 * @return string
 	 */
 	public static function get_pick_sequence( $code, $warehouse_name = '' ) {
-		$warehouse = Helper::get_warehouse_by_name( $warehouse_name );
+		$warehouse = Helper::get_location_by_warehouse_name( $warehouse_name );
 
-		if ( $warehouse && ! $warehouse->is_group() ) {
+		if ( $warehouse ) {
 			return $warehouse->get_pick_sequence( $code );
 		}
 

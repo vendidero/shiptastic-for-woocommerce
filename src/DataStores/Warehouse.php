@@ -36,10 +36,12 @@ class Warehouse extends WC_Data_Store_WP implements WC_Object_Data_Store_Interfa
 	 * @var array
 	 */
 	protected $internal_meta_keys = array(
-		'_group',
 		'_address',
 		'_override_address',
 		'_location_schema',
+		'_zones',
+		'_handoff_recipients',
+		'_returns_to_warehouse',
 	);
 
 	protected $meta_type = 'stc_warehouse';
@@ -68,7 +70,7 @@ class Warehouse extends WC_Data_Store_WP implements WC_Object_Data_Store_Interfa
 		/**
 		 * New warehouses start with a default storage location schema (e.g. aisle and rack).
 		 */
-		if ( ! $warehouse->is_group() && empty( $warehouse->get_location_schema( 'edit' ) ) ) {
+		if ( empty( $warehouse->get_location_schema( 'edit' ) ) ) {
 			$warehouse->set_location_schema( \Vendidero\Shiptastic\Warehouse\LocationSchema::get_default_data() );
 		}
 
@@ -188,6 +190,11 @@ class Warehouse extends WC_Data_Store_WP implements WC_Object_Data_Store_Interfa
 		$warehouse->set_object_read( true );
 
 		$this->clear_caches( $warehouse );
+
+		// Internal vs. external fulfillment/dropship decides which packages are queued: re-sync the queue.
+		if ( in_array( 'type', $changed_props, true ) ) {
+			\Vendidero\Shiptastic\BulkFulfillments\QueueSync::resync_all();
+		}
 
 		/**
 		 * Action that indicates that a warehouse has been updated in the DB.

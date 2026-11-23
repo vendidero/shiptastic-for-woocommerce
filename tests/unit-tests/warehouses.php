@@ -3,6 +3,8 @@
 use Vendidero\Shiptastic\Backorders;
 use Vendidero\Shiptastic\ShippingMethod\MethodHelper;
 use Vendidero\Shiptastic\Warehouse;
+use Vendidero\Shiptastic\Warehouse\Allocation;
+use Vendidero\Shiptastic\Warehouse\Stock;
 
 /**
  * Warehouse based package splitting, shipment warehouses and backorder handling.
@@ -14,30 +16,60 @@ class Warehouses extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 
 		update_option( 'woocommerce_shiptastic_enable_auto_packing', 'no' );
 		update_option( 'woocommerce_manage_stock', 'yes' );
+		\Vendidero\Shiptastic\Warehouse\Helper::clear_cache();
 	}
+
+	public function tearDown(): void {
+		parent::tearDown();
+		\Vendidero\Shiptastic\Warehouse\Helper::clear_cache();
+	}
+
+	protected static $order = 0;
 
 	protected function create_warehouse( $title, $props = array() ) {
 		$warehouse = new Warehouse();
 		$warehouse->set_title( $title );
-		$warehouse->set_props( $props );
+		$warehouse->set_props( array_merge( array( 'order' => ++self::$order ), $props ) );
 		$warehouse->save();
 
 		return wc_stc_get_warehouse( $warehouse->get_id() );
 	}
 
-	protected function create_group( $title, $props = array() ) {
-		return $this->create_warehouse( $title, array_merge( $props, array( 'type' => 'group' ) ) );
+	/**
+	 * @return Warehouse The default warehouse (created on install), sorted after the test warehouses by default.
+	 */
+	protected function get_default( $order = 100 ) {
+		$default = wc_stc_get_default_warehouse();
+		$default->set_order( $order );
+		$default->save();
+
+		return wc_stc_get_warehouse( $default->get_id() );
 	}
 
-	protected function create_product( $props = array(), $warehouse_name = '', $ship_separately_via = '' ) {
+	/**
+	 * @param array $props
+	 * @param array $warehouses warehouse name => stock (null: not tracked) or entry array
+	 * @param string $ship_separately_via
+	 *
+	 * @return WC_Product
+	 */
+	protected function create_product( $props = array(), $warehouses = array(), $ship_separately_via = '' ) {
 		$product = WC_Helper_Product::create_simple_product();
 		$product->set_props( $props );
 
 		$s_product = wc_shiptastic_get_product( $product );
+		$entries   = array();
 
-		if ( $warehouse_name ) {
-			$s_product->set_warehouse_name( $warehouse_name );
+		foreach ( (array) $warehouses as $name => $entry ) {
+			if ( is_int( $name ) ) {
+				$name  = $entry;
+				$entry = null;
+			}
+
+			$entries[ $name ] = is_array( $entry ) ? $entry : array( 'stock' => $entry );
 		}
+
+		$s_product->set_warehouses( $entries );
 
 		if ( $ship_separately_via ) {
 			$s_product->set_ship_separately_via( $ship_separately_via );
@@ -46,6 +78,19 @@ class Warehouses extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 		$product->save();
 
 		return wc_get_product( $product->get_id() );
+	}
+
+	protected function create_zone( $name, $countries ) {
+		$zone = new WC_Shipping_Zone();
+		$zone->set_zone_name( $name );
+
+		foreach ( $countries as $country ) {
+			$zone->add_location( $country, 'country' );
+		}
+
+		$zone->save();
+
+		return $zone->get_id();
 	}
 
 	/**
@@ -135,91 +180,265 @@ class Warehouses extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 	}
 
 	public function test_warehouse_props() {
-		$group     = $this->create_group(
-			'Nord',
+		$default = $this->get_default();
+		$berlin  = $this->create_warehouse(
+			'Berlin',
 			array(
+				'zones'            => array( 3, '5', 0 ),
 				'override_address' => true,
 				'address'          => array(
-					'company'   => 'Lager Nord',
+					'company'   => 'Lager Berlin',
 					'address_1' => 'Hafenstr. 5',
-					'postcode'  => '20095',
-					'city'      => 'Hamburg',
+					'postcode'  => '10115',
+					'city'      => 'Berlin',
 					'country'   => 'DE',
 					'unknown'   => 'ignored',
 				),
 			)
 		);
-		$warehouse = $this->create_warehouse( 'Hamburg', array( 'group' => 'nord' ) );
-		$ungrouped = $this->create_warehouse( 'Berlin' );
 
-		$this->assertEquals( 'hamburg', $warehouse->get_name() );
-		$this->assertTrue( $group->is_group() );
-		$this->assertFalse( $warehouse->is_group() );
-		$this->assertEquals( 'self', $warehouse->get_type() );
+		$this->assertEquals( 'berlin', $berlin->get_name() );
+		$this->assertEquals( 'self', $berlin->get_type() );
+		$this->assertFalse( $berlin->is_group() );
 
-		// Groups are not listed as warehouses (e.g. product warehouse select)
-		$this->assertEquals( array( 'hamburg', 'berlin' ), wp_list_pluck( array_map( function ( $w ) { return $w->get_data(); }, wc_stc_get_warehouse_list() ), 'name' ) );
-		$this->assertEquals( array( 'nord' ), wp_list_pluck( array_map( function ( $w ) { return $w->get_data(); }, wc_stc_get_warehouse_group_list() ), 'name' ) );
+		// The default warehouse (created on install) ships everything without a warehouse: location ''.
+		$this->assertTrue( $default->is_default() );
+		$this->assertFalse( $berlin->is_default() );
+		$this->assertEquals( '', $default->get_location_name() );
+		$this->assertEquals( 'berlin', $berlin->get_location_name() );
+		$this->assertEquals( $default->get_name(), \Vendidero\Shiptastic\Warehouse\Helper::get_location( '' )->get_name() );
+		$this->assertEquals( $default->get_name(), \Vendidero\Shiptastic\Warehouse\Helper::get_location( 'does-not-exist' )->get_name() );
 
-		// Locations
-		$this->assertEquals( 'nord', $warehouse->get_location()->get_name() );
-		$this->assertEquals( 'berlin', $ungrouped->get_location()->get_name() );
+		// Priority: sort order
+		$this->assertEquals( array( 'berlin', $default->get_name() ), array_map( function ( $w ) { return $w->get_name(); }, wc_stc_get_warehouse_list() ) ); // phpcs:ignore Generic.Functions.FunctionCallArgumentSpacing
 
-		$this->assertTrue( $group->has_address() );
-		$this->assertArrayNotHasKey( 'unknown', $group->get_address() );
+		// Zones (none: all zones)
+		$this->assertEquals( array( 3, 5, 0 ), $berlin->get_zones() );
+		$this->assertTrue( $berlin->serves_zone( 5 ) );
+		$this->assertTrue( $berlin->serves_zone( 0 ) );
+		$this->assertFalse( $berlin->serves_zone( 7 ) );
+		$this->assertTrue( $berlin->serves_zone( null ) );
+		$this->assertTrue( $default->serves_zone( 7 ) );
 
-		// The address is only used while the override is active
-		$group->set_override_address( false );
-		$this->assertFalse( $group->has_address() );
-		$this->assertEquals( wc_stc_get_shipment_setting_address_fields( 'shipper' ), $group->get_sender_address() );
-		$group->set_override_address( true );
-
-		// Warehouses may not override the address
-		$ungrouped->set_props(
-			array(
-				'override_address' => true,
-				'address'          => array(
-					'address_1' => 'Teststr. 1',
-					'country'   => 'DE',
-				),
-			)
-		);
-		$this->assertFalse( $ungrouped->has_address() );
-
-		$sender = $group->get_sender_address();
+		// Every warehouse may use a custom sender address
+		$this->assertTrue( $berlin->has_address() );
+		$this->assertArrayNotHasKey( 'unknown', $berlin->get_address() );
+		$sender = $berlin->get_sender_address();
 		$this->assertEquals( 'Hafenstr.', $sender['street'] );
 		$this->assertEquals( '5', $sender['street_number'] );
-		$this->assertEquals( 'DE', $sender['country'] );
-		// Deleting a group turns its warehouses into locations of their own
-		$group->delete( true );
-		$this->assertEquals( 'hamburg', wc_stc_get_warehouse( $warehouse->get_id() )->get_location()->get_name() );
+
+		$berlin->set_override_address( false );
+		$this->assertFalse( $berlin->has_address() );
+		$this->assertEquals( wc_stc_get_shipment_setting_address_fields( 'shipper' ), $berlin->get_sender_address() );
+
+		// Another default
+		\Vendidero\Shiptastic\Warehouse\Helper::set_default_warehouse( 'berlin' );
+		$this->assertEquals( 'berlin', wc_stc_get_default_warehouse()->get_name() );
+		$this->assertEquals( '', wc_stc_get_warehouse( $berlin->get_id() )->get_location_name() );
+		\Vendidero\Shiptastic\Warehouse\Helper::set_default_warehouse( $default->get_name() );
 	}
 
-	public function test_product_location_name() {
-		$this->create_group( 'Nord' );
-		$this->create_warehouse( 'Hamburg', array( 'group' => 'nord' ) );
+	public function test_product_warehouses_and_stock() {
+		$default = $this->get_default();
 		$this->create_warehouse( 'Berlin' );
+		$this->create_warehouse( 'Wien' );
 
-		$this->assertEquals( 'nord', wc_stc_get_product_location_name( $this->create_product( array(), 'hamburg' ) ) );
-		$this->assertEquals( 'berlin', wc_stc_get_product_location_name( $this->create_product( array(), 'berlin' ) ) );
-		$this->assertEquals( '', wc_stc_get_product_location_name( $this->create_product( array(), 'does-not-exist' ) ) );
-		$this->assertEquals( '', wc_stc_get_product_location_name( $this->create_product( array(), 'nord' ) ) );
+		$product   = $this->create_product(
+			array(
+				'manage_stock'   => true,
+				'stock_quantity' => 10,
+			),
+			array(
+				'berlin'               => array(
+					'stock'    => 3,
+					'location' => 'a-01',
+				),
+				'wien'                 => array( 'stock' => '' ),
+				'unknown'              => array( 'stock' => 5 ),
+				$default->get_name()   => array( 'location' => 'B-02' ),
+			)
+		);
+		$s_product = wc_shiptastic_get_product( $product );
+
+		// All warehouses, the default first in case it has the highest priority (here: last)
+		$this->assertEquals( array( 'berlin', 'wien', $default->get_name() ), array_keys( \Vendidero\Shiptastic\Warehouse\Helper::get_product_warehouses( $product ) ) );
+		$this->assertEquals( 'A-01', $s_product->get_warehouse_location( 'view', 'berlin' ) );
+		$this->assertEquals( 'B-02', $s_product->get_warehouse_location() );
+
+		// Stock: tracked per warehouse, the default holds the rest of the total, not tracked = available
+		$this->assertEquals( 3, Stock::get_stock( $product, 'berlin' ) );
+		$this->assertNull( Stock::get_stock( $product, 'wien' ) );
+		$this->assertEquals( 7, Stock::get_stock( $product, $default ) );
+		$this->assertTrue( Stock::is_available( $product, 'wien', 100 ) );
+		$this->assertFalse( Stock::is_available( $product, 'berlin', 4 ) );
+		$this->assertFalse( Stock::exceeds_total( $product ) );
+
+		$product->set_stock_quantity( 2 );
+		$this->assertEquals( 0, Stock::get_stock( $product, $default ) );
+		$this->assertTrue( Stock::exceeds_total( $product ) );
+
+		// Products not managing stock: available everywhere
+		$this->assertNull( Stock::get_stock( $this->create_product( array(), array( 'berlin' => 1 ) ), 'berlin' ) );
+
+		// Variations: the parent's warehouses, own stock/location (empty: the parent's location)
+		$variable  = WC_Helper_Product::create_variation_product();
+		$s_parent  = wc_shiptastic_get_product( $variable );
+		$s_parent->set_warehouses(
+			array(
+				'berlin' => array( 'location' => 'A-01' ),
+				'wien'   => array( 'location' => 'W-01' ),
+			)
+		);
+		$variable->save();
+
+		$variation = wc_get_product( current( $variable->get_children() ) );
+		$variation->set_props(
+			array(
+				'manage_stock'   => true,
+				'stock_quantity' => 8,
+			)
+		);
+		wc_shiptastic_get_product( $variation )->set_warehouses(
+			array(
+				'berlin' => array( 'stock' => 5 ),
+				'wien'   => array( 'location' => 'W-09' ),
+			)
+		);
+		$variation->save();
+		$variation = wc_get_product( $variation->get_id() );
+
+		$warehouses = wc_shiptastic_get_product( $variation )->get_warehouses();
+		$this->assertEquals( array( 'stock' => 5, 'location' => 'A-01' ), $warehouses['berlin'] ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$this->assertEquals( array( 'stock' => null, 'location' => 'W-09' ), $warehouses['wien'] ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$this->assertEquals( 5, Stock::get_stock( $variation, 'berlin' ) );
+		$this->assertEquals( 3, Stock::get_stock( $variation, $default ) );
+	}
+
+	public function test_allocation() {
+		$de      = $this->create_zone( 'Germany', array( 'DE' ) );
+		$at      = $this->create_zone( 'Austria', array( 'AT' ) );
+		$default = $this->get_default();
+		$berlin  = $this->create_warehouse( 'Berlin', array( 'zones' => array( $de ) ) );
+		$wien    = $this->create_warehouse( 'Wien', array( 'zones' => array( $at ) ) );
+
+		$product = $this->create_product(
+			array(
+				'manage_stock'   => true,
+				'stock_quantity' => 10,
+			),
+			array(
+				'berlin' => 2,
+				'wien'   => 3,
+			)
+		);
+
+		$this->assertEquals( $de, Allocation::get_zone_id( array( 'country' => 'DE' ) ) );
+		$this->assertEquals( 0, Allocation::get_zone_id( array( 'country' => 'FR' ) ) );
+		$this->assertNull( Allocation::get_zone_id( array() ) );
+
+		// The first warehouse (priority) serving the zone with enough stock
+		$this->assertEquals( 'berlin', Allocation::get_warehouse_name( $product, 2, $de ) );
+		// Not enough stock in Berlin: the default (serves all zones, holds 5)
+		$this->assertEquals( $default->get_name(), Allocation::get_warehouse_name( $product, 4, $de ) );
+		// Austria: Wien
+		$this->assertEquals( 'wien', Allocation::get_warehouse_name( $product, 3, $at ) );
+		// Not enough stock anywhere: the highest priority candidate (rest: backorder)
+		$this->assertEquals( 'berlin', Allocation::get_warehouse_name( $product, 50, $de ) );
+		// Other zones: the default only
+		$this->assertEquals( $default->get_name(), Allocation::get_warehouse_name( $product, 1, 0 ) );
+
+		// Products not in a warehouse: the default
+		$this->assertEquals( $default->get_name(), Allocation::get_warehouse_name( $this->create_product(), 1, $de ) );
 		$this->assertEquals( '', wc_stc_get_product_location_name( $this->create_product() ) );
+
+		// A default with the highest priority ships as long as it has stock
+		$this->get_default( 0 );
+		$this->assertEquals( $default->get_name(), Allocation::get_warehouse_name( $product, 5, $de ) );
+		// Nobody has 6: the highest priority candidate (the default)
+		$this->assertEquals( $default->get_name(), Allocation::get_warehouse_name( $product, 6, $de ) );
+	}
+
+	public function test_product_not_in_default_warehouse() {
+		$de      = $this->create_zone( 'Germany', array( 'DE' ) );
+		$default = $this->get_default( 0 );
+		$berlin  = $this->create_warehouse( 'Berlin', array( 'zones' => array( $de ) ) );
+
+		$product   = $this->create_product(
+			array(
+				'manage_stock'   => true,
+				'stock_quantity' => 10,
+			),
+			array( 'berlin' )
+		);
+		$s_product = wc_shiptastic_get_product( $product );
+
+		// Living in the default warehouse too: the default has the priority
+		$this->assertTrue( $s_product->is_in_default_warehouse() );
+		$this->assertEquals( $default->get_name(), Allocation::get_warehouse_name( $product, 1, $de ) );
+
+		// Stored in Berlin only
+		$s_product->set_in_default_warehouse( false );
+		$product->save();
+		$product = wc_get_product( $product->get_id() );
+
+		$this->assertFalse( wc_shiptastic_get_product( $product )->is_in_default_warehouse() );
+		$this->assertEquals( array( 'berlin' ), array_keys( \Vendidero\Shiptastic\Warehouse\Helper::get_product_warehouses( $product ) ) );
+		$this->assertEquals( 0, Stock::get_stock( $product, $default ) );
+		$this->assertEquals( 'berlin', Allocation::get_warehouse_name( $product, 1, $de ) );
+		$this->assertEquals( 'berlin', wc_stc_get_product_warehouse_name( $product ) );
+		// Zones Berlin does not serve: still Berlin (the product's own warehouse)
+		$this->assertEquals( 'berlin', Allocation::get_warehouse_name( $product, 1, 0 ) );
+
+		// Variations follow their parent
+		$variable = WC_Helper_Product::create_variation_product();
+		$s_parent = wc_shiptastic_get_product( $variable );
+		$s_parent->add_warehouse( 'berlin' );
+		$s_parent->set_in_default_warehouse( false );
+		$variable->save();
+		$variation = wc_get_product( current( $variable->get_children() ) );
+		$this->assertFalse( wc_shiptastic_get_product( $variation )->is_in_default_warehouse() );
+		$this->assertEquals( 'berlin', Allocation::get_warehouse_name( $variation, 1, $de ) );
+
+		// Without another warehouse the product stays in the default warehouse
+		$lonely = $this->create_product();
+		wc_shiptastic_get_product( $lonely )->set_in_default_warehouse( false );
+		$lonely->save();
+		$lonely = wc_get_product( $lonely->get_id() );
+		$this->assertFalse( wc_shiptastic_get_product( $lonely )->is_in_default_warehouse( 'edit' ) );
+		$this->assertTrue( wc_shiptastic_get_product( $lonely )->is_in_default_warehouse() );
+		$this->assertEquals( $default->get_name(), Allocation::get_warehouse_name( $lonely, 1, $de ) );
+
+		// Admin: unchecking the default row
+		$admin_product = WC_Helper_Product::create_simple_product();
+		$_POST['_stc_warehouses'] = array(
+			'berlin' => array(
+				'in'       => '1',
+				'location' => '',
+			),
+			$default->get_name() => array( 'location' => 'A-1' ),
+		);
+		\Vendidero\Shiptastic\Admin\Admin::save_product( $admin_product );
+		$admin_product->save();
+		unset( $_POST['_stc_warehouses'] );
+
+		$admin_product = wc_shiptastic_get_product( wc_get_product( $admin_product->get_id() ) );
+		$this->assertFalse( $admin_product->is_in_default_warehouse() );
+		$this->assertEquals( array( 'berlin' ), array_keys( $admin_product->get_warehouses() ) );
 	}
 
 	public function test_split_cart_packages() {
-		$this->create_group( 'Nord' );
-		$this->create_warehouse( 'Hamburg', array( 'group' => 'nord' ) );
-		$this->create_warehouse( 'Kiel', array( 'group' => 'nord' ) );
-		$this->create_warehouse( 'Berlin' );
+		$de = $this->create_zone( 'Germany', array( 'DE' ) );
+		$this->get_default();
+		$this->create_warehouse( 'Berlin', array( 'zones' => array( $de ) ) );
+		$this->create_warehouse( 'Wien' );
 
 		$products = array(
 			'default'  => $this->create_product(),
-			'hamburg'  => $this->create_product( array(), 'hamburg' ),
-			'kiel'     => $this->create_product( array(), 'kiel' ),
-			'berlin'   => $this->create_product( array(), 'berlin' ),
-			'hh_dhl'   => $this->create_product( array(), 'hamburg', 'dhl' ),
-			'dhl_only' => $this->create_product( array(), '', 'dhl' ),
+			'berlin'   => $this->create_product( array(), array( 'berlin' ) ),
+			'both'     => $this->create_product( array(), array( 'berlin', 'wien' ) ),
+			'wien'     => $this->create_product( array(), array( 'wien' ) ),
+			'be_dhl'   => $this->create_product( array(), array( 'berlin' ), 'dhl' ),
+			'dhl_only' => $this->create_product( array(), array(), 'dhl' ),
 		);
 
 		$contents = array();
@@ -232,44 +451,44 @@ class Warehouses extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 			);
 		}
 
-		$packages = MethodHelper::split_cart_packages(
-			array(
-				array(
-					'contents'        => $contents,
-					'contents_cost'   => 60,
-					'applied_coupons' => array( 'free' ),
-				),
-			)
+		$package = array(
+			'contents'        => $contents,
+			'contents_cost'   => 60,
+			'applied_coupons' => array( 'free' ),
+			'destination'     => array( 'country' => 'DE' ),
 		);
 
-		$this->assertCount( 5, $packages );
+		$packages = MethodHelper::split_cart_packages( array( $package ) );
+		$by_key   = array();
 
-		// Default location
-		$this->assertEquals( array( 'default' ), array_keys( $packages[0]['contents'] ) );
-		$this->assertEquals( 10, $packages[0]['contents_cost'] );
-		$this->assertEquals( array( 'free' ), $packages[0]['applied_coupons'] );
+		foreach ( $packages as $split ) {
+			$by_key[ ( isset( $split['location'] ) ? $split['location'] : '' ) . ':' . ( isset( $split['shipping_provider'] ) ? $split['shipping_provider'] : '' ) ] = $split;
+		}
 
-		// Warehouses of the same group ship together, coupons are kept
-		$this->assertEquals( array( 'hamburg', 'kiel' ), array_keys( $packages[1]['contents'] ) );
-		$this->assertEquals( 'nord', $packages[1]['location'] );
-		$this->assertEquals( 20, $packages[1]['contents_cost'] );
-		$this->assertEquals( array( 'free' ), $packages[1]['applied_coupons'] );
-		$this->assertArrayNotHasKey( 'shipping_provider', $packages[1] );
+		$this->assertEqualsCanonicalizing( array( ':', 'berlin:', 'wien:', 'berlin:dhl', ':dhl' ), array_keys( $by_key ) );
+		$this->assertEquals( array( 'default' ), array_keys( $by_key[':']['contents'] ) );
+		$this->assertEquals( array( 'free' ), $by_key[':']['applied_coupons'] );
+		// Germany: Berlin has the higher priority
+		$this->assertEquals( array( 'berlin', 'both' ), array_keys( $by_key['berlin:']['contents'] ) );
+		$this->assertEquals( 20, $by_key['berlin:']['contents_cost'] );
+		$this->assertEquals( array( 'wien' ), array_keys( $by_key['wien:']['contents'] ) );
+		$this->assertEquals( array( 'be_dhl' ), array_keys( $by_key['berlin:dhl']['contents'] ) );
+		$this->assertEquals( array(), $by_key['berlin:dhl']['applied_coupons'] );
+		$this->assertEquals( array( 'dhl_only' ), array_keys( $by_key[':dhl']['contents'] ) );
 
-		// Ungrouped warehouse is a location of its own
-		$this->assertEquals( array( 'berlin' ), array_keys( $packages[2]['contents'] ) );
-		$this->assertEquals( 'berlin', $packages[2]['location'] );
+		// France: Berlin does not serve it, the product in both ships from Wien, the Berlin-only product from the default
+		$package['destination'] = array( 'country' => 'FR' );
+		$packages               = MethodHelper::split_cart_packages( array( $package ) );
+		$locations              = array();
 
-		// Provider split within a location
-		$this->assertEquals( array( 'hh_dhl' ), array_keys( $packages[3]['contents'] ) );
-		$this->assertEquals( 'nord', $packages[3]['location'] );
-		$this->assertEquals( 'dhl', $packages[3]['shipping_provider'] );
-		$this->assertEquals( array(), $packages[3]['applied_coupons'] );
+		foreach ( $packages as $split ) {
+			foreach ( array_keys( $split['contents'] ) as $key ) {
+				$locations[ $key ] = isset( $split['location'] ) ? $split['location'] : '';
+			}
+		}
 
-		// Provider split within the default location
-		$this->assertEquals( array( 'dhl_only' ), array_keys( $packages[4]['contents'] ) );
-		$this->assertEquals( '', $packages[4]['location'] );
-		$this->assertEquals( 'dhl', $packages[4]['shipping_provider'] );
+		$this->assertEquals( 'wien', $locations['both'] );
+		$this->assertEquals( '', $locations['berlin'] );
 	}
 
 	public function test_rate_meta() {
@@ -302,50 +521,38 @@ class Warehouses extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 	}
 
 	public function test_order_shipments_split_by_location() {
-		$this->create_group( 'Nord' );
-		$this->create_warehouse( 'Hamburg', array( 'group' => 'nord' ) );
-		$this->create_warehouse( 'Kiel', array( 'group' => 'nord' ) );
+		$this->get_default();
+		$this->create_warehouse( 'Berlin' );
+		$this->create_warehouse( 'Wien' );
 
 		$p_default = $this->create_product();
-		$p_hamburg = $this->create_product( array(), 'hamburg' );
-		$p_kiel    = $this->create_product( array(), 'kiel' );
-		$order     = $this->create_order( array( array( $p_default, 2 ), array( $p_hamburg, 1 ), array( $p_kiel, 3 ) ) );
+		$p_berlin  = $this->create_product( array(), array( 'berlin' ) );
+		$p_wien    = $this->create_product( array(), array( 'wien' ) );
+		$order     = $this->create_order( array( array( $p_default, 2 ), array( $p_berlin, 1 ), array( $p_wien, 3 ) ) );
 
-		$shipments = $this->get_shipment_order( $order )->create_shipments();
+		// The checkout stored the warehouse of the Wien item: Berlin instead
+		$item = $this->get_order_item( $order->get_id(), $p_wien );
+		$item->update_meta_data( '_stc_warehouse', 'berlin' );
+		$item->save();
 
-		$this->assertCount( 2, $shipments );
-
+		$shipments   = $this->get_shipment_order( $order )->create_shipments();
 		$by_location = array();
 
 		foreach ( $shipments as $shipment ) {
 			$by_location[ $shipment->get_location() ] = wc_stc_get_shipment( $shipment->get_id() );
 		}
 
-		$this->assertEquals( array( '', 'nord' ), array_keys( $by_location ) );
+		$this->assertEqualsCanonicalizing( array( '', 'berlin' ), array_keys( $by_location ) );
 		$this->assertEquals( array( $p_default->get_id() => 2 ), $this->get_shipment_quantities( $by_location[''] ) );
-		$this->assertEquals( array( '' ), $by_location['']->get_warehouses() );
-
-		// One shipment holding items of two warehouses of the same group
 		$this->assertEquals(
 			array(
-				$p_hamburg->get_id() => 1,
-				$p_kiel->get_id()    => 3,
+				$p_berlin->get_id() => 1,
+				$p_wien->get_id()   => 3,
 			),
-			$this->get_shipment_quantities( $by_location['nord'] )
+			$this->get_shipment_quantities( $by_location['berlin'] )
 		);
-		$this->assertEquals( array( 'hamburg', 'kiel' ), $by_location['nord']->get_warehouses() );
-
-		// Persisted + queryable
-		$this->assertEquals( 'nord', $by_location['nord']->get_location() );
-
-		$query = wc_stc_get_shipments(
-			array(
-				'order_id' => $order->get_id(),
-				'location' => 'nord',
-			)
-		);
-
-		$this->assertCount( 1, $query );
+		$this->assertEquals( array( 'berlin' ), $by_location['berlin']->get_warehouses() );
+		$this->assertCount( 1, wc_stc_get_shipments( array( 'order_id' => $order->get_id(), 'location' => 'berlin' ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
 	}
 
 	public function test_order_shipments_use_shipping_line_location() {
@@ -367,9 +574,10 @@ class Warehouses extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 	}
 
 	public function test_manual_shipment_location_from_items() {
+		$default = $this->get_default();
 		$this->create_warehouse( 'Berlin' );
 
-		$p_berlin  = $this->create_product( array(), 'berlin' );
+		$p_berlin  = $this->create_product( array(), array( 'berlin' ) );
 		$p_default = $this->create_product();
 		$order     = $this->create_order( array( array( $p_berlin, 1 ), array( $p_default, 1 ) ) );
 
@@ -380,16 +588,17 @@ class Warehouses extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 		$this->assertEquals( 'berlin', $shipment->get_location() );
 		$this->assertEquals( array( 'berlin' ), $shipment->get_warehouses() );
 
-		// Items of different locations -> default location, but all warehouses are known
+		// Items of different warehouses -> the default location, all warehouses are known
 		$order    = $this->create_order( array( array( $p_berlin, 1 ), array( $p_default, 1 ) ) );
 		$shipment = wc_stc_create_shipment( $this->get_shipment_order( $order->get_id() ) );
 		$this->assertEquals( '', $shipment->get_location() );
-		$this->assertEqualsCanonicalizing( array( 'berlin', '' ), $shipment->get_warehouses() );
+		$this->assertEqualsCanonicalizing( array( 'berlin', $default->get_name() ), $shipment->get_warehouses() );
 	}
 
-	public function test_shipment_sender_address_from_location() {
-		$this->create_group(
-			'Nord',
+	public function test_shipment_sender_address_from_warehouse() {
+		$this->get_default();
+		$this->create_warehouse(
+			'Hamburg',
 			array(
 				'override_address' => true,
 				'address'          => array(
@@ -401,15 +610,442 @@ class Warehouses extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 				),
 			)
 		);
-		$this->create_warehouse( 'Hamburg', array( 'group' => 'nord' ) );
 
-		$product   = $this->create_product( array(), 'hamburg' );
+		$product   = $this->create_product( array(), array( 'hamburg' ) );
 		$order     = $this->create_order( array( array( $product, 1 ) ) );
 		$shipments = $this->get_shipment_order( $order )->create_shipments();
 		$shipment  = current( $shipments );
 
+		$this->assertEquals( 'hamburg', $shipment->get_location() );
 		$this->assertEquals( 'Hamburg', $shipment->get_sender_city() );
 		$this->assertEquals( 'Lager Nord', $shipment->get_sender_company() );
+	}
+
+	public function test_warehouse_stock_reduced_and_restored() {
+		$default = $this->get_default();
+		$this->create_warehouse( 'Berlin' );
+
+		$product = $this->create_product(
+			array(
+				'manage_stock'   => true,
+				'stock_quantity' => 10,
+			),
+			array( 'berlin' => 4 )
+		);
+
+		// Berlin (priority) has the quantity: its stock is reduced along with the total
+		$order = $this->create_order( array( array( $product, 3 ) ) );
+		wc_reduce_stock_levels( $order->get_id() );
+
+		$product = wc_get_product( $product->get_id() );
+		$item    = $this->get_order_item( $order->get_id(), $product );
+		$this->assertEquals( 'berlin', $item->get_meta( '_stc_warehouse' ) );
+		$this->assertEquals( 7, $product->get_stock_quantity() );
+		$this->assertEquals( 1, Stock::get_stock( $product, 'berlin' ) );
+		$this->assertEquals( 6, Stock::get_stock( $product, $default ) );
+
+		// Not enough in Berlin: the default ships, Berlin keeps its stock
+		$order2 = $this->create_order( array( array( $product, 2 ) ) );
+		wc_reduce_stock_levels( $order2->get_id() );
+
+		$product = wc_get_product( $product->get_id() );
+		$this->assertEquals( $default->get_name(), $this->get_order_item( $order2->get_id(), $product )->get_meta( '_stc_warehouse' ) );
+		$this->assertEquals( 1, Stock::get_stock( $product, 'berlin' ) );
+		$this->assertEquals( 4, Stock::get_stock( $product, $default ) );
+
+		// Cancelled: restored
+		wc_increase_stock_levels( $order->get_id() );
+
+		$product = wc_get_product( $product->get_id() );
+		$this->assertEquals( 8, $product->get_stock_quantity() );
+		$this->assertEquals( 4, Stock::get_stock( $product, 'berlin' ) );
+		$this->assertEquals( 4, Stock::get_stock( $product, $default ) );
+	}
+
+	public function test_warehouse_stock_follows_order_edits() {
+		require_once WC_ABSPATH . 'includes/admin/wc-admin-functions.php';
+
+		$this->get_default();
+		$this->create_warehouse( 'Berlin' );
+
+		$product = $this->create_product(
+			array(
+				'manage_stock'   => true,
+				'stock_quantity' => 10,
+			),
+			array( 'berlin' => 5 )
+		);
+
+		$order = $this->create_order( array( array( $product, 4 ) ) );
+		wc_reduce_stock_levels( $order->get_id() );
+		$this->assertEquals( 1, Stock::get_stock( wc_get_product( $product->get_id() ), 'berlin' ) );
+
+		// Admin: quantity lowered to 1 -> 3 back to Berlin
+		$item = $this->get_order_item( $order->get_id(), $product );
+		$item->set_quantity( 1 );
+		wc_maybe_adjust_line_item_product_stock( $item );
+		$product = wc_get_product( $product->get_id() );
+		$this->assertEquals( 9, $product->get_stock_quantity() );
+		$this->assertEquals( 4, Stock::get_stock( $product, 'berlin' ) );
+
+		// Admin: raised to 3 -> 2 more from Berlin
+		$item = $this->get_order_item( $order->get_id(), $product );
+		$item->set_quantity( 3 );
+		wc_maybe_adjust_line_item_product_stock( $item );
+		$this->assertEquals( 2, Stock::get_stock( wc_get_product( $product->get_id() ), 'berlin' ) );
+
+		// Refund with restock: 1 back to Berlin
+		wc_create_refund(
+			array(
+				'order_id'       => $order->get_id(),
+				'amount'         => 0,
+				'line_items'     => array(
+					$item->get_id() => array(
+						'qty'          => 1,
+						'refund_total' => 0,
+					),
+				),
+				'restock_items'  => true,
+			)
+		);
+		$this->assertEquals( 3, Stock::get_stock( wc_get_product( $product->get_id() ), 'berlin' ) );
+
+		// Line removed (quantity 0): the rest back to Berlin
+		$item = $this->get_order_item( $order->get_id(), $product );
+		wc_maybe_adjust_line_item_product_stock( $item, 0 );
+		$product = wc_get_product( $product->get_id() );
+		$this->assertEquals( 5, Stock::get_stock( $product, 'berlin' ) );
+		$this->assertEquals( 10, $product->get_stock_quantity() );
+	}
+
+	public function test_allocation_on_stock_reduction_counts_the_line() {
+		$default = $this->get_default( 0 );
+		$this->create_warehouse( 'Berlin' );
+
+		// The default (priority) holds exactly the quantity: it ships (although WooCommerce reduced the total already)
+		$product = $this->create_product(
+			array(
+				'manage_stock'   => true,
+				'stock_quantity' => 7,
+			),
+			array( 'berlin' => 2 )
+		);
+
+		$order = $this->create_order( array( array( $product, 5 ) ) );
+		wc_reduce_stock_levels( $order->get_id() );
+
+		$product = wc_get_product( $product->get_id() );
+		$this->assertEquals( $default->get_name(), $this->get_order_item( $order->get_id(), $product )->get_meta( '_stc_warehouse' ) );
+		$this->assertEquals( 2, Stock::get_stock( $product, 'berlin' ) );
+		$this->assertEquals( 0, Stock::get_stock( $product, $default ) );
+	}
+
+	public function test_pick_lines_name_their_warehouse() {
+		$default = $this->get_default();
+		$this->create_warehouse( 'Berlin' );
+
+		$p_berlin  = $this->create_product( array(), array( 'berlin' => array( 'location' => 'A-1' ) ) );
+		$p_default = $this->create_product();
+
+		// One warehouse: no titles
+		$order = $this->create_order( array( array( $p_berlin, 1 ) ) );
+		$lines = \Vendidero\Shiptastic\BulkFulfillments\Actions\Pick::get_line_locations( $order, array_keys( $order->get_items() ) );
+		$this->assertEquals( '', current( $lines )['warehouse_title'] );
+		$this->assertEquals( 'A-1', current( $lines )['location'] );
+
+		// Lines from two warehouses: each names its warehouse
+		$order = $this->create_order( array( array( $p_berlin, 1 ), array( $p_default, 1 ) ) );
+		$lines = \Vendidero\Shiptastic\BulkFulfillments\Actions\Pick::get_line_locations( $order, array_keys( $order->get_items() ) );
+		$this->assertEqualsCanonicalizing( array( 'Berlin', $default->get_title() ), wp_list_pluck( $lines, 'warehouse_title' ) );
+	}
+
+	public function test_external_fulfillment_and_dropship() {
+		$mails = array();
+		$catch = function ( $args ) use ( &$mails ) {
+			// Hand-off e-mails only (not e.g. WooCommerce's new order e-mail).
+			if ( false !== strpos( $args['subject'], 'Please ship order' ) ) {
+				$mails[] = $args;
+			}
+
+			return $args;
+		};
+		add_filter( 'wp_mail', $catch );
+
+		$this->get_default();
+		$third_party = $this->create_warehouse(
+			'Fulfillment Partner',
+			array(
+				'type'               => 'external',
+				'handoff_recipients' => 'ops@3pl.example, invalid',
+			)
+		);
+		$supplier    = $this->create_warehouse(
+			'Supplier',
+			array(
+				'type'               => 'dropship',
+				'handoff_recipients' => 'orders@supplier.example',
+			)
+		);
+
+		$this->assertFalse( $third_party->is_internal() );
+		$this->assertFalse( $supplier->is_internal() );
+		$this->assertTrue( $supplier->is_dropship() );
+		$this->assertTrue( wc_stc_get_default_warehouse()->is_internal() );
+		$this->assertEquals( 'ops@3pl.example', $third_party->get_handoff_recipients() );
+
+		$p_own      = $this->create_product();
+		$p_external = $this->create_product( array(), array( 'fulfillmentpartner' ) );
+		$p_dropship = $this->create_product( array(), array( 'supplier' ) );
+
+		$order = $this->create_order( array( array( $p_own, 1 ), array( $p_external, 2 ), array( $p_dropship, 1 ) ) );
+		$order->set_status( 'on-hold' );
+		$order->save();
+
+		// Needs fulfillment: the external/dropship shipments are created and handed off
+		$order = wc_get_order( $order->get_id() );
+		$order->set_status( 'processing' );
+		$order->save();
+
+		$shipments = array();
+
+		foreach ( $this->get_shipment_order( $order )->get_simple_shipments() as $shipment ) {
+			$shipments[ $shipment->get_location() ] = $shipment;
+		}
+
+		$this->assertEqualsCanonicalizing( array( 'fulfillmentpartner', 'supplier' ), array_keys( $shipments ) );
+
+		foreach ( $shipments as $shipment ) {
+			$this->assertNotFalse( as_next_scheduled_action( \Vendidero\Shiptastic\Warehouse\Handoff::HOOK, array( 'shipment_id' => $shipment->get_id() ), \Vendidero\Shiptastic\Warehouse\Handoff::GROUP ) );
+			$this->assertTrue( \Vendidero\Shiptastic\Warehouse\Handoff::hand_off( $shipment->get_id() ) );
+		}
+
+		$this->assertCount( 2, $mails );
+		$by_to = array_column( $mails, null, 'to' );
+		$this->assertStringContainsString( 'Please ship order #' . $order->get_order_number(), $by_to['ops@3pl.example']['subject'] );
+		$this->assertStringContainsString( 'pick, pack and ship', $by_to['ops@3pl.example']['message'] );
+		$this->assertStringContainsString( 'Musterstr. 12', $by_to['ops@3pl.example']['message'] );
+		$this->assertStringContainsString( 'directly to our customer', $by_to['orders@supplier.example']['message'] );
+
+		// Waiting for the partner: ready for shipping, handed off once
+		$external = wc_stc_get_shipment( $shipments['fulfillmentpartner']->get_id() );
+		$this->assertEquals( 'ready-for-shipping', $external->get_status() );
+		$this->assertNotEmpty( $external->get_meta( '_handoff_date' ) );
+		$this->assertEquals( array( $p_external->get_id() => 2 ), $this->get_shipment_quantities( $external ) );
+		$this->assertFalse( \Vendidero\Shiptastic\Warehouse\Handoff::hand_off( $external->get_id() ) );
+		$this->assertCount( 2, $mails );
+
+		$notes = wp_list_pluck( wc_get_order_notes( array( 'order_id' => $order->get_id() ) ), 'content' );
+		$this->assertNotEmpty( preg_grep( '/handed off to Fulfillment Partner/', $notes ) );
+
+		// The internal package is not touched (no shipment, queued)
+		$this->assertCount( 2, $this->get_shipment_order( $order )->get_simple_shipments() );
+
+		// The queue holds the internal package only
+		\Vendidero\Shiptastic\BulkFulfillments\QueueSync::sync_order( $order->get_id() );
+		$this->assertEquals( array( '' ), array_values( array_map( function ( $item ) { return $item->get_location(); }, \Vendidero\Shiptastic\BulkFulfillments\Queue::get_by_order( $order->get_id() ) ) ) ); // phpcs:ignore Generic.Functions.FunctionCallArgumentSpacing
+
+		// Switching a warehouse to internal fulfillment: queued after the re-sync (the queue is active with workflows)
+		$workflow = new \Vendidero\Shiptastic\BulkFulfillments\Workflow();
+		$workflow->set_props(
+			array(
+				'title' => 'Pick',
+				'steps' => array( 'pick' ),
+			)
+		);
+		$workflow->save();
+
+		$supplier->set_type( 'self' );
+		$supplier->save();
+		$this->assertNotFalse( as_next_scheduled_action( \Vendidero\Shiptastic\BulkFulfillments\QueueSync::RECONCILE_HOOK ) );
+
+		remove_filter( 'wp_mail', $catch );
+	}
+
+	public function test_tracking_report_import_and_api() {
+		$this->get_default();
+		$partner = $this->create_warehouse(
+			'Partner',
+			array(
+				'type'               => 'external',
+				'handoff_recipients' => 'ops@3pl.example',
+			)
+		);
+
+		$product = $this->create_product( array(), array( 'partner' ) );
+		$orders  = array();
+
+		foreach ( array( 1, 2, 3 ) as $i ) {
+			$orders[ $i ] = $this->create_order( array( array( $product, 1 ) ) );
+		}
+
+		$shipments = array();
+
+		foreach ( $orders as $i => $order ) {
+			$shipments[ $i ] = current( $this->get_shipment_order( $order )->get_simple_shipments() );
+			$this->assertNotEmpty( $shipments[ $i ], 'Shipment created for the external warehouse' );
+			\Vendidero\Shiptastic\Warehouse\Handoff::hand_off( $shipments[ $i ]->get_id() );
+		}
+
+		// Report link: secret per shipment
+		$shipment = wc_stc_get_shipment( $shipments[1]->get_id() );
+		$url      = \Vendidero\Shiptastic\Warehouse\Handoff::get_report_url( $shipment );
+		$this->assertStringContainsString( 'stc-shipment-report=' . $shipment->get_id(), $url );
+		$this->assertEquals( 32, strlen( $shipment->get_meta( '_handoff_token' ) ) );
+
+		$method = new ReflectionMethod( '\Vendidero\Shiptastic\Warehouse\ShipmentReport', 'get_requested_shipment' );
+		$method->setAccessible( true );
+		$_GET['stc-shipment-report'] = $shipment->get_id();
+		$_REQUEST['token']           = 'wrong';
+		$this->assertNull( $method->invoke( null ) );
+		$_REQUEST['token'] = $shipment->get_meta( '_handoff_token' );
+		$this->assertEquals( $shipment->get_id(), $method->invoke( null )->get_id() );
+		unset( $_GET['stc-shipment-report'], $_REQUEST['token'] );
+
+		// Reporting it shipped
+		$this->assertWPError( \Vendidero\Shiptastic\Warehouse\Handoff::report_shipped( $shipment, '' ) );
+		$this->assertTrue( \Vendidero\Shiptastic\Warehouse\Handoff::report_shipped( $shipment, 'TRACK-1', '', 'report link' ) );
+		$shipment = wc_stc_get_shipment( $shipment->get_id() );
+		$this->assertEquals( 'shipped', $shipment->get_status() );
+		$this->assertEquals( 'TRACK-1', $shipment->get_tracking_id() );
+		$this->assertWPError( \Vendidero\Shiptastic\Warehouse\Handoff::report_shipped( $shipment, 'TRACK-X' ) );
+
+		// CSV import: header row, shipment and order numbers, errors per line
+		$csv    = "Sendung;Tracking number;Order\n" . $shipments[2]->get_shipment_number() . ";TRACK-2;\n;TRACK-3;" . $orders[3]->get_order_number() . "\n99999999;TRACK-4;\n" . $shipments[1]->get_shipment_number() . ";TRACK-5;\n";
+		$result = \Vendidero\Shiptastic\Admin\TrackingImport::import( $csv );
+		$this->assertEquals( 2, $result['shipped'] );
+		$this->assertCount( 2, $result['errors'] );
+		$this->assertStringContainsString( 'Line 3', $result['errors'][0] );
+		$this->assertStringContainsString( 'shipped already', $result['errors'][1] );
+		$this->assertEquals( 'TRACK-2', wc_stc_get_shipment( $shipments[2]->get_id() )->get_tracking_id() );
+		$this->assertEquals( 'TRACK-3', wc_stc_get_shipment( $shipments[3]->get_id() )->get_tracking_id() );
+
+		// Without header row (comma separated)
+		$order    = $this->create_order( array( array( $product, 1 ) ) );
+		$shipment = current( $this->get_shipment_order( $order )->get_simple_shipments() );
+		$this->assertEquals( 1, \Vendidero\Shiptastic\Admin\TrackingImport::import( $shipment->get_shipment_number() . ',TRACK-6' )['shipped'] );
+
+		// REST: shipments of a warehouse incl. the warehouse
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$request = new WP_REST_Request( 'GET', '/wc/v3/shipments' );
+		$request->set_query_params( array( 'warehouse' => 'partner', 'per_page' => 50 ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$data = array_map(
+			function ( $item ) {
+				return is_a( $item, 'WP_REST_Response' ) ? $item->get_data() : $item;
+			},
+			rest_do_request( $request )->get_data()
+		);
+		$this->assertCount( 4, $data );
+		$this->assertEquals( array( 'partner' ), array_values( array_unique( wp_list_pluck( $data, 'warehouse' ) ) ) );
+	}
+
+	public function test_returns_to_warehouse() {
+		$this->get_default();
+		$address = array(
+			'company'   => 'Partner GmbH',
+			'address_1' => 'Lagerweg 3',
+			'postcode'  => '04109',
+			'city'      => 'Leipzig',
+			'country'   => 'DE',
+		);
+		$partner = $this->create_warehouse(
+			'Partner',
+			array(
+				'type'             => 'external',
+				'override_address' => true,
+				'address'          => $address,
+			)
+		);
+		$supplier = $this->create_warehouse(
+			'Supplier',
+			array(
+				'type'             => 'dropship',
+				'override_address' => true,
+				'address'          => array_merge( $address, array( 'city' => 'Hamburg' ) ),
+			)
+		);
+
+		$p_partner  = $this->create_product( array(), array( 'partner' ) );
+		$p_supplier = $this->create_product( array(), array( 'supplier' ) );
+		$ship       = function ( $product ) {
+			$order    = $this->create_order( array( array( $product, 1 ) ) );
+			$shipment = current( $this->get_shipment_order( $order )->get_simple_shipments() );
+			$shipment->set_status( 'shipped' );
+			$shipment->save();
+
+			return wc_stc_create_return_shipment( $this->get_shipment_order( $order ) );
+		};
+
+		$shop_city = wc_stc_get_shipment_return_address()['city'];
+
+		// Default: your return address (also for dropship)
+		$this->assertEquals( $shop_city, $ship( $p_supplier )->get_city() );
+		$this->assertEquals( $shop_city, $ship( $p_partner )->get_city() );
+
+		// The partner receives its returns
+		$partner->set_returns_to_warehouse( true );
+		$partner->save();
+		$return = $ship( $p_partner );
+		$this->assertEquals( 'Leipzig', $return->get_city() );
+		$this->assertEquals( 'Partner GmbH', $return->get_company() );
+
+		// Labels: the return address printed on labels (provider setting) follows the shipment being labelled
+		$provider = new \Vendidero\Shiptastic\ShippingProvider\Simple();
+		$outbound = wc_stc_get_shipment( $return->get_order_shipment()->get_simple_shipments()[0]->get_id() );
+		$returns  = \Vendidero\Shiptastic\Warehouse\Returns::class;
+
+		$this->assertEquals( $shop_city, $provider->get_return_city() );
+		$this->assertEquals( 'Leipzig', $returns::with_label_shipment( $outbound, array( $provider, 'get_return_city' ) ) );
+		$this->assertEquals( 'Partner GmbH', $returns::with_label_shipment( $return, array( $provider, 'get_return_company' ) ) );
+		$this->assertEquals( $shop_city, $provider->get_return_city() );
+
+		// Shipments of other warehouses (dropship: returns to you) keep your return address
+		$dropship = $ship( $p_supplier )->get_order_shipment()->get_simple_shipments()[0];
+		$this->assertEquals( $shop_city, $returns::with_label_shipment( $dropship, array( $provider, 'get_return_city' ) ) );
+	}
+
+	public function test_migration() {
+		global $wpdb;
+
+		$default = $this->get_default();
+		$group   = new Warehouse();
+		$group->set_props(
+			array(
+				'title'            => 'Nord',
+				'type'             => 'group',
+				'override_address' => true,
+				'address'          => array(
+					'address_1' => 'Hafenstr. 5',
+					'city'      => 'Hamburg',
+					'country'   => 'DE',
+				),
+			)
+		);
+		$group->save();
+
+		$hamburg = $this->create_warehouse( 'Hamburg' );
+		update_metadata( 'stc_warehouse', $hamburg->get_id(), '_group', 'nord' );
+
+		$product = WC_Helper_Product::create_simple_product();
+		update_post_meta( $product->get_id(), '_warehouse_name', 'nord' );
+		update_post_meta( $product->get_id(), '_warehouse_location', 'a-01' );
+		$plain = WC_Helper_Product::create_simple_product();
+		update_post_meta( $plain->get_id(), '_warehouse_location', 'b-02' );
+
+		$wpdb->update( $wpdb->stc_shipments, array( 'shipment_location' => 'nord' ), array( 'shipment_id' => 0 ) );
+
+		\Vendidero\Shiptastic\Warehouse\Migration::migrate();
+		\Vendidero\Shiptastic\Warehouse\Helper::clear_cache();
+
+		// The group is gone, its warehouse took over the address
+		$this->assertNull( \Vendidero\Shiptastic\Warehouse\Helper::get_warehouse_by_name( 'nord' ) );
+		$hamburg = wc_stc_get_warehouse( $hamburg->get_id() );
+		$this->assertTrue( $hamburg->has_address() );
+		$this->assertEquals( 'Hamburg', $hamburg->get_address_prop( 'city' ) );
+
+		// Products: warehouse entries (a group: its first warehouse), the default warehouse otherwise
+		$this->assertEquals( array( 'hamburg' => array( 'stock' => null, 'location' => 'A-01' ) ), get_post_meta( $product->get_id(), '_stc_warehouses', true ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$this->assertEquals( array( $default->get_name() => array( 'stock' => null, 'location' => 'B-02' ) ), get_post_meta( $plain->get_id(), '_stc_warehouses', true ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$this->assertEquals( '', get_post_meta( $product->get_id(), '_warehouse_name', true ) );
 	}
 
 	public function test_calculate_backordered_quantity() {

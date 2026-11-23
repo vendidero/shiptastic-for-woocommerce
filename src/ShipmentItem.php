@@ -535,7 +535,8 @@ class ShipmentItem extends WC_Data {
 					'mid_code'            => $product ? $product->get_mid_code() : '',
 					'customs_description' => $product ? $product->get_customs_description() : '',
 					'manufacture_country' => $product ? $product->get_manufacture_country() : '',
-					'warehouse'           => $product ? wc_stc_get_product_warehouse_name( $product ) : '',
+					// The warehouse the order line ships from (allocated).
+					'warehouse'           => is_a( $item, 'WC_Order_Item_Product' ) ? \Vendidero\Shiptastic\Warehouse\Orders::get_item_warehouse_name( $item ) : ( $product ? wc_stc_get_product_warehouse_name( $product ) : '' ),
 					'attributes'          => $attributes,
 					'item_parent_id'      => $this->get_item_parent_id() ? $this->get_item_parent_id() : 0,
 					'parent'              => null,

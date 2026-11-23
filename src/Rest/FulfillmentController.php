@@ -744,22 +744,14 @@ class FulfillmentController extends \WC_REST_Controller {
 			);
 		}
 
-		$locations = array(
-			array(
-				'value' => '',
-				'label' => _x( 'Default location (products without warehouse)', 'shipments', 'shiptastic-for-woocommerce' ),
-			),
-		);
+		$locations = array();
 
-		foreach ( \Vendidero\Shiptastic\Warehouse\Helper::get_all_warehouses() as $warehouse ) {
-			// Locations are warehouse groups and warehouses which are not part of a group.
-			if ( $warehouse->is_group() || ! $warehouse->get_group() ) {
-				$locations[] = array(
-					'value' => $warehouse->get_name(),
-					/* translators: %s group title */
-					'label' => $warehouse->is_group() ? sprintf( _x( '%s (group)', 'shipments', 'shiptastic-for-woocommerce' ), $warehouse->get_title() ) : $warehouse->get_title(),
-				);
-			}
+		// Locations: the warehouses (the default warehouse's location is an empty string).
+		foreach ( wc_stc_get_warehouse_list() as $warehouse ) {
+			$locations[] = array(
+				'value' => $warehouse->get_location_name(),
+				'label' => $warehouse->get_title(),
+			);
 		}
 
 		$providers = array();
@@ -958,10 +950,11 @@ class FulfillmentController extends \WC_REST_Controller {
 	/**
 	 * @param string $location_name
 	 *
-	 * @return string The location's (warehouse or group) title, empty for the default location.
+	 * @return string The location's (warehouse) title. The default warehouse (`''`) is named in case there are several
+	 *                warehouses only.
 	 */
 	protected static function get_location_title( $location_name ) {
-		if ( '' === $location_name ) {
+		if ( '' === $location_name && count( wc_stc_get_warehouse_list() ) < 2 ) {
 			return '';
 		}
 

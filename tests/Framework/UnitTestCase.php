@@ -18,6 +18,9 @@ class UnitTestCase extends \WP_UnitTestCase {
 		$this->factory = new UnitTestFactory();
 
 		$this->setOutputCallback( array( $this, 'filter_output' ) );
+
+		// Warehouses are cached statically, the database is rolled back after each test.
+		\Vendidero\Shiptastic\Warehouse\Helper::clear_cache();
 	}
 
 	/**

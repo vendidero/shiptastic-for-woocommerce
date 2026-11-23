@@ -76,6 +76,7 @@ class Package {
 
 		add_action( 'init', array( __CLASS__, 'register_shortcodes' ) );
 		add_action( 'init', array( __CLASS__, 'check_version' ), 10 );
+		add_action( 'init', array( '\Vendidero\Shiptastic\Warehouse\Migration', 'maybe_migrate' ), 15 );
 		add_action( 'init', array( __CLASS__, 'load_plugin_textdomain' ) );
 		add_action( 'init', array( __CLASS__, 'load_fallback_compatibility' ) );
 

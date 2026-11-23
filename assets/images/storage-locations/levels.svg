@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 170" role="img" aria-hidden="true">
+  <rect width="280" height="170" fill="#fff"/>
+  <!-- The code, split into its levels -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="22" font-weight="700" text-anchor="middle">
+    <rect x="34" y="18" width="78" height="38" rx="6" fill="#e5f0fa" stroke="#2271b1" stroke-width="1.5"/>
+    <text x="73" y="45" fill="#135e96">KUEHL</text>
+    <text x="122" y="45" fill="#8c8f94">-</text>
+    <rect x="132" y="18" width="46" height="38" rx="6" fill="#edfaef" stroke="#00a32a" stroke-width="1.5"/>
+    <text x="155" y="45" fill="#00751e">03</text>
+    <text x="188" y="45" fill="#8c8f94">-</text>
+    <rect x="198" y="18" width="40" height="38" rx="6" fill="#fcf9e8" stroke="#dba617" stroke-width="1.5"/>
+    <text x="218" y="45" fill="#8a6100">2</text>
+  </g>
+  <!-- Connectors -->
+  <g stroke-width="1.5" fill="none" stroke-dasharray="3 3">
+    <path d="M73 56 V82" stroke="#2271b1"/>
+    <path d="M155 56 V82" stroke="#00a32a"/>
+    <path d="M218 56 V82" stroke="#dba617"/>
+  </g>
+  <!-- Level 1: a zone (floor area) -->
+  <rect x="38" y="86" width="70" height="62" rx="6" fill="#e5f0fa" stroke="#2271b1" stroke-width="1.5"/>
+  <g fill="#fff" stroke="#2271b1" stroke-width="1">
+    <rect x="46" y="96" width="12" height="42" rx="2"/>
+    <rect x="66" y="96" width="12" height="42" rx="2"/>
+    <rect x="86" y="96" width="12" height="42" rx="2"/>
+  </g>
+  <!-- Level 2: an aisle between two racks -->
+  <g stroke="#00a32a" stroke-width="1.5">
+    <rect x="130" y="86" width="10" height="62" rx="2" fill="#edfaef"/>
+    <rect x="170" y="86" width="10" height="62" rx="2" fill="#edfaef"/>
+  </g>
+  <path d="M155 142 V94" stroke="#00a32a" stroke-width="2" marker-end="url(#a-green)"/>
+  <!-- Level 3: a rack with its slots -->
+  <rect x="200" y="86" width="36" height="62" rx="3" fill="#fcf9e8" stroke="#dba617" stroke-width="1.5"/>
+  <g stroke="#dba617" stroke-width="1">
+    <path d="M200 106.7 H236"/>
+    <path d="M200 127.3 H236"/>
+  </g>
+  <rect x="203" y="109" width="30" height="16" rx="2" fill="#dba617"/>
+  <g font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="#1e1e1e">
+    <text x="73" y="163">1</text>
+    <text x="155" y="163">2</text>
+    <text x="218" y="163">3</text>
+  </g>
+  <defs>
+    <marker id="a-green" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#00a32a"/>
+    </marker>
+  </defs>
+</svg>

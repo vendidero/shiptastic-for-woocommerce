@@ -606,8 +606,7 @@ function wc_stc_get_shipment_items_location_name( $shipment ) {
 			continue;
 		}
 
-		$location    = \Vendidero\Shiptastic\Warehouse\Helper::get_location_by_warehouse_name( $item->get_warehouse() );
-		$locations[] = $location ? $location->get_name() : '';
+		$locations[] = \Vendidero\Shiptastic\Warehouse\Helper::get_location_name( $item->get_warehouse() );
 	}
 
 	$locations = array_unique( $locations );
