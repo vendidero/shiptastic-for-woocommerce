@@ -288,6 +288,25 @@ final class Checkout {
 		return $schema;
 	}
 
+	/**
+	 * Pickup locations are only needed within the cart/checkout. Skip (potentially slow) API requests
+	 * in case cart data is hydrated (server-side) while rendering other pages, e.g. for add to cart buttons on product pages.
+	 * Store API requests (e.g. checkout updates) always include pickup locations.
+	 *
+	 * @return bool
+	 */
+	private function cart_data_needs_pickup_locations() {
+		$is_rest_request = ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || ( is_callable( array( WC(), 'is_rest_api_request' ) ) && WC()->is_rest_api_request() );
+		$needs_locations = $is_rest_request || is_cart() || is_checkout();
+
+		/**
+		 * Whether the cart data (Store API) needs to include pickup locations.
+		 *
+		 * @param boolean $needs_locations
+		 */
+		return (bool) apply_filters( 'woocommerce_shiptastic_cart_data_include_pickup_locations', $needs_locations );
+	}
+
 	private function get_cart_data() {
 		$customer     = wc()->customer;
 		$provider     = false;
@@ -312,7 +331,7 @@ final class Checkout {
 				$query_args   = PickupDelivery::get_pickup_delivery_cart_args();
 				$is_available = $provider->supports_pickup_location_delivery( $address, $query_args );
 
-				if ( $is_available ) {
+				if ( $is_available && $this->cart_data_needs_pickup_locations() ) {
 					$locations = $provider->get_pickup_locations( $address, $query_args );
 				}
 			}
