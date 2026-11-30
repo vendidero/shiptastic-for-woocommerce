@@ -539,6 +539,15 @@ class Package {
 		return apply_filters( 'woocommerce_shiptastic_shipment_base_postcode', $shipment_postcode );
 	}
 
+	/**
+	 * Public holidays (Y-m-d): the dated list (i18n/holidays.php) and holidays calculated by rule (US, GB, CA, AU, see
+	 * Holidays) for the previous, current and next two years. GB: the region (bank holidays differ) of the base
+	 * postcode in case of the base country.
+	 *
+	 * @param string $country Empty: all countries of the dated list.
+	 *
+	 * @return array
+	 */
 	public static function get_holidays( $country ) {
 		if ( is_null( self::$holidays ) ) {
 			self::$holidays = include self::get_path() . '/i18n/holidays.php';
@@ -548,11 +557,32 @@ class Package {
 
 		if ( empty( $country ) ) {
 			return $holidays;
-		} else {
-			$country = strtoupper( $country );
-
-			return array_key_exists( $country, $holidays ) ? $holidays[ $country ] : array();
 		}
+
+		$country  = strtoupper( $country );
+		$holidays = array_key_exists( $country, $holidays ) ? (array) $holidays[ $country ] : array();
+
+		if ( in_array( $country, Holidays::get_countries(), true ) ) {
+			$region = 'GB' === $country && self::get_base_country() === 'GB' ? Holidays::get_gb_region( self::get_base_postcode() ) : '';
+			$year   = (int) gmdate( 'Y' );
+
+			for ( $i = $year - 1; $i <= $year + 2; $i++ ) {
+				$holidays = array_merge( $holidays, Holidays::get( $country, $i, $region ) );
+			}
+
+			$holidays = array_values( array_unique( $holidays ) );
+			sort( $holidays );
+		}
+
+		/**
+		 * Filter the public holidays (Y-m-d) of a country, e.g. to add regional holidays.
+		 *
+		 * @param string[] $holidays
+		 * @param string $country
+		 *
+		 * @package Vendidero/Shiptastic
+		 */
+		return apply_filters( 'woocommerce_shiptastic_holidays', $holidays, $country );
 	}
 
 	public static function get_current_weight_unit() {
@@ -615,6 +645,12 @@ class Package {
 		$postcode_wildcards = wc_get_wildcard_postcodes( $postcode, $country );
 
 		if ( in_array( $country, $eu_countries, true ) ) {
+			$belongs = true;
+		} elseif ( 'MC' === $country ) {
+			// Monaco belongs to the EU customs territory (customs union with France).
+			$belongs = true;
+		} elseif ( 'GB' === $country && in_array( 'BT*', $postcode_wildcards, true ) ) {
+			// Northern Ireland (BT postcodes): goods follow the EU customs rules (Windsor Framework).
 			$belongs = true;
 		}
 
@@ -706,34 +742,113 @@ class Package {
 		return $zone;
 	}
 
+	/**
+	 * Whether a shipment needs a customs declaration: shipping to a third country (outside the EU customs area for
+	 * senders within it) or to domestic territories with customs formalities (see requires_domestic_customs()).
+	 *
+	 * @param string $country
+	 * @param array $args postcode, state, sender_country, sender_postcode, sender_state
+	 *
+	 * @return bool
+	 */
 	public static function is_shipping_international( $country, $args = array() ) {
 		$args = self::parse_location_data( $args );
+
+		if ( self::is_shipping_domestic( $country, $args ) ) {
+			return self::requires_domestic_customs( $country, $args );
+		}
+
 		/**
 		 * In case the sender country belongs to EU customs area, a third country needs to lie outside of the EU customs area
 		 */
 		if ( self::country_belongs_to_eu_customs_area( $args['sender_country'], $args['sender_postcode'] ) ) {
-			if ( ! self::country_belongs_to_eu_customs_area( $country, $args['postcode'] ) ) {
-				return true;
-			}
-
-			return false;
-		} else {
-			if ( ! self::is_shipping_domestic( $country, $args ) ) {
-				return true;
-			}
-
-			return false;
+			return ! self::country_belongs_to_eu_customs_area( $country, $args['postcode'] );
 		}
+
+		return true;
+	}
+
+	/**
+	 * Territories which count as domestic destinations of a country (separate countries within WooCommerce), e.g.
+	 * US territories (domestic mail) or the Isle of Man (UK customs territory).
+	 *
+	 * @return array country => territories (country codes)
+	 */
+	public static function get_domestic_territories() {
+		return apply_filters(
+			'woocommerce_shiptastic_domestic_territories',
+			array(
+				'US' => array( 'PR', 'VI', 'GU', 'AS', 'MP', 'UM' ),
+				'GB' => array( 'IM' ),
+				'FR' => array( 'MC' ),
+			)
+		);
+	}
+
+	/**
+	 * @param string $country
+	 *
+	 * @return string The country a territory belongs to (see get_domestic_territories()), the country itself otherwise.
+	 */
+	public static function get_domestic_country( $country ) {
+		$country = wc_strtoupper( (string) $country );
+
+		foreach ( self::get_domestic_territories() as $main_country => $territories ) {
+			if ( in_array( $country, (array) $territories, true ) ) {
+				return $main_country;
+			}
+		}
+
+		return $country;
+	}
+
+	/**
+	 * Domestic shipments which still need a customs declaration, e.g. US territories outside the US customs territory
+	 * (Virgin Islands, Guam, American Samoa, Northern Mariana Islands) and military mail (APO/FPO/DPO: states AA, AE,
+	 * AP).
+	 *
+	 * @param string $country
+	 * @param array $args
+	 *
+	 * @return bool
+	 */
+	public static function requires_domestic_customs( $country, $args = array() ) {
+		$args     = self::parse_location_data( $args );
+		$country  = wc_strtoupper( (string) $country );
+		$sender   = wc_strtoupper( (string) $args['sender_country'] );
+		$requires = false;
+
+		if ( 'US' === self::get_domestic_country( $country ) ) {
+			$customs_territories = array( 'VI', 'GU', 'AS', 'MP', 'UM' );
+			$military_states     = array( 'AA', 'AE', 'AP' );
+
+			if ( $country !== $sender && ( in_array( $country, $customs_territories, true ) || in_array( $sender, $customs_territories, true ) ) ) {
+				$requires = true;
+			} elseif ( ( 'US' === $country && in_array( wc_strtoupper( (string) $args['state'] ), $military_states, true ) ) || ( 'US' === $sender && in_array( wc_strtoupper( (string) $args['sender_state'] ), $military_states, true ) ) ) {
+				$requires = true;
+			}
+		}
+
+		/**
+		 * Filter whether a domestic shipment needs a customs declaration.
+		 *
+		 * @param bool $requires
+		 * @param string $country
+		 * @param array $args
+		 *
+		 * @package Vendidero/Shiptastic
+		 */
+		return apply_filters( 'woocommerce_shiptastic_requires_domestic_customs', $requires, $country, $args );
 	}
 
 	public static function is_shipping_domestic( $country, $args = array() ) {
 		$args        = self::parse_location_data( $args );
-		$is_domestic = $country === $args['sender_country'];
+		$is_domestic = self::get_domestic_country( $country ) === self::get_domestic_country( $args['sender_country'] );
 
 		/**
 		 * If the sender country belongs to EU customs area but the postcode (e.g. Helgoland in DE) not, do not consider domestic shipping
 		 */
-		if ( $is_domestic && self::country_belongs_to_eu_customs_area( $args['sender_country'], $args['sender_postcode'] ) ) {
+		if ( $is_domestic && in_array( wc_strtoupper( (string) $args['sender_country'] ), WC()->countries->get_european_union_countries(), true ) && self::country_belongs_to_eu_customs_area( $args['sender_country'], $args['sender_postcode'] ) ) {
 			if ( ! self::country_belongs_to_eu_customs_area( $country, $args['postcode'] ) ) {
 				$is_domestic = false;
 			}
@@ -747,8 +862,10 @@ class Package {
 			$args,
 			array(
 				'postcode'        => '',
+				'state'           => '',
 				'sender_country'  => self::get_base_country(),
 				'sender_postcode' => self::get_base_postcode(),
+				'sender_state'    => '',
 			)
 		);
 

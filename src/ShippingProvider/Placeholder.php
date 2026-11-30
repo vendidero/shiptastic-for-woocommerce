@@ -75,11 +75,16 @@ class Placeholder extends Auto {
 		return '_' . sanitize_key( $this->placeholder_args['name'] );
 	}
 
+	/**
+	 * @return array country code => name: the countries the carrier ships from (`countries_supported`, a list of
+	 *               country codes, empty: all countries).
+	 */
 	protected function get_available_base_countries() {
 		$base_countries = parent::get_available_base_countries();
+		$supported      = ! empty( $this->placeholder_args['countries_supported'] ) ? $this->placeholder_args['countries_supported'] : ( isset( $this->placeholder_args['supported_countries'] ) ? $this->placeholder_args['supported_countries'] : array() );
 
-		if ( ! empty( $this->placeholder_args['supported_countries'] ) ) {
-			$base_countries = (array) $this->placeholder_args['supported_countries'];
+		if ( ! empty( $supported ) ) {
+			$base_countries = array_intersect_key( $base_countries, array_flip( array_map( 'strtoupper', (array) $supported ) ) );
 		}
 
 		return $base_countries;

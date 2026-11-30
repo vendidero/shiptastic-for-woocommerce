@@ -308,11 +308,7 @@ abstract class Shipment extends WC_Data {
 			"{$this->get_general_hook_prefix()}is_shipping_domestic",
 			Package::is_shipping_domestic(
 				$this->get_country(),
-				array(
-					'sender_country'  => $this->get_sender_country(),
-					'sender_postcode' => $this->get_sender_postcode(),
-					'postcode'        => $this->get_postcode(),
-				)
+				$this->get_location_args()
 			),
 			$this
 		);
@@ -329,11 +325,7 @@ abstract class Shipment extends WC_Data {
 			"{$this->get_general_hook_prefix()}is_shipping_inner_eu",
 			Package::is_shipping_inner_eu_country(
 				$this->get_country(),
-				array(
-					'sender_country'  => $this->get_sender_country(),
-					'sender_postcode' => $this->get_sender_postcode(),
-					'postcode'        => $this->get_postcode(),
-				)
+				$this->get_location_args()
 			),
 			$this
 		) ) {
@@ -343,12 +335,108 @@ abstract class Shipment extends WC_Data {
 		return false;
 	}
 
+	/**
+	 * @return array Location data of the shipment, see Package::is_shipping_international().
+	 */
+	protected function get_location_args() {
+		return array(
+			'sender_country'  => $this->get_sender_country(),
+			'sender_postcode' => $this->get_sender_postcode(),
+			'sender_state'    => $this->get_sender_state(),
+			'postcode'        => $this->get_postcode(),
+			'state'           => $this->get_state(),
+		);
+	}
+
+	/**
+	 * Whether the shipment needs a customs declaration: shipping to a third country or to domestic territories with
+	 * customs formalities (e.g. US Virgin Islands, military mail), see Package::requires_domestic_customs().
+	 *
+	 * @return bool
+	 */
 	public function is_shipping_international() {
-		if ( $this->is_shipping_domestic() || $this->is_shipping_inner_eu() ) {
+		if ( $this->is_shipping_domestic() ) {
+			return (bool) apply_filters( "{$this->get_general_hook_prefix()}requires_domestic_customs", Package::requires_domestic_customs( $this->get_country(), $this->get_location_args() ), $this );
+		}
+
+		if ( $this->is_shipping_inner_eu() ) {
 			return false;
 		}
 
 		return true;
+	}
+
+	/**
+	 * Items lacking customs data (HS code, country of origin) in case the shipment needs a customs declaration, e.g.
+	 * shipments to the US (no duty-free threshold, every shipment needs full customs data).
+	 *
+	 * @return array[] item id => array( name, missing: field => label )
+	 */
+	public function get_missing_customs_data() {
+		$missing = array();
+
+		if ( ! $this->is_shipping_international() ) {
+			return $missing;
+		}
+
+		foreach ( $this->get_items() as $item ) {
+			// Child items (e.g. bundled products) are declared via their parent.
+			if ( $item->get_item_parent_id() > 0 ) {
+				continue;
+			}
+
+			$fields = array();
+
+			if ( '' === trim( (string) $item->get_hs_code() ) ) {
+				$fields['hs_code'] = _x( 'HS code', 'shipments', 'shiptastic-for-woocommerce' );
+			}
+
+			// The country of origin defaults to the base country: point out in case neither item nor product set it.
+			$product   = $item->get_product();
+			$s_product = $product ? wc_shiptastic_get_product( $product ) : null;
+
+			if ( '' === trim( (string) $item->get_manufacture_country( 'edit' ) ) && ( ! $s_product || ! $s_product->has_manufacture_country() ) ) {
+				$fields['manufacture_country'] = _x( 'country of origin', 'shipments', 'shiptastic-for-woocommerce' );
+			}
+
+			if ( ! empty( $fields ) ) {
+				$missing[ $item->get_id() ] = array(
+					'name'    => $item->get_name(),
+					'missing' => $fields,
+				);
+			}
+		}
+
+		/**
+		 * Filter the items lacking customs data.
+		 *
+		 * @param array[] $missing
+		 * @param Shipment $shipment
+		 *
+		 * @package Vendidero/Shiptastic
+		 */
+		return apply_filters( "{$this->get_general_hook_prefix()}missing_customs_data", $missing, $this );
+	}
+
+	/**
+	 * @return string A notice listing items lacking customs data (empty in case nothing is missing).
+	 */
+	public function get_missing_customs_data_notice() {
+		$missing = $this->get_missing_customs_data();
+
+		if ( empty( $missing ) ) {
+			return '';
+		}
+
+		$items = array();
+
+		foreach ( $missing as $entry ) {
+			/* translators: 1: item name 2: missing fields, e.g. HS code, country of origin */
+			$items[] = sprintf( _x( '%1$s (%2$s)', 'shipments-missing-customs-data', 'shiptastic-for-woocommerce' ), $entry['name'], implode( ', ', $entry['missing'] ) );
+		}
+
+		/* translators: %s list of items incl. their missing customs data */
+		return sprintf( _x( 'Customs data missing: %s. Customs may hold or return the parcel, e.g. every shipment to the US needs full customs data. Complete the customs data within the product settings.', 'shipments', 'shiptastic-for-woocommerce' ), implode( '; ', $items ) );
 	}
 
 	/**

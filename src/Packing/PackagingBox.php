@@ -173,7 +173,7 @@ class PackagingBox implements PackingBox {
 				$percentage_buffer = apply_filters( 'woocommerce_shiptastic_packaging_inner_dimension_percentage_buffer', $buffer, $type, $this ) / 100;
 				$value             = $value - ( $value * $percentage_buffer );
 			} else {
-				$buffer       = absint( get_option( 'woocommerce_shiptastic_packing_inner_fixed_buffer', 5 ) );
+				$buffer       = max( 0, (float) get_option( 'woocommerce_shiptastic_packing_inner_fixed_buffer', 5 ) );
 				$fixed_buffer = apply_filters( 'woocommerce_shiptastic_packaging_inner_dimension_fixed_buffer_mm', $buffer, $type, $this );
 				$value        = $value - $fixed_buffer;
 			}

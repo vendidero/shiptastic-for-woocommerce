@@ -114,6 +114,32 @@ key `''` (packages, shipments, queue), so single-warehouse shops are unchanged. 
 - ✅ Fulfillment app: pick lines name their warehouse in case an order's lines come from several warehouses (online and
   offline pick lists); queue/report labels name the default warehouse once there are several warehouses.
 
+### US/UK support (2026-11-30)
+
+- ✅ Customs areas (`Package`): Northern Ireland (BT postcodes) belongs to the EU customs area for goods and stays
+  domestic within the UK, Monaco belongs to the EU customs area (domestic from France), domestic territories
+  (`get_domestic_territories()`: US territories, Isle of Man from GB) are domestic, domestic routes with customs
+  (`requires_domestic_customs()`: US Virgin Islands, Guam, American Samoa, Northern Mariana Islands, minor outlying
+  islands, military states AA/AE/AP), `Shipment::is_shipping_international()` = needs a customs declaration.
+- ✅ Missing customs data (`Shipment::get_missing_customs_data()`, HS code/explicit country of origin) pointed out
+  within the label form and the app's create label step (not blocking), e.g. US imports (no de minimis).
+- ✅ Holidays calculated by rule (`Holidays`: US federal, UK bank holidays per region via the base postcode, Canada
+  Post, Australia national), merged into `Package::get_holidays()` (filter `woocommerce_shiptastic_holidays`).
+- ✅ Carrier suggestions: the setup wizard offers the popular carriers of the base country (US, GB, CA, AU,
+  `Helper::get_popular_provider_slugs()`, filterable) as tracking-only carriers, based on WooCommerce's known carriers
+  plus fallbacks (`get_fallback_providers()`, e.g. Yodel or older WooCommerce versions). Fixed: placeholders ignored
+  `countries_supported` (e.g. DHL Germany offered to US shops); tracking-only carriers stay searchable for all
+  countries (dropship warehouses abroad).
+- ✅ Packaging presets by base country: US (or imperial units) US boxes, GB Royal Mail formats (Large Letter, Small
+  and Medium Parcel).
+- ✅ Packing buffer entered in inches for imperial units (stored in mm, `Tabs\Packaging::sanitize_fixed_buffer()`).
+- ✅ Postcode/city labels of the shipper/return address follow WooCommerce's locale of the base country (e.g. ZIP
+  Code), customs reference hint per country (EIN for the US, EORI GB/XI for the UK, BN for Canada).
+- ✅ Fulfillment app: weights in pounds shown as pounds and ounces (`units.js`).
+- ✅ Pro: picking lists and carrier manifests on Letter paper in the US, Canada, Mexico and the Philippines (filter
+  `woocommerce_shiptastic_fulfillment_documents_paper_format`, via StoreaBill's `storeabill_mpdf_setup_args`).
+- Later: carrier label integrations for the US/UK (USPS, FedEx, Royal Mail Click & Drop or a multi-carrier API).
+
 ## 1. Goals (original brief)
 
 - **One loop**: a single, regularly synced, FIFO queue of orders that are ready to ship. All workflows work on this queue,

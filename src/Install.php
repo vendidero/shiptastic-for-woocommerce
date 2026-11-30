@@ -230,8 +230,10 @@ class Install {
 
 		if ( empty( $packaging ) && is_null( $db_version ) ) {
 			$dimension_unit = wc_stc_get_packaging_dimension_unit();
+			$base_country   = Package::get_base_country();
 
-			if ( in_array( $dimension_unit, array( 'yd', 'in' ), true ) ) {
+			// Imperial units (US, Liberia, Myanmar or inches/yards configured): US box sizes.
+			if ( in_array( $dimension_unit, array( 'yd', 'in' ), true ) || in_array( $base_country, array( 'US', 'LR', 'MM' ), true ) ) {
 				$defaults = array(
 					array(
 						'description'        => _x( 'Cardboard S', 'shipments', 'shiptastic-for-woocommerce' ),
@@ -276,6 +278,43 @@ class Install {
 						'type'               => 'letter',
 						'weight_unit'        => 'lbs',
 						'dimension_unit'     => 'in',
+					),
+				);
+			} elseif ( 'GB' === $base_country ) {
+				// Royal Mail size formats.
+				$defaults = array(
+					array(
+						'description'        => _x( 'Large Letter', 'shipments', 'shiptastic-for-woocommerce' ),
+						'length'             => 35.3,
+						'width'              => 25,
+						'height'             => 2.5,
+						'weight'             => 0.02,
+						'max_content_weight' => 0.75,
+						'type'               => 'letter',
+						'weight_unit'        => 'kg',
+						'dimension_unit'     => 'cm',
+					),
+					array(
+						'description'        => _x( 'Small Parcel', 'shipments', 'shiptastic-for-woocommerce' ),
+						'length'             => 45,
+						'width'              => 35,
+						'height'             => 16,
+						'weight'             => 0.15,
+						'max_content_weight' => 2,
+						'type'               => 'cardboard',
+						'weight_unit'        => 'kg',
+						'dimension_unit'     => 'cm',
+					),
+					array(
+						'description'        => _x( 'Medium Parcel', 'shipments', 'shiptastic-for-woocommerce' ),
+						'length'             => 61,
+						'width'              => 46,
+						'height'             => 46,
+						'weight'             => 0.4,
+						'max_content_weight' => 20,
+						'type'               => 'cardboard',
+						'weight_unit'        => 'kg',
+						'dimension_unit'     => 'cm',
 					),
 				);
 			} else {

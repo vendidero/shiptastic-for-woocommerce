@@ -266,6 +266,11 @@ class CreateLabel extends Action {
 
 		$data['package'] = self::get_package_summary( $shipment );
 
+		// Customs data missing (e.g. shipments to the US): pointed out, the label may be created anyway.
+		if ( '' === $data['notice'] ) {
+			$data['notice'] = $shipment->get_missing_customs_data_notice();
+		}
+
 		return $data;
 	}
 

@@ -138,6 +138,20 @@ class Wizard {
 						);
 					}
 
+					// Popular carriers of the base country (tracking only).
+					$suggested = \Vendidero\Shiptastic\ShippingProvider\Helper::instance()->get_suggested_shipping_providers();
+					$selected  = isset( $_POST['shipping_provider_suggested'] ) ? array_map( 'wc_clean', (array) wp_unslash( $_POST['shipping_provider_suggested'] ) ) : array(); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+
+					foreach ( array_intersect_key( $suggested, array_flip( $selected ) ) as $slug => $provider ) {
+						wc_stc_create_shipping_provider(
+							array(
+								'title'                    => wp_strip_all_tags( $provider->get_title() ),
+								'original_name'            => $slug,
+								'tracking_url_placeholder' => $provider->get_default_tracking_url_placeholder(),
+							)
+						);
+					}
+
 					$current_providers = wc_stc_get_available_shipping_providers();
 
 					if ( 1 === count( $current_providers ) ) {

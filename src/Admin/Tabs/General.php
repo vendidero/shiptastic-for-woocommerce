@@ -149,7 +149,17 @@ class General extends Tab {
 		$desc = false;
 
 		if ( 'customs_reference_number' === $prop ) {
-			$desc = _x( 'Your customs reference number, e.g. EORI number', 'shipments', 'shiptastic-for-woocommerce' );
+			$base_country = \Vendidero\Shiptastic\Package::get_base_country();
+
+			if ( 'US' === $base_country ) {
+				$desc = _x( 'Your customs reference number, e.g. your EIN (Employer Identification Number) as exporter.', 'shipments', 'shiptastic-for-woocommerce' );
+			} elseif ( 'GB' === $base_country ) {
+				$desc = _x( 'Your customs reference number, e.g. your EORI number (starting with GB, or XI for Northern Ireland).', 'shipments', 'shiptastic-for-woocommerce' );
+			} elseif ( 'CA' === $base_country ) {
+				$desc = _x( 'Your customs reference number, e.g. your CRA business number (BN) as exporter.', 'shipments', 'shiptastic-for-woocommerce' );
+			} else {
+				$desc = _x( 'Your customs reference number, e.g. EORI number', 'shipments', 'shiptastic-for-woocommerce' );
+			}
 		} elseif ( 'customs_uk_vat_id' === $prop ) {
 			$desc = _x( 'Your UK VAT ID, e.g. for UK exports <= 135 GBP.', 'shipments', 'shiptastic-for-woocommerce' );
 		}
@@ -158,7 +168,18 @@ class General extends Tab {
 	}
 
 	protected static function get_address_fields_to_skip() {
-		return array( 'state', 'street', 'street_number', 'full_name' );
+		$skip = array( 'state', 'street', 'street_number', 'full_name' );
+
+		// The EU VAT ID is relevant for shops based within the EU, Monaco or the UK (incl. Northern Ireland) only.
+		if ( function_exists( 'WC' ) && WC()->countries ) {
+			$base_country = \Vendidero\Shiptastic\Package::get_base_country();
+
+			if ( ! in_array( $base_country, array_merge( WC()->countries->get_european_union_countries(), array( 'GB', 'MC' ) ), true ) ) {
+				$skip[] = 'vat_id';
+			}
+		}
+
+		return $skip;
 	}
 
 	protected function get_business_information_settings() {

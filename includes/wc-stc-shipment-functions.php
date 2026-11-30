@@ -1156,6 +1156,18 @@ function wc_stc_get_shipment_setting_default_address_fields( $type = 'shipper' )
 		'customs_uk_vat_id'        => _x( 'UK VAT ID (HMRC)', 'shipments', 'shiptastic-for-woocommerce' ),
 	);
 
+	// Postcode and city labels as used within the base country (e.g. ZIP Code in the US, Town / City in the UK).
+	if ( function_exists( 'WC' ) && WC()->countries ) {
+		$locale = WC()->countries->get_country_locale();
+		$base   = Package::get_base_country();
+
+		foreach ( array( 'postcode', 'city' ) as $prop ) {
+			if ( ! empty( $locale[ $base ][ $prop ]['label'] ) ) {
+				$address_fields[ $prop ] = $locale[ $base ][ $prop ]['label'];
+			}
+		}
+	}
+
 	return apply_filters( 'woocommerce_shiptastic_shipment_default_address_fields', $address_fields, $type );
 }
 

@@ -7,6 +7,9 @@ defined( 'ABSPATH' ) || exit;
 $features     = \Vendidero\Shiptastic\ShippingProvider\Helper::instance()->get_features();
 $integrations = \Vendidero\Shiptastic\ShippingProvider\Helper::instance()->get_available_shipping_provider_integrations( true );
 $new_provider = new \Vendidero\Shiptastic\ShippingProvider\Simple();
+$suggested    = \Vendidero\Shiptastic\ShippingProvider\Helper::instance()->get_suggested_shipping_providers();
+$countries    = WC()->countries->get_countries();
+$base_country = Package::get_base_country();
 ?>
 
 <div class="wc-shiptastic-wizard-entry">
@@ -49,6 +52,33 @@ $new_provider = new \Vendidero\Shiptastic\ShippingProvider\Simple();
 					</div>
 				<?php endforeach; ?>
 			</fieldset>
+
+			<h4 class="wc-shiptastic-wizard-divider"><?php echo esc_html_x( 'Or', 'shipments', 'shiptastic-for-woocommerce' ); ?></h4>
+		<?php endif; ?>
+
+		<?php if ( ! empty( $suggested ) ) : ?>
+			<div class="wc-shiptastic-wizard-list-item wc-shiptastic-wizard-provider wc-shiptastic-wizard-suggested-providers">
+				<div class="list-item-content">
+					<div class="list-item-left">
+						<?php /* translators: %s country name */ ?>
+						<h3><?php echo esc_html( sprintf( _x( 'Popular in %s', 'shipments', 'shiptastic-for-woocommerce' ), isset( $countries[ $base_country ] ) ? $countries[ $base_country ] : $base_country ) ); ?></h3>
+						<p class="entry-desc"><?php echo esc_html_x( 'Add the carriers you ship with: tracking numbers are linked to the carrier\'s tracking page within the shipping notifications.', 'shipments', 'shiptastic-for-woocommerce' ); ?></p>
+						<ul class="wc-shiptastic-wizard-suggested-provider-list">
+							<?php foreach ( $suggested as $slug => $provider ) : ?>
+								<li>
+									<label>
+										<input type="checkbox" name="shipping_provider_suggested[]" value="<?php echo esc_attr( $slug ); ?>" />
+										<?php if ( $provider_icon = $provider->get_icon() ) : ?>
+											<img class="wc-stc-provider-icon" alt="" src="<?php echo esc_url( $provider_icon ); ?>" />
+										<?php endif; ?>
+										<?php echo esc_html( wp_strip_all_tags( $provider->get_title() ) ); ?>
+									</label>
+								</li>
+							<?php endforeach; ?>
+						</ul>
+					</div>
+				</div>
+			</div>
 
 			<h4 class="wc-shiptastic-wizard-divider"><?php echo esc_html_x( 'Or', 'shipments', 'shiptastic-for-woocommerce' ); ?></h4>
 		<?php endif; ?>

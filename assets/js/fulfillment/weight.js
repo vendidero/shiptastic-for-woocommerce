@@ -2,6 +2,7 @@
  * Weight texts of items (check list, shipments overlay), in the shop's weight unit and the user's number format.
  */
 import { getConfig } from '@wordpress/interactivity';
+import { createFormatter, formatPounds } from './units.js';
 
 const NAMESPACE = 'shiptastic/fulfillment';
 
@@ -14,18 +15,20 @@ const sprintf = ( text, ...values ) => {
 
 /**
  * @param {number} weight
- * @return {string} E.g. "1,25 kg".
+ * @return {string} E.g. "1,25 kg", "2 lb 3.5 oz" (shops weighing in pounds).
  */
 export function formatWeight( weight ) {
-    if ( ! formatter ) {
-        try {
-            formatter = new Intl.NumberFormat( document.documentElement.lang || undefined, { maximumFractionDigits: 2 } );
-        } catch ( error ) {
-            formatter = new Intl.NumberFormat( undefined, { maximumFractionDigits: 2 } );
-        }
+    const value = parseFloat( weight ) || 0;
+
+    if ( 'lbs' === getConfig( NAMESPACE ).weightUnit ) {
+        return formatPounds( value );
     }
 
-    return formatter.format( Math.round( ( parseFloat( weight ) || 0 ) * 100 ) / 100 ) + ' ' + ( getConfig( NAMESPACE ).weightUnit || '' );
+    if ( ! formatter ) {
+        formatter = createFormatter( 2 );
+    }
+
+    return formatter.format( Math.round( value * 100 ) / 100 ) + ' ' + ( getConfig( NAMESPACE ).weightUnit || '' );
 }
 
 /**

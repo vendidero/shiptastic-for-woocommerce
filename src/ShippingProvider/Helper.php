@@ -195,17 +195,124 @@ class Helper {
 							)
 						);
 
-						if ( ! $provider_instance->is_base_country_supported() ) {
-							continue;
-						}
-
+						// Tracking-only carriers are not limited to the base country (e.g. dropship warehouses abroad).
 						$this->known_providers[ $slug ] = $provider_instance;
 					}
+				}
+			}
+
+			// Carriers missing within WooCommerce's list (e.g. older WooCommerce versions).
+			foreach ( self::get_fallback_providers() as $slug => $args ) {
+				if ( ! array_key_exists( $slug, $this->known_providers ) ) {
+					$this->known_providers[ $slug ] = new Placeholder( 0, $args );
 				}
 			}
 		}
 
 		return (array) $this->known_providers;
+	}
+
+	/**
+	 * Tracking-only carriers (WooCommerce's slugs) used in case WooCommerce does not provide them.
+	 *
+	 * @return array[] slug => title, tracking_url_placeholder, countries_supported
+	 */
+	protected static function get_fallback_providers() {
+		$providers = array(
+			'usps'             => array( 'USPS', 'https://tools.usps.com/go/TrackConfirmAction?tLabels={tracking_id}', array( 'US', 'PR', 'VI', 'GU', 'AS', 'MP' ) ),
+			'fedex'            => array( 'FedEx', 'https://www.fedex.com/fedextrack/?trknbr={tracking_id}', array( 'US', 'CA', 'GB', 'AU' ) ),
+			'dhl'              => array( 'DHL Express', 'https://www.dhl.com/global-en/home/tracking/tracking-express.html?submit=1&tracking-id={tracking_id}', array( 'US', 'CA', 'GB', 'AU' ) ),
+			'lasership-ontrac' => array( 'OnTrac', 'https://www.ontrac.com/tracking/?number={tracking_id}', array( 'US' ) ),
+			'royal-mail'       => array( 'Royal Mail', 'https://www.royalmail.com/track-your-item#/tracking-results/{tracking_id}', array( 'GB' ) ),
+			'parcelforce'      => array( 'Parcelforce Worldwide', 'https://www.parcelforce.com/track-trace?trackNumber={tracking_id}', array( 'GB' ) ),
+			'evri-hermes'      => array( 'Evri', 'https://www.evri.com/track/parcel/{tracking_id}', array( 'GB' ) ),
+			'dpd'              => array( 'DPD', 'https://track.dpd.co.uk/parcels/{tracking_id}', array( 'GB' ) ),
+			'yodel'            => array( 'Yodel', 'https://www.yodel.co.uk/track/{tracking_id}', array( 'GB' ) ),
+			'canada-post'      => array( 'Canada Post', 'https://www.canadapost-postescanada.ca/track-reperage/en#/search?searchFor={tracking_id}', array( 'CA' ) ),
+			'purolator'        => array( 'Purolator', 'https://www.purolator.com/en/shipping/tracker?pin={tracking_id}', array( 'CA' ) ),
+			'australia-post'   => array( 'Australia Post', 'https://auspost.com.au/mypost/track/details/{tracking_id}', array( 'AU' ) ),
+			'startrack'        => array( 'StarTrack', 'https://startrack.com.au/track/details/{tracking_id}', array( 'AU' ) ),
+		);
+
+		$fallbacks = array();
+
+		foreach ( $providers as $slug => $provider ) {
+			$fallbacks[ $slug ] = array(
+				'title'                    => $provider[0],
+				'name'                     => str_replace( '-', '_', $slug ),
+				'tracking_url_placeholder' => $provider[1],
+				'countries_supported'      => $provider[2],
+			);
+		}
+
+		/**
+		 * Filter the tracking-only carriers used in case WooCommerce does not provide them.
+		 *
+		 * @param array[] $fallbacks slug => title, name, tracking_url_placeholder, countries_supported
+		 *
+		 * @package Vendidero/Shiptastic
+		 */
+		return apply_filters( 'woocommerce_shiptastic_fallback_shipping_providers', $fallbacks );
+	}
+
+	/**
+	 * Popular carriers of a country (WooCommerce's slugs), suggested within the setup wizard. Carriers having an
+	 * integration (e.g. UPS, DHL in Germany) are suggested as integrations instead.
+	 *
+	 * @param string $country
+	 *
+	 * @return string[]
+	 */
+	public static function get_popular_provider_slugs( $country ) {
+		$popular = array(
+			'US' => array( 'usps', 'fedex', 'dhl', 'lasership-ontrac' ),
+			'GB' => array( 'royal-mail', 'evri-hermes', 'dpd', 'parcelforce', 'yodel', 'dhl', 'fedex' ),
+			'CA' => array( 'canada-post', 'purolator', 'fedex', 'dhl' ),
+			'AU' => array( 'australia-post', 'startrack', 'dhl', 'fedex' ),
+		);
+
+		/**
+		 * Filter the popular carriers of a country suggested within the setup wizard.
+		 *
+		 * @param string[] $slugs
+		 * @param string $country
+		 *
+		 * @package Vendidero/Shiptastic
+		 */
+		return (array) apply_filters( 'woocommerce_shiptastic_popular_shipping_providers', isset( $popular[ $country ] ) ? $popular[ $country ] : array(), $country );
+	}
+
+	/**
+	 * Popular carriers of the base country which do not exist yet (tracking-only), see get_popular_provider_slugs().
+	 *
+	 * @return Placeholder[] slug => carrier
+	 */
+	public function get_suggested_shipping_providers() {
+		$known       = $this->get_known_shipping_providers();
+		$integration = $this->get_available_shipping_provider_integrations();
+		$existing    = array();
+		$suggested   = array();
+
+		foreach ( $this->get_shipping_providers() as $provider ) {
+			$existing[] = $provider->get_name();
+			$existing[] = (string) $provider->get_original_name();
+		}
+
+		foreach ( self::get_popular_provider_slugs( Package::get_base_country() ) as $slug ) {
+			if ( ! isset( $known[ $slug ] ) || isset( $integration[ $slug ] ) || ! $known[ $slug ]->is_base_country_supported() ) {
+				continue;
+			}
+
+			$name = str_replace( '-', '_', $slug );
+
+			if ( in_array( $slug, $existing, true ) || in_array( $name, $existing, true ) || in_array( $known[ $slug ]->get_original_name(), $existing, true ) ) {
+				continue;
+			}
+
+			$suggested[ $slug ] = $known[ $slug ];
+		}
+
+		return $suggested;
 	}
 
 	/**

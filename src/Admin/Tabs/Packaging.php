@@ -41,6 +41,37 @@ class Packaging extends Tab {
 		return '';
 	}
 
+	/**
+	 * @return string The unit the fixed packing buffer is entered in: the store's dimension unit (mm for cm/m).
+	 */
+	protected static function get_buffer_unit() {
+		$unit = wc_stc_get_packaging_dimension_unit();
+
+		return in_array( $unit, array( 'in', 'yd' ), true ) ? 'in' : 'mm';
+	}
+
+	/**
+	 * @return string The fixed packing buffer (stored in mm) within the unit it is entered in.
+	 */
+	protected static function get_fixed_buffer_display_value() {
+		$mm = (float) get_option( 'woocommerce_shiptastic_packing_inner_fixed_buffer', 5 );
+
+		return wc_format_decimal( wc_get_dimension( $mm, self::get_buffer_unit(), 'mm' ), 'mm' === self::get_buffer_unit() ? 0 : 2, true );
+	}
+
+	/**
+	 * The fixed packing buffer is entered in the store's unit: store it in mm.
+	 *
+	 * @param mixed $value
+	 *
+	 * @return string
+	 */
+	public static function sanitize_fixed_buffer( $value ) {
+		$value = max( 0, (float) wc_format_decimal( $value ) );
+
+		return wc_format_decimal( wc_get_dimension( $value, 'mm', self::get_buffer_unit() ), 2, true );
+	}
+
 	protected function get_packing_settings() {
 		return array(
 			array(
@@ -94,18 +125,21 @@ class Packaging extends Tab {
 				),
 			),
 
+			// Stored in mm, entered in the store's dimension unit (see before_save()).
 			array(
 				'title'             => _x( 'Fixed Buffer', 'shipments', 'shiptastic-for-woocommerce' ),
-				'desc'              => 'mm',
+				'desc'              => \Vendidero\Shiptastic\Package::get_dimensions_unit_label( self::get_buffer_unit() ),
 				'id'                => 'woocommerce_shiptastic_packing_inner_fixed_buffer',
 				'default'           => '5',
+				'value'             => self::get_fixed_buffer_display_value(),
 				'type'              => 'number',
 				'row_class'         => 'with-suffix',
-				'css'               => 'max-width: 60px',
+				'css'               => 'max-width: 80px',
 				'custom_attributes' => array(
 					'data-show_if_woocommerce_shiptastic_enable_auto_packing' => '',
 					'data-show_if_woocommerce_shiptastic_packing_inner_buffer_type' => 'fixed',
-					'step' => 1,
+					'step' => 'mm' === self::get_buffer_unit() ? 1 : 0.01,
+					'min'  => 0,
 				),
 			),
 
@@ -148,6 +182,15 @@ class Packaging extends Tab {
 				'id'   => 'report_options',
 			),
 		);
+	}
+
+	protected function before_save( $settings, $current_section = '' ) {
+		// Entered in the store's dimension unit, stored in mm.
+		if ( ! has_filter( 'woocommerce_admin_settings_sanitize_option_woocommerce_shiptastic_packing_inner_fixed_buffer', array( __CLASS__, 'sanitize_fixed_buffer' ) ) ) {
+			add_filter( 'woocommerce_admin_settings_sanitize_option_woocommerce_shiptastic_packing_inner_fixed_buffer', array( __CLASS__, 'sanitize_fixed_buffer' ) );
+		}
+
+		parent::before_save( $settings, $current_section );
 	}
 
 	protected function after_save( $settings, $current_section = '' ) {
