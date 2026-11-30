@@ -24,10 +24,17 @@ class Migration {
 			return;
 		}
 
-		// Prevent parallel runs.
-		update_option( self::OPTION, self::VERSION );
+		// Prevent parallel runs. A run failing (e.g. a timeout) is retried once the lock expired.
+		if ( get_transient( 'woocommerce_shiptastic_warehouses_migrating' ) ) {
+			return;
+		}
+
+		set_transient( 'woocommerce_shiptastic_warehouses_migrating', 1, 10 * MINUTE_IN_SECONDS );
 
 		self::migrate();
+
+		update_option( self::OPTION, self::VERSION );
+		delete_transient( 'woocommerce_shiptastic_warehouses_migrating' );
 	}
 
 	public static function migrate() {

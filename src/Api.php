@@ -59,6 +59,7 @@ class Api {
 				'width'  => $shipments_product->get_shipping_width( $context ),
 				'height' => $shipments_product->get_shipping_height( $context ),
 			);
+			$data['warehouses']          = \Vendidero\Shiptastic\Warehouse\ProductData::get_entries( $product );
 		}
 
 		return $data;
@@ -69,9 +70,19 @@ class Api {
 	 * @param $request
 	 *
 	 * @return \WC_Product $product
+	 *
+	 * @throws \WC_REST_Exception Invalid warehouse entries.
 	 */
 	public static function update_product( $product, $request ) {
-		if ( $shipments_product = wc_shiptastic_get_product( $product ) ) {
+		if ( is_a( $product, 'WC_Product' ) && ( $shipments_product = wc_shiptastic_get_product( $product ) ) ) {
+			if ( isset( $request['warehouses'] ) ) {
+				$result = \Vendidero\Shiptastic\Warehouse\ProductData::set_entries( $product, $request['warehouses'] );
+
+				if ( is_wp_error( $result ) ) {
+					throw new \WC_REST_Exception( esc_html( $result->get_error_code() ), esc_html( $result->get_error_message() ), 400 );
+				}
+			}
+
 			if ( ! is_callable( array( $product, 'get_customs_description' ) ) && isset( $request['customs_description'] ) ) {
 				$shipments_product->set_customs_description( wc_clean( wp_unslash( $request['customs_description'] ) ) );
 			}
@@ -118,6 +129,53 @@ class Api {
 		}
 
 		return $product;
+	}
+
+	/**
+	 * Schema of a product's warehouse entries, see ProductData.
+	 *
+	 * @param bool $is_variation
+	 *
+	 * @return array
+	 */
+	protected static function get_warehouses_schema( $is_variation = false ) {
+		return array(
+			'description' => $is_variation ? _x( 'The warehouses the variation lives in (as its parent) with its stock (null: not tracked) and storage location (inherited from the parent unless overridden). Updating replaces the variation\'s stock and location overrides.', 'shipments', 'shiptastic-for-woocommerce' ) : _x( 'The warehouses the product lives in with its stock (the default warehouse\'s stock is the share of the stock quantity left, null: not tracked) and storage location. Updating replaces all entries, the default warehouse is kept unless other warehouses are listed only.', 'shipments', 'shiptastic-for-woocommerce' ),
+			'type'        => 'array',
+			'context'     => array( 'view', 'edit' ),
+			'items'       => array(
+				'type'       => 'object',
+				'properties' => array(
+					'name'     => array(
+						'description' => _x( 'Warehouse name.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'type'        => 'string',
+						'context'     => array( 'view', 'edit' ),
+					),
+					'title'    => array(
+						'description' => _x( 'Warehouse title.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'type'        => 'string',
+						'context'     => array( 'view', 'edit' ),
+						'readonly'    => true,
+					),
+					'default'  => array(
+						'description' => _x( 'Whether this is the default warehouse.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'type'        => 'boolean',
+						'context'     => array( 'view', 'edit' ),
+						'readonly'    => true,
+					),
+					'stock'    => array(
+						'description' => _x( 'Stock within the warehouse (null: not tracked). Ignored for the default warehouse.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'type'        => array( 'integer', 'null' ),
+						'context'     => array( 'view', 'edit' ),
+					),
+					'location' => array(
+						'description' => _x( 'Storage location within the warehouse.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'type'        => 'string',
+						'context'     => array( 'view', 'edit' ),
+					),
+				),
+			),
+		);
 	}
 
 	/**
@@ -195,6 +253,8 @@ class Api {
 			),
 		);
 
+		$schema_properties['warehouses'] = self::get_warehouses_schema( true );
+
 		return $schema_properties;
 	}
 
@@ -268,6 +328,8 @@ class Api {
 				),
 			),
 		);
+
+		$schema_properties['warehouses'] = self::get_warehouses_schema( false );
 
 		return $schema_properties;
 	}
@@ -394,6 +456,7 @@ class Api {
 	public static function register_controllers( $controller ) {
 		$controller['wc/v3']['shipments']              = ShipmentsController::class;
 		$controller['wc/v3']['shiptastic-fulfillment'] = \Vendidero\Shiptastic\Rest\FulfillmentController::class;
+		$controller['wc/v3']['shiptastic-warehouses']  = \Vendidero\Shiptastic\Rest\WarehousesController::class;
 
 		return $controller;
 	}

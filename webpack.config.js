@@ -7,6 +7,7 @@ const CssMinimizerPlugin = require("css-minimizer-webpack-plugin");
 const { omit } = require( 'lodash' );
 const fs = require("fs");
 const CopyWebpackPlugin = require( 'copy-webpack-plugin' );
+const { minify } = require( 'terser' );
 const glob = require( 'glob' );
 const { paramCase } = require( 'change-case' );
 
@@ -240,6 +241,25 @@ const getBaseConfig = ( entry ) => {
     };
 };
 
+// Minifies a single ES module (or the service worker script), other files (e.g. licenses) are copied as they are.
+const minifyModule = {
+    transformer: async ( content, absoluteFilename ) => {
+        if ( ! absoluteFilename.endsWith( '.js' ) ) {
+            return content;
+        }
+
+        const result = await minify( content.toString(), {
+            module: ! absoluteFilename.endsWith( 'service-worker.js' ),
+            compress: { passes: 2 },
+            mangle: true,
+            format: { comments: false },
+        } );
+
+        return result.code;
+    },
+    cache: true,
+};
+
 const StaticConfig = {
     ...defaultConfig,
     entry: getEntryConfig( 'static', [] ),
@@ -252,7 +272,30 @@ const StaticConfig = {
         devtoolNamespace: 'wcShiptastic',
         library: [ 'wcShiptastic', 'static', '[name]' ],
         libraryTarget: 'window',
-    }
+    },
+    plugins: [
+        ...defaultConfig.plugins,
+        // The fulfillment app's script modules (and its service worker) are served as separate ES modules (import map,
+        // relative imports), minify each file on its own instead of bundling (see App::get_module_url()).
+        // The vendored bin packing library is imported by fulfillment/packing.js (../static/binpackingjs/), keep the
+        // relative structure within build/.
+        new CopyWebpackPlugin( {
+            patterns: [
+                {
+                    from: 'assets/js/fulfillment/**/*.js',
+                    to: ( { absoluteFilename } ) => path.resolve( __dirname, 'build/fulfillment', path.relative( path.resolve( __dirname, 'assets/js/fulfillment' ), absoluteFilename ) ),
+                    toType: 'file',
+                    transform: minifyModule,
+                },
+                {
+                    from: 'assets/js/static/binpackingjs/**/*',
+                    to: ( { absoluteFilename } ) => path.resolve( __dirname, 'build/static/binpackingjs', path.relative( path.resolve( __dirname, 'assets/js/static/binpackingjs' ), absoluteFilename ) ),
+                    toType: 'file',
+                    transform: minifyModule,
+                },
+            ],
+        } ),
+    ],
 };
 
 const FrontendConfig = {

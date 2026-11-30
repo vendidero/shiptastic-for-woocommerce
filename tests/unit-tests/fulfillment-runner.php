@@ -615,6 +615,68 @@ class FulfillmentRunnerTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTe
 		$this->assertFalse( ShipmentLayout::can_edit( $first_shipment ) );
 	}
 
+	/**
+	 * Short picks: units which are not available are left out of the shipment (shipment editing within the run), the
+	 * remaining units are picked and shipped. The units left out stay open (no shipment) and are fulfilled later.
+	 */
+	public function test_short_pick_by_leaving_units_out() {
+
+		$order         = $this->create_order( 4 );
+		$order_item_id = $this->get_item_id( $order );
+		$workflow      = $this->create_workflow( array( 'pick', 'pack' ) );
+		$item          = current( Queue::claim( $workflow, array( 'user_id' => 1 ) ) );
+		$token         = $item->get_lock_token();
+
+		$result = Runner::execute( $item->get_id(), $workflow, $token );
+		$this->assertEquals( 'pick', $result['step']->action );
+		$shipment_id = current( array_keys( Runner::get_package_shipments( $item ) ) );
+
+		// Only 3 of 4 units in stock
+		$result = Runner::execute( $item->get_id(), $workflow, $token, array( 'step' => 'pick', 'data' => array( 'picked' => array( $order_item_id => 3 ) ) ) );
+		$this->assertEquals( 'short_pick', $result['code'] );
+
+		// Leave the missing unit out of the shipment
+		$this->assertNotWPError(
+			ShipmentLayout::apply(
+				$item,
+				array(
+					array(
+						'id'    => $shipment_id,
+						'items' => array( $order_item_id => 3 ),
+					),
+				)
+			)
+		);
+
+		$result = Runner::execute( $item->get_id(), $workflow, $token );
+		$this->assertEquals( 'pick', $result['step']->action );
+		$this->assertEquals( 3, $result['view_data']['items'][0]['quantity'] );
+
+		Runner::execute( $item->get_id(), $workflow, $token, array( 'step' => 'pick', 'data' => array( 'picked' => array( $order_item_id => 3 ) ) ) );
+		$result = Runner::execute( $item->get_id(), $workflow, $token, array( 'step' => 'pack:' . $shipment_id, 'data' => array( 'packed' => array( $order_item_id => 3 ) ) ) );
+		$this->assertEquals( 'completed', $result['status'] );
+
+		// The shipment ships
+		$shipment = wc_stc_get_shipment( $shipment_id );
+		$shipment->set_status( 'shipped' );
+		$shipment->save();
+		QueueSync::sync_order( $order->get_id() );
+
+		// The remaining unit is a package of its own now, to be fulfilled from scratch
+		$item = Queue::get( $item->get_id() );
+		$this->assertEquals( 'pending', $item->get_status() );
+		$this->assertEquals( 1, $item->get_item_count() );
+		$this->assertEquals( array(), StepLog::get_done_actions( $item->get_id() ) );
+
+		$item = current( Queue::claim( $workflow, array( 'user_id' => 1 ) ) );
+		$this->assertNotEmpty( $item );
+		$token  = $item->get_lock_token();
+		$result = Runner::execute( $item->get_id(), $workflow, $token );
+		$this->assertEquals( 'pick', $result['step']->action );
+		$this->assertEquals( 1, $result['view_data']['items'][0]['quantity'] );
+		$this->assertNotEquals( $shipment_id, current( array_keys( Runner::get_package_shipments( $item ) ) ) );
+	}
+
 	public function test_step_mode_choice() {
 
 		// Actions supporting user interaction run interactively (extensions may allow choosing the mode per step),

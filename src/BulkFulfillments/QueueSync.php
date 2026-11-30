@@ -420,6 +420,16 @@ class QueueSync {
 
 				$update['queue_is_stale'] = 0;
 
+				/*
+				 * Units left without shipment (e.g. left out on a short pick) once the shipments created for the package
+				 * have shipped: the steps done refer to the shipped units, the remaining units are fulfilled from scratch.
+				 * Workflows not creating shipments (e.g. order status updates only) keep their steps.
+				 */
+				if ( empty( $package['has_shipments'] ) && absint( $package['item_count'] ) > 0 && in_array( 'create_shipments', StepLog::get_done_actions( $item->get_id() ), true ) ) {
+					StepLog::delete_for_queue_item( $item->get_id() );
+					$changed = true;
+				}
+
 				if ( ! empty( $changed ) || $item->is_stale() ) {
 					$update['queue_version'] = $item->get_version() + 1;
 				}

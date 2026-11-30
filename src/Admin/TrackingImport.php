@@ -72,7 +72,7 @@ class TrackingImport {
 				<?php endif; ?>
 			<?php endif; ?>
 
-			<p><?php echo esc_html_x( 'Upload a CSV file to mark shipments shipped with their tracking number, e.g. the shipment report of your fulfillment partner or supplier. Customers are notified as usual.', 'shipments', 'shiptastic-for-woocommerce' ); ?></p>
+			<p><?php echo esc_html_x( 'Upload a CSV file to mark shipments of your external fulfillment and dropship warehouses shipped with their tracking number, e.g. the shipment report of your fulfillment partner or supplier. Customers are notified as usual.', 'shipments', 'shiptastic-for-woocommerce' ); ?></p>
 			<p class="description"><?php echo esc_html_x( 'Columns: shipment number (or order number), tracking number, shipping provider (optional). A header row (e.g. "shipment;tracking;provider" or "order;tracking") is optional, columns may be separated by comma or semicolon.', 'shipments', 'shiptastic-for-woocommerce' ); ?></p>
 
 			<form method="post" enctype="multipart/form-data" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
@@ -193,17 +193,41 @@ class TrackingImport {
 	}
 
 	/**
-	 * @param string $shipment_number
+	 * Shipments of external fulfillment/dropship warehouses only (handed off to a fulfillment partner/supplier).
+	 *
+	 * @param string $shipment_number The shipment number (as shown, e.g. formatted via filter) or id.
 	 * @param string $order_number
 	 *
 	 * @return \Vendidero\Shiptastic\Shipment|\WP_Error
 	 */
 	protected static function find_shipment( $shipment_number, $order_number ) {
 		if ( '' !== $shipment_number ) {
-			$shipment = wc_stc_get_shipment( absint( preg_replace( '/\D/', '', $shipment_number ) ) );
+			$shipment = null;
+			$number   = ltrim( $shipment_number, '#' );
 
-			/* translators: %s shipment number */
-			return $shipment && 'simple' === $shipment->get_type() ? $shipment : new \WP_Error( 'unknown_shipment', sprintf( _x( 'Shipment %s does not exist.', 'shipments', 'shiptastic-for-woocommerce' ), $shipment_number ) );
+			// The shipment id or any number within the formatted shipment number matching it exactly.
+			preg_match_all( '/\d+/', $number, $matches );
+
+			foreach ( $matches[0] as $candidate ) {
+				$found = wc_stc_get_shipment( absint( $candidate ) );
+
+				if ( $found && 'simple' === $found->get_type() && ( (string) $found->get_id() === $number || (string) $found->get_shipment_number() === $number ) ) {
+					$shipment = $found;
+					break;
+				}
+			}
+
+			if ( ! $shipment ) {
+				/* translators: %s shipment number */
+				return new \WP_Error( 'unknown_shipment', sprintf( _x( 'Shipment %s does not exist.', 'shipments', 'shiptastic-for-woocommerce' ), $shipment_number ) );
+			}
+
+			if ( ! Handoff::get_external_warehouse( $shipment ) ) {
+				/* translators: %s shipment number */
+				return new \WP_Error( 'internal_shipment', sprintf( _x( 'Shipment %s does not ship from an external fulfillment or dropship warehouse.', 'shipments', 'shiptastic-for-woocommerce' ), $shipment_number ) );
+			}
+
+			return $shipment;
 		}
 
 		$order_id = absint( apply_filters( 'woocommerce_shortcode_order_tracking_order_id', ltrim( $order_number, '#' ) ) );
@@ -218,14 +242,14 @@ class TrackingImport {
 			array_filter(
 				$order->get_simple_shipments(),
 				function ( $shipment ) {
-					return ! $shipment->is_shipped();
+					return ! $shipment->is_shipped() && Handoff::get_external_warehouse( $shipment );
 				}
 			)
 		);
 
 		if ( 1 !== count( $open ) ) {
 			/* translators: %s order number */
-			return new \WP_Error( 'ambiguous_order', sprintf( _x( 'Order %s has no or several open shipments, use the shipment number.', 'shipments', 'shiptastic-for-woocommerce' ), $order_number ) );
+			return new \WP_Error( 'ambiguous_order', sprintf( _x( 'Order %s has no or several open shipments from external fulfillment or dropship warehouses, use the shipment number.', 'shipments', 'shiptastic-for-woocommerce' ), $order_number ) );
 		}
 
 		return $open[0];

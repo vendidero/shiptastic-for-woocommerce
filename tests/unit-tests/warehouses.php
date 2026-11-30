@@ -99,7 +99,7 @@ class Warehouses extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 	 *
 	 * @return WC_Order
 	 */
-	protected function create_order( $lines, $shipping_line_meta = array() ) {
+	protected function create_order( $lines, $shipping_line_meta = array(), $status = 'processing' ) {
 		$order = wc_create_order();
 
 		foreach ( $lines as $line ) {
@@ -138,7 +138,7 @@ class Warehouses extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 		$order->set_shipping_postcode( '12222' );
 		$order->set_shipping_city( 'Berlin' );
 		$order->set_shipping_country( 'DE' );
-		$order->set_status( 'processing' );
+		$order->set_status( $status );
 		$order->save();
 
 		return wc_get_order( $order->get_id() );
@@ -181,10 +181,12 @@ class Warehouses extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 
 	public function test_warehouse_props() {
 		$default = $this->get_default();
+		$de      = $this->create_zone( 'Germany', array( 'DE' ) );
+		$at      = $this->create_zone( 'Austria', array( 'AT' ) );
 		$berlin  = $this->create_warehouse(
 			'Berlin',
 			array(
-				'zones'            => array( 3, '5', 0 ),
+				'zones'            => array( $de, (string) $at, 0 ),
 				'override_address' => true,
 				'address'          => array(
 					'company'   => 'Lager Berlin',
@@ -213,12 +215,21 @@ class Warehouses extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 		$this->assertEquals( array( 'berlin', $default->get_name() ), array_map( function ( $w ) { return $w->get_name(); }, wc_stc_get_warehouse_list() ) ); // phpcs:ignore Generic.Functions.FunctionCallArgumentSpacing
 
 		// Zones (none: all zones)
-		$this->assertEquals( array( 3, 5, 0 ), $berlin->get_zones() );
-		$this->assertTrue( $berlin->serves_zone( 5 ) );
+		$this->assertEquals( array( $de, $at, 0 ), $berlin->get_zones() );
+		$this->assertTrue( $berlin->serves_zone( $at ) );
 		$this->assertTrue( $berlin->serves_zone( 0 ) );
-		$this->assertFalse( $berlin->serves_zone( 7 ) );
+		$this->assertFalse( $berlin->serves_zone( $at + 100 ) );
 		$this->assertTrue( $berlin->serves_zone( null ) );
-		$this->assertTrue( $default->serves_zone( 7 ) );
+		$this->assertTrue( $default->serves_zone( $at + 100 ) );
+
+		// Deleted zones do not count, all deleted: all zones
+		$wien = $this->create_warehouse( 'Wien', array( 'zones' => array( $at ) ) );
+		( new WC_Shipping_Zone( $at ) )->delete();
+		$this->assertEquals( array( $de, 0 ), wc_stc_get_warehouse( $berlin->get_id() )->get_zones() );
+		$this->assertEquals( array(), wc_stc_get_warehouse( $wien->get_id() )->get_zones() );
+		$this->assertTrue( wc_stc_get_warehouse( $wien->get_id() )->serves_zone( $de ) );
+		$this->assertEquals( array( $at ), wc_stc_get_warehouse( $wien->get_id() )->get_zones( 'edit' ) );
+		$wien->delete( true );
 
 		// Every warehouse may use a custom sender address
 		$this->assertTrue( $berlin->has_address() );
@@ -491,6 +502,54 @@ class Warehouses extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 		$this->assertEquals( '', $locations['berlin'] );
 	}
 
+	/**
+	 * Cart lines sharing a stock (the same product twice, variations managed by their parent) claim the warehouse
+	 * stock one after another.
+	 */
+	public function test_split_cart_packages_claims_stock_per_line() {
+		$this->get_default();
+		$this->create_warehouse( 'Berlin', array( 'order' => 0 ) );
+
+		$product = $this->create_product(
+			array(
+				'manage_stock'   => true,
+				'stock_quantity' => 10,
+			),
+			array( 'berlin' => 3 )
+		);
+
+		$line    = array(
+			'data'       => $product,
+			'quantity'   => 2,
+			'line_total' => 10,
+		);
+		$package = array(
+			'contents'      => array(
+				'a' => $line,
+				'b' => $line,
+			),
+			'contents_cost' => 20,
+			'destination'   => array( 'country' => 'DE' ),
+		);
+
+		$locations = array();
+
+		foreach ( MethodHelper::split_cart_packages( array( $package ) ) as $split ) {
+			foreach ( array_keys( $split['contents'] ) as $key ) {
+				$locations[ $key ] = isset( $split['location'] ) ? $split['location'] : '';
+			}
+		}
+
+		// Berlin holds 3: the second line ships from the default warehouse
+		$this->assertEquals(
+			array(
+				'a' => 'berlin',
+				'b' => '',
+			),
+			$locations
+		);
+	}
+
 	public function test_rate_meta() {
 		$product = $this->create_product();
 		$rate    = new WC_Shipping_Rate( 'flat_rate:1', 'Flat', 10, array(), 'flat_rate', 1 );
@@ -718,6 +777,320 @@ class Warehouses extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 		$this->assertEquals( 10, $product->get_stock_quantity() );
 	}
 
+	/**
+	 * A warehouse lacking units (line stored on it, e.g. by the checkout) does not drop below 0: restoring gives back
+	 * the units taken from it only, the rest goes back to the default warehouse.
+	 */
+	public function test_warehouse_stock_shortfall_is_restored_to_the_default() {
+		$default = $this->get_default();
+		$this->create_warehouse( 'Berlin' );
+
+		$product = $this->create_product(
+			array(
+				'manage_stock'   => true,
+				'stock_quantity' => 10,
+			),
+			array( 'berlin' => 2 )
+		);
+
+		$order = $this->create_order( array( array( $product, 5 ) ), array(), 'pending' );
+		$item  = $this->get_order_item( $order->get_id(), $product );
+		$item->update_meta_data( '_stc_warehouse', 'berlin' );
+		$item->save();
+
+		wc_reduce_stock_levels( $order->get_id() );
+
+		$product = wc_get_product( $product->get_id() );
+		$this->assertEquals( 0, Stock::get_stock( $product, 'berlin' ) );
+		$this->assertEquals( 5, Stock::get_stock( $product, $default ) );
+
+		// Partial restock (1): the unit came from the default warehouse
+		$item = $this->get_order_item( $order->get_id(), $product );
+		wc_create_refund(
+			array(
+				'order_id'      => $order->get_id(),
+				'amount'        => 0,
+				'line_items'    => array(
+					$item->get_id() => array(
+						'qty'          => 1,
+						'refund_total' => 0,
+					),
+				),
+				'restock_items' => true,
+			)
+		);
+
+		$product = wc_get_product( $product->get_id() );
+		$this->assertEquals( 0, Stock::get_stock( $product, 'berlin' ) );
+		$this->assertEquals( 6, Stock::get_stock( $product, $default ) );
+
+		// Cancelled: Berlin gets its 2 units back, nothing moves between the warehouses
+		wc_increase_stock_levels( $order->get_id() );
+
+		$product = wc_get_product( $product->get_id() );
+		$this->assertEquals( 10, $product->get_stock_quantity() );
+		$this->assertEquals( 2, Stock::get_stock( $product, 'berlin' ) );
+		$this->assertEquals( 8, Stock::get_stock( $product, $default ) );
+	}
+
+	/**
+	 * Warehouse stock records copied to another order item (e.g. subscription renewals) are not restored.
+	 */
+	public function test_copied_warehouse_stock_record_is_ignored() {
+		$this->get_default();
+		$this->create_warehouse( 'Berlin' );
+
+		$product = $this->create_product(
+			array(
+				'manage_stock'   => true,
+				'stock_quantity' => 10,
+			),
+			array( 'berlin' => 5 )
+		);
+
+		$order = $this->create_order( array( array( $product, 2 ) ) );
+		wc_reduce_stock_levels( $order->get_id() );
+		$this->assertEquals( 3, Stock::get_stock( wc_get_product( $product->get_id() ), 'berlin' ) );
+
+		// A renewal order copies the item meta (without WooCommerce's _reduced_stock)
+		$source  = $this->get_order_item( $order->get_id(), $product );
+		$renewal = $this->create_order( array( array( $product, 2 ) ), array(), 'pending' );
+		$item    = $this->get_order_item( $renewal->get_id(), $product );
+
+		foreach ( array( '_stc_warehouse', '_stc_warehouse_reduced' ) as $key ) {
+			$item->update_meta_data( $key, $source->get_meta( $key ) );
+		}
+
+		$item->save();
+
+		$this->assertEquals( 3, Stock::get_stock( wc_get_product( $product->get_id() ), 'berlin' ) );
+		$this->assertEquals( '', $this->get_order_item( $renewal->get_id(), $product )->get_meta( '_stc_warehouse_reduced' ) );
+
+		// The renewal reduces its own stock
+		wc_reduce_stock_levels( $renewal->get_id() );
+		$this->assertEquals( 1, Stock::get_stock( wc_get_product( $product->get_id() ), 'berlin' ) );
+	}
+
+	/**
+	 * Saving the product form keeps warehouse stock changed by orders meanwhile, unless the stock was edited.
+	 */
+	public function test_product_form_keeps_stock_changed_meanwhile() {
+		$default = $this->get_default();
+		$this->create_warehouse( 'Berlin' );
+
+		$product = $this->create_product(
+			array(
+				'manage_stock'   => true,
+				'stock_quantity' => 10,
+			),
+			array( 'berlin' => 5 )
+		);
+
+		// The form was loaded with Berlin = 5, an order takes 2 meanwhile
+		$order = $this->create_order( array( array( $product, 2 ) ) );
+		wc_reduce_stock_levels( $order->get_id() );
+		$this->assertEquals( 3, Stock::get_stock( wc_get_product( $product->get_id() ), 'berlin' ) );
+
+		$save = function ( $stock ) use ( $product, $default ) {
+			$_POST['_stc_warehouses'] = array(
+				$default->get_name() => array( 'in' => 1 ),
+				'berlin'             => array(
+					'in'             => 1,
+					'stock'          => $stock,
+					'original_stock' => '5',
+					'location'       => '',
+				),
+			);
+
+			$the_product = wc_get_product( $product->get_id() );
+			\Vendidero\Shiptastic\Admin\Admin::save_product( $the_product );
+			$the_product->save();
+			unset( $_POST['_stc_warehouses'] );
+
+			return Stock::get_stock( wc_get_product( $product->get_id() ), 'berlin' );
+		};
+
+		// Unchanged within the form: the current stock is kept
+		$this->assertEquals( 3, $save( '5' ) );
+		// Edited although changed meanwhile: not updated (like WooCommerce's stock quantity)
+		$this->assertEquals( 3, $save( '8' ) );
+
+		$_POST['_stc_warehouses'] = array(
+			$default->get_name() => array( 'in' => 1 ),
+			'berlin'             => array(
+				'in'             => 1,
+				'stock'          => '8',
+				'original_stock' => '3',
+			),
+		);
+		$the_product = wc_get_product( $product->get_id() );
+		\Vendidero\Shiptastic\Admin\Admin::save_product( $the_product );
+		$the_product->save();
+		unset( $_POST['_stc_warehouses'] );
+
+		// Edited, unchanged meanwhile: updated
+		$this->assertEquals( 8, Stock::get_stock( wc_get_product( $product->get_id() ), 'berlin' ) );
+	}
+
+	/**
+	 * Switching the default warehouse keeps the stock and warehouses of the products.
+	 */
+	public function test_default_warehouse_switch() {
+		$main  = $this->get_default( 0 );
+		$this->create_warehouse( 'Berlin' );
+		$this->create_warehouse( 'Wien' );
+
+		$both = $this->create_product(
+			array(
+				'manage_stock'   => true,
+				'stock_quantity' => 10,
+			),
+			array( 'berlin' => array( 'stock' => 4, 'location' => 'B-1' ) ) // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		);
+		$main_only = $this->create_product(
+			array(
+				'manage_stock'   => true,
+				'stock_quantity' => 7,
+			)
+		);
+		$wien_only = $this->create_product( array(), array( 'wien' => 2 ) );
+		wc_shiptastic_get_product( $wien_only )->set_in_default_warehouse( false );
+		$wien_only->save();
+
+		$this->assertEquals( 6, Stock::get_stock( wc_get_product( $both->get_id() ), $main ) );
+
+		$this->assertTrue( \Vendidero\Shiptastic\Warehouse\DefaultSwitch::start( 'berlin' ) );
+		$this->assertTrue( \Vendidero\Shiptastic\Warehouse\DefaultSwitch::is_running() );
+		$this->assertWPError( \Vendidero\Shiptastic\Warehouse\DefaultSwitch::start( 'wien' ) );
+
+		// Prepared, the previous default stays active meanwhile
+		$state = \Vendidero\Shiptastic\Warehouse\DefaultSwitch::get_running();
+
+		foreach ( array( $both, $main_only, $wien_only ) as $product ) {
+			\Vendidero\Shiptastic\Warehouse\DefaultSwitch::prepare( wc_get_product( $product->get_id() ), $state );
+		}
+
+		$state['last_id'] = PHP_INT_MAX - 1;
+		update_option( \Vendidero\Shiptastic\Warehouse\DefaultSwitch::OPTION, $state, false );
+		$this->assertEquals( $main->get_name(), wc_stc_get_default_warehouse()->get_name() );
+
+		// An order placed meanwhile ships from the current default (main): the prepared state follows
+		$order = $this->create_order( array( array( $both, 2 ) ) );
+		wc_reduce_stock_levels( $order->get_id() );
+		$this->assertEquals( $main->get_name(), $this->get_order_item( $order->get_id(), $both )->get_meta( '_stc_warehouse' ) );
+
+		\Vendidero\Shiptastic\Warehouse\DefaultSwitch::process_batch();
+		Warehouse\Helper::clear_cache();
+
+		$this->assertFalse( \Vendidero\Shiptastic\Warehouse\DefaultSwitch::is_running() );
+		$this->assertEquals( 'berlin', wc_stc_get_default_warehouse()->get_name() );
+
+		// Main keeps its share (tracked now), Berlin's share is derived
+		$product = wc_get_product( $both->get_id() );
+		$this->assertEquals( 8, $product->get_stock_quantity() );
+		$this->assertEquals( 4, Stock::get_stock( $product, $main->get_name() ) );
+		$this->assertEquals( 4, Stock::get_stock( $product, 'berlin' ) );
+		$this->assertEquals( 'B-1', wc_shiptastic_get_product( $product )->get_warehouse_location( 'view', 'berlin' ) );
+		$this->assertTrue( wc_shiptastic_get_product( $product )->is_in_default_warehouse() );
+
+		// Products of the previous default only: they stay there, they do not live in the new default
+		$product = wc_get_product( $main_only->get_id() );
+		$this->assertEquals( array( $main->get_name() ), array_keys( Warehouse\Helper::get_product_warehouses( $product ) ) );
+		$this->assertEquals( 7, Stock::get_stock( $product, $main->get_name() ) );
+
+		// Products of other warehouses only: unchanged
+		$this->assertEquals( array( 'wien' ), array_keys( Warehouse\Helper::get_product_warehouses( wc_get_product( $wien_only->get_id() ) ) ) );
+
+		// The order is cancelled: the units go back to main
+		wc_increase_stock_levels( $order->get_id() );
+		$product = wc_get_product( $both->get_id() );
+		$this->assertEquals( 6, Stock::get_stock( $product, $main->get_name() ) );
+		$this->assertEquals( 4, Stock::get_stock( $product, 'berlin' ) );
+
+		$this->assertEquals( 0, (int) $GLOBALS['wpdb']->get_var( "SELECT COUNT(*) FROM {$GLOBALS['wpdb']->postmeta} WHERE meta_key IN ('_stc_warehouses_next', '_stc_exclude_default_next')" ) );
+
+		Warehouse\Helper::set_default_warehouse( $main->get_name() );
+	}
+
+	/**
+	 * Warehouse stock is a row of its own, changed by orders atomically: saving a product loaded before keeps the change.
+	 */
+	public function test_warehouse_stock_updates_are_atomic() {
+		global $wpdb;
+
+		$default = $this->get_default();
+		$this->create_warehouse( 'Berlin' );
+
+		$product = $this->create_product(
+			array(
+				'manage_stock'   => true,
+				'stock_quantity' => 10,
+			),
+			array( 'berlin' => array( 'stock' => 5, 'location' => 'A-1' ) ) // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		);
+
+		// Stored separately: locations within _stc_warehouses, the stock as a row of its own
+		$this->assertEquals( array( 'berlin' => array( 'location' => 'A-1' ) ), get_post_meta( $product->get_id(), '_stc_warehouses', true ) );
+		$this->assertEquals( 5, (int) get_post_meta( $product->get_id(), '_stc_warehouse_stock_berlin', true ) );
+
+		// Loaded before the order (e.g. another request)
+		$stale = wc_get_product( $product->get_id() );
+
+		$order = $this->create_order( array( array( $product, 2 ) ) );
+		wc_reduce_stock_levels( $order->get_id() );
+		$this->assertEquals( 3, (int) $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = '_stc_warehouse_stock_berlin'", $product->get_id() ) ) );
+
+		$stale->set_name( 'Renamed' );
+		$stale->save();
+		$this->assertEquals( 3, Stock::get_stock( wc_get_product( $product->get_id() ), 'berlin' ) );
+
+		// More than in stock: the stored stock becomes negative, read as 0 (the rest came from the default warehouse)
+		Stock::update_stock( $product->get_id(), 'berlin', -5 );
+		$product = wc_get_product( $product->get_id() );
+		$this->assertEquals( -2, wc_shiptastic_get_product( $product )->get_warehouses( 'edit' )['berlin']['stock'] );
+		$this->assertEquals( 0, Stock::get_stock( $product, 'berlin' ) );
+		$this->assertEquals( 8, Stock::get_stock( $product, $default ) );
+
+		// Warehouses not tracking the stock are left alone
+		$this->assertFalse( Stock::update_stock( $product->get_id(), $default->get_name(), -1 ) );
+
+		// Leaving a warehouse removes its stock row, deleting a warehouse as well
+		wc_shiptastic_get_product( $product )->set_warehouses( array( $default->get_name() => array() ) );
+		$product->save();
+		$this->assertEquals( '', get_post_meta( $product->get_id(), '_stc_warehouse_stock_berlin', true ) );
+
+		$other = $this->create_product( array( 'manage_stock' => true, 'stock_quantity' => 5 ), array( 'berlin' => 1 ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		Warehouse\Helper::get_warehouse_by_name( 'berlin' )->delete( true );
+		$this->assertEquals( '', get_post_meta( $other->get_id(), '_stc_warehouse_stock_berlin', true ) );
+	}
+
+	/**
+	 * Changing the default warehouse without keeping the products/stock of the previous default.
+	 */
+	public function test_default_warehouse_set_without_update() {
+		$main = $this->get_default( 0 );
+		$this->create_warehouse( 'Berlin' );
+
+		$both      = $this->create_product(
+			array(
+				'manage_stock'   => true,
+				'stock_quantity' => 10,
+			),
+			array( 'berlin' => 4 )
+		);
+		$main_only = $this->create_product();
+
+		$this->assertTrue( \Vendidero\Shiptastic\Warehouse\DefaultSwitch::set_default( 'berlin' ) );
+		Warehouse\Helper::clear_cache();
+
+		$this->assertEquals( 'berlin', wc_stc_get_default_warehouse()->get_name() );
+		$this->assertEquals( '', get_post_meta( $both->get_id(), '_stc_warehouse_stock_berlin', true ) );
+		$this->assertEquals( 10, Stock::get_stock( wc_get_product( $both->get_id() ), 'berlin' ) );
+		$this->assertEquals( array( 'berlin' ), array_keys( Warehouse\Helper::get_product_warehouses( wc_get_product( $main_only->get_id() ) ) ) );
+
+		Warehouse\Helper::set_default_warehouse( $main->get_name() );
+	}
+
 	public function test_allocation_on_stock_reduction_counts_the_line() {
 		$default = $this->get_default( 0 );
 		$this->create_warehouse( 'Berlin' );
@@ -924,6 +1297,27 @@ class Warehouses extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 		$shipment = current( $this->get_shipment_order( $order )->get_simple_shipments() );
 		$this->assertEquals( 1, \Vendidero\Shiptastic\Admin\TrackingImport::import( $shipment->get_shipment_number() . ',TRACK-6' )['shipped'] );
 
+		// Shipments of your own warehouses are not touched
+		$own_product = $this->create_product();
+		$own_order   = $this->create_order( array( array( $own_product, 1 ) ) );
+		$own         = wc_stc_get_shipment_order( $own_order )->get_simple_shipments();
+		$own         = $own ? current( $own ) : wc_stc_create_shipment( wc_stc_get_shipment_order( $own_order ) );
+		$result      = \Vendidero\Shiptastic\Admin\TrackingImport::import( $own->get_id() . ',TRACK-7' );
+		$this->assertEquals( 0, $result['shipped'] );
+		$this->assertStringContainsString( 'external', $result['errors'][0] );
+		$this->assertFalse( wc_stc_get_shipment( $own->get_id() )->is_shipped() );
+
+		// Formatted shipment numbers are matched exactly (not by their digits)
+		$order    = $this->create_order( array( array( $product, 1 ) ) );
+		$shipment = current( $this->get_shipment_order( $order )->get_simple_shipments() );
+		$format   = function ( $number, $the_shipment ) {
+			return 'S-' . $the_shipment->get_id() . '-9';
+		};
+		add_filter( 'woocommerce_shiptastic_shipment_get_shipment_number', $format, 10, 2 );
+		$this->assertEquals( 0, \Vendidero\Shiptastic\Admin\TrackingImport::import( $shipment->get_id() . '9,TRACK-8' )['shipped'] );
+		$this->assertEquals( 1, \Vendidero\Shiptastic\Admin\TrackingImport::import( 'S-' . $shipment->get_id() . '-9,TRACK-8' )['shipped'] );
+		remove_filter( 'woocommerce_shiptastic_shipment_get_shipment_number', $format, 10 );
+
 		// REST: shipments of a warehouse incl. the warehouse
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		$request = new WP_REST_Request( 'GET', '/wc/v3/shipments' );
@@ -934,7 +1328,7 @@ class Warehouses extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 			},
 			rest_do_request( $request )->get_data()
 		);
-		$this->assertCount( 4, $data );
+		$this->assertCount( 5, $data );
 		$this->assertEquals( array( 'partner' ), array_values( array_unique( wp_list_pluck( $data, 'warehouse' ) ) ) );
 	}
 

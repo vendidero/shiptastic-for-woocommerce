@@ -52,6 +52,8 @@ class Bootstrap {
 		Warehouse\Handoff::init();
 		Warehouse\ShipmentReport::init();
 		Warehouse\Returns::init();
+		Warehouse\ProductCsv::init();
+		Warehouse\DefaultSwitch::init();
 		BulkFulfillments\QueueSync::init();
 		BulkFulfillments\RunProcessor::init();
 		BulkFulfillments\RunExport::init();

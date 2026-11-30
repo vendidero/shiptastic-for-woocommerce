@@ -66,6 +66,8 @@ class Admin {
 		// Product Options
 		add_action( 'woocommerce_product_options_shipping', array( __CLASS__, 'product_options' ), 9 );
 		add_action( 'woocommerce_variation_options_dimensions', array( __CLASS__, 'product_variation_options' ), 10, 3 );
+		add_action( 'woocommerce_product_options_inventory_product_data', array( __CLASS__, 'product_inventory_options' ), 10 );
+		add_action( 'woocommerce_variation_options_inventory', array( __CLASS__, 'variation_inventory_options' ), 10, 3 );
 		add_action( 'woocommerce_admin_process_product_object', array( __CLASS__, 'save_product' ), 10, 1 );
 		add_action( 'woocommerce_admin_process_variation_object', array( __CLASS__, 'save_variation_product' ), 10, 2 );
 
@@ -1067,100 +1069,206 @@ class Admin {
 			<?php
 		}
 
+		// Without stock management WooCommerce does not output the variation's inventory options.
+		if ( 'yes' !== get_option( 'woocommerce_manage_stock' ) ) {
+			self::render_variation_warehouses( $loop, $shipments_product, $shipments_parent_product );
+		}
+	}
+
+	/**
+	 * The variation's warehouses within its inventory options. WooCommerce outputs them within a container shown for
+	 * variations managing stock only: close it, output the warehouses (storage locations apply to every variation) and
+	 * open an empty container again (closed by WooCommerce).
+	 *
+	 * @param int $loop
+	 * @param array $variation_data
+	 * @param \WP_Post $variation
+	 */
+	public static function variation_inventory_options( $loop, $variation_data, $variation ) {
+		if ( ! ( $variation_object = wc_get_product( $variation ) ) || ! ( $shipments_product = wc_shiptastic_get_product( $variation_object ) ) ) {
+			return;
+		}
+
+		echo '</div>';
+		self::render_variation_warehouses( $loop, $shipments_product, wc_shiptastic_get_product( $variation_object->get_parent_id() ) );
+		echo '<div class="show_if_variation_manage_stock" style="display: none;">';
+	}
+
+	/**
+	 * @param int $loop
+	 * @param \Vendidero\Shiptastic\Product $shipments_product
+	 * @param \Vendidero\Shiptastic\Product|false $shipments_parent_product
+	 */
+	protected static function render_variation_warehouses( $loop, $shipments_product, $shipments_parent_product ) {
 		?>
-		<div class="form-row form-row-full hide_if_variation_virtual wc-stc-product-warehouses-variation">
-			<label><?php echo esc_html_x( 'Warehouses', 'shipments', 'shiptastic-for-woocommerce' ); ?></label>
-			<?php self::render_warehouse_table( $shipments_product, "variable_stc_warehouses[{$loop}]", $shipments_parent_product ); ?>
+		<div class="hide_if_variation_virtual wc-stc-product-warehouses-variation">
+			<p class="wc-stc-product-settings-subtitle"><?php echo esc_html_x( 'Warehouses', 'shipments', 'shiptastic-for-woocommerce' ); ?></p>
+			<?php self::render_warehouse_fields( $shipments_product, "variable_stc_warehouses[{$loop}]", $shipments_parent_product ); ?>
 		</div>
 		<?php
 	}
 
 	/**
-	 * The product's warehouses: the default warehouse (always, its stock is derived from the WooCommerce stock) and the
-	 * other warehouses (checkbox, optional stock - empty: not tracked - and storage location).
-	 *
-	 * Variations: the parent's warehouses with the variation's stock (in case it manages stock) and storage location
-	 * (empty: the parent's location).
-	 *
-	 * @param \Vendidero\Shiptastic\Product $shipments_product
-	 * @param string $name Input name prefix.
-	 * @param \Vendidero\Shiptastic\Product|null $parent Parent product (variations).
+	 * The product's warehouses within the inventory options (shipping products only).
 	 */
-	protected static function render_warehouse_table( $shipments_product, $name, $parent_product = null ) {
-		$default    = wc_stc_get_default_warehouse();
-		$entries    = $shipments_product->get_warehouses( 'edit' );
-		$parent_raw = $parent_product ? $parent_product->get_warehouses( 'edit' ) : array();
-		$product    = $shipments_product->get_product();
-		$managed    = \Vendidero\Shiptastic\Warehouse\Stock::get_stock_product( $product );
+	public static function product_inventory_options() {
+		global $product_object;
+
+		$_product          = wc_get_product( $product_object );
+		$shipments_product = $_product ? wc_shiptastic_get_product( $_product ) : false;
+
+		if ( ! $shipments_product ) {
+			return;
+		}
 		?>
-		<table class="widefat wc-stc-product-warehouses">
-			<thead>
-				<tr>
-					<th><?php echo esc_html_x( 'Warehouse', 'shipments', 'shiptastic-for-woocommerce' ); ?></th>
-					<th class="wc-stc-product-warehouses-stock"><?php echo esc_html_x( 'Stock', 'shipments', 'shiptastic-for-woocommerce' ); ?> <?php echo wc_help_tip( _x( 'The default warehouse holds the WooCommerce stock not assigned to other warehouses. Leave the stock of other warehouses empty in case you do not track it there (counts as available).', 'shipments', 'shiptastic-for-woocommerce' ) ); ?></th>
-					<th><?php echo esc_html_x( 'Storage location', 'shipments', 'shiptastic-for-woocommerce' ); ?> <?php echo wc_help_tip( _x( 'The storage location within the warehouse, e.g. aisle, rack and bin. Used to sort pick lists along the walking path.', 'shipments', 'shiptastic-for-woocommerce' ) ); ?></th>
-				</tr>
-			</thead>
-			<tbody>
-				<?php
-				foreach ( wc_stc_get_warehouse_list() as $warehouse ) :
-					$warehouse_name = $warehouse->get_name();
-					$is_default     = $default && $default->get_name() === $warehouse_name;
-					$entry          = isset( $entries[ $warehouse_name ] ) ? $entries[ $warehouse_name ] : null;
-					$input          = $name . '[' . $warehouse_name . ']';
-					$example        = $warehouse->get_location_schema_instance()->get_example();
-
-					// Variations: the parent's warehouses only.
-					if ( $parent_product && ( $is_default ? ! $parent_product->is_in_default_warehouse( 'edit' ) : ! isset( $parent_raw[ $warehouse_name ] ) ) ) {
-						continue;
-					}
-
-					$placeholder = $parent_product && isset( $parent_raw[ $warehouse_name ] ) && '' !== $parent_raw[ $warehouse_name ]['location'] ? $parent_raw[ $warehouse_name ]['location'] : sprintf( _x( 'e.g. %s', 'shipments-storage-location', 'shiptastic-for-woocommerce' ), $example ); // phpcs:ignore WordPress.WP.I18n.MissingTranslatorsComment
-					?>
-					<tr>
-						<td>
-							<?php if ( $parent_product ) : ?>
-								<input type="hidden" name="<?php echo esc_attr( $input ); ?>[in]" value="1" />
-								<strong><?php echo esc_html( $warehouse->get_title() ); ?></strong>
-							<?php elseif ( $is_default ) : ?>
-								<label><input type="checkbox" name="<?php echo esc_attr( $input ); ?>[in]" value="1" <?php checked( $shipments_product->is_in_default_warehouse( 'edit' ) ); ?> /> <?php echo esc_html( $warehouse->get_title() ); ?> <span class="description">(<?php echo esc_html_x( 'Default', 'shipments-warehouse', 'shiptastic-for-woocommerce' ); ?>)</span></label>
-								<?php echo wc_help_tip( _x( 'Uncheck in case the product is stored in other warehouses only. Products not living in any other warehouse always stay in the default warehouse.', 'shipments', 'shiptastic-for-woocommerce' ) ); ?>
-							<?php else : ?>
-								<label><input type="checkbox" name="<?php echo esc_attr( $input ); ?>[in]" value="1" <?php checked( ! is_null( $entry ) ); ?> /> <?php echo esc_html( $warehouse->get_title() ); ?></label>
-							<?php endif; ?>
-						</td>
-						<td>
-							<?php if ( $is_default ) : ?>
-								<span class="description"><?php echo $managed ? esc_html( (string) \Vendidero\Shiptastic\Warehouse\Stock::get_stock( $product, $warehouse ) ) : '&ndash;'; ?></span>
-							<?php else : ?>
-								<input type="number" min="0" step="1" class="short" name="<?php echo esc_attr( $input ); ?>[stock]" value="<?php echo esc_attr( $entry && ! is_null( $entry['stock'] ) ? $entry['stock'] : '' ); ?>" placeholder="&ndash;" title="<?php echo esc_attr_x( 'Empty: not tracked (counts as available)', 'shipments-warehouse-stock', 'shiptastic-for-woocommerce' ); ?>" />
-							<?php endif; ?>
-						</td>
-						<td>
-							<?php if ( $warehouse->is_internal() ) : ?>
-								<input type="text" class="short" name="<?php echo esc_attr( $input ); ?>[location]" value="<?php echo esc_attr( $entry ? $entry['location'] : '' ); ?>" placeholder="<?php echo esc_attr( $placeholder ); ?>" />
-							<?php else : ?>
-								<?php // External fulfillment/dropship: no storage locations, the location is kept. ?>
-								<input type="hidden" name="<?php echo esc_attr( $input ); ?>[location]" value="<?php echo esc_attr( $entry ? $entry['location'] : '' ); ?>" />
-								<span class="description"><?php echo esc_html( wc_stc_get_warehouse_types()[ $warehouse->get_type() ] ?? '' ); ?></span>
-							<?php endif; ?>
-						</td>
-					</tr>
-				<?php endforeach; ?>
-			</tbody>
-		</table>
+		<div class="options_group wc-stc-product-warehouses-inventory hide_if_virtual hide_if_grouped hide_if_external">
+			<p class="wc-stc-product-settings-subtitle">
+				<?php echo esc_html_x( 'Warehouses', 'shipments', 'shiptastic-for-woocommerce' ); ?>
+				<?php if ( $help_link = apply_filters( 'woocommerce_shiptastic_product_warehouse_settings_help_link', '' ) ) : ?>
+					<a class="page-title-action" href="<?php echo esc_url( $help_link ); ?>"><?php echo esc_html_x( 'Help', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
+				<?php endif; ?>
+				<?php if ( current_user_can( 'manage_woocommerce' ) ) : ?>
+					<a class="wc-stc-product-settings-action" href="<?php echo esc_url( \Vendidero\Shiptastic\Admin\WarehouseSettings::get_list_url() ); ?>" target="_blank"><?php echo esc_html_x( 'Manage warehouses', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
+				<?php endif; ?>
+			</p>
+			<?php if ( $_product->is_type( 'variable' ) ) : ?>
+				<p class="wc-stc-product-warehouses-variable-notice show_if_variable"><span class="description"><?php echo esc_html_x( 'The warehouses apply to all variations. Variations managing their own stock enter their stock per warehouse within the variations.', 'shipments', 'shiptastic-for-woocommerce' ); ?></span></p>
+			<?php endif; ?>
+			<?php self::render_warehouse_fields( $shipments_product, '_stc_warehouses' ); ?>
+		</div>
 		<?php
 	}
 
 	/**
-	 * Warehouse entries of the posted warehouse table, see render_warehouse_table().
+	 * The product's warehouses (same layout as e.g. customer group prices): a row per warehouse the product lives in
+	 * (stock - empty: not tracked, the default warehouse's stock is derived from the WooCommerce stock - and storage
+	 * location), rows of other warehouses are hidden and may be added. Rows without the product are not saved.
 	 *
-	 * @param array $posted warehouse name => in, stock, location
+	 * Variations: a row per warehouse of the parent with the variation's stock (in case it manages stock) and storage
+	 * location (empty: the parent's location), warehouses are not added/removed (they follow the parent).
+	 *
+	 * @param \Vendidero\Shiptastic\Product $shipments_product
+	 * @param string $name Input name prefix.
+	 * @param \Vendidero\Shiptastic\Product|null $parent_product Parent product (variations).
+	 */
+	protected static function render_warehouse_fields( $shipments_product, $name, $parent_product = null ) {
+		$default      = wc_stc_get_default_warehouse();
+		$entries      = $shipments_product->get_warehouses( 'edit' );
+		$parent_raw   = $parent_product ? $parent_product->get_warehouses( 'edit' ) : array();
+		$product      = $shipments_product->get_product();
+		$managed      = \Vendidero\Shiptastic\Warehouse\Stock::get_stock_product( $product );
+		$is_variation = (bool) $parent_product;
+		$row_class    = $is_variation ? 'form-row form-row-full' : '';
+		$available    = array();
+		$warehouses   = wc_stc_get_warehouse_list();
+		?>
+		<div class="wc-stc-product-warehouses <?php echo $is_variation ? 'wc-stc-product-warehouses-is-variation' : ''; ?>">
+			<?php
+			foreach ( $warehouses as $warehouse ) :
+				$warehouse_name = $warehouse->get_name();
+				$is_default     = $default && $default->get_name() === $warehouse_name;
+				$entry          = isset( $entries[ $warehouse_name ] ) ? $entries[ $warehouse_name ] : null;
+				$input          = $name . '[' . $warehouse_name . ']';
+				$example        = $warehouse->get_location_schema_instance()->get_example();
+
+				if ( $is_variation ) {
+					// Variations: the parent's warehouses only.
+					if ( $is_default ? ! $parent_product->is_in_default_warehouse( 'edit' ) : ! isset( $parent_raw[ $warehouse_name ] ) ) {
+						continue;
+					}
+
+					$is_in = true;
+				} else {
+					$is_in = $is_default ? $shipments_product->is_in_default_warehouse( 'edit' ) : ! is_null( $entry );
+				}
+
+				if ( ! $is_in ) {
+					$available[ $warehouse_name ] = $warehouse->get_title();
+				}
+
+				$placeholder = $is_variation && isset( $parent_raw[ $warehouse_name ] ) && '' !== $parent_raw[ $warehouse_name ]['location'] ? $parent_raw[ $warehouse_name ]['location'] : sprintf( _x( 'e.g. %s', 'shipments-storage-location', 'shiptastic-for-woocommerce' ), $example ); // phpcs:ignore WordPress.WP.I18n.MissingTranslatorsComment
+				$stock       = $entry && ! is_null( $entry['stock'] ) ? $entry['stock'] : '';
+				?>
+				<p class="form-field <?php echo esc_attr( $row_class ); ?> wc-stc-product-warehouse" data-warehouse="<?php echo esc_attr( $warehouse_name ); ?>" <?php echo $is_in ? '' : 'hidden'; ?>>
+					<label>
+						<?php echo esc_html( $warehouse->get_title() ); ?>
+						<?php if ( $is_default ) : ?>
+							<span class="wc-stc-product-warehouse-default"><?php echo esc_html_x( 'Default', 'shipments-warehouse', 'shiptastic-for-woocommerce' ); ?></span>
+						<?php endif; ?>
+					</label>
+					<span class="wc-stc-product-warehouse-fields">
+						<input type="hidden" class="wc-stc-product-warehouse-in" name="<?php echo esc_attr( $input ); ?>[in]" value="<?php echo $is_in ? '1' : ''; ?>" />
+						<span class="wc-stc-field-group wc-stc-product-warehouse-stock">
+							<span class="wc-stc-field-addon"><?php echo esc_html_x( 'Stock', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
+							<?php if ( $is_default ) : ?>
+								<?php // The share of the WooCommerce stock not assigned to other warehouses. ?>
+								<input type="text" disabled="disabled" value="<?php echo esc_attr( $managed ? (string) \Vendidero\Shiptastic\Warehouse\Stock::get_stock( $product, $warehouse ) : '' ); ?>" placeholder="<?php echo esc_attr_x( 'Not tracked', 'shipments-warehouse-stock', 'shiptastic-for-woocommerce' ); ?>" title="<?php echo esc_attr_x( 'The share of the stock quantity not assigned to other warehouses', 'shipments', 'shiptastic-for-woocommerce' ); ?>" aria-label="<?php echo esc_attr_x( 'Stock', 'shipments', 'shiptastic-for-woocommerce' ); ?>" />
+							<?php else : ?>
+								<input type="number" step="1" name="<?php echo esc_attr( $input ); ?>[stock]" value="<?php echo esc_attr( $stock ); ?>" placeholder="<?php echo esc_attr_x( 'Not tracked', 'shipments-warehouse-stock', 'shiptastic-for-woocommerce' ); ?>" title="<?php echo esc_attr_x( 'Empty: not tracked (counts as available)', 'shipments-warehouse-stock', 'shiptastic-for-woocommerce' ); ?>" />
+							<?php endif; ?>
+						</span>
+						<?php if ( ! $is_default ) : ?>
+							<?php // The stock when the page was loaded: orders placed meanwhile are kept unless the stock is changed. ?>
+							<input type="hidden" name="<?php echo esc_attr( $input ); ?>[original_stock]" value="<?php echo esc_attr( $stock ); ?>" />
+						<?php endif; ?>
+						<?php if ( $warehouse->is_internal() ) : ?>
+							<span class="wc-stc-field-group wc-stc-product-warehouse-location">
+								<span class="wc-stc-field-addon"><?php echo esc_html_x( 'Location', 'shipments-storage-location', 'shiptastic-for-woocommerce' ); ?></span>
+								<input type="text" name="<?php echo esc_attr( $input ); ?>[location]" value="<?php echo esc_attr( $entry ? $entry['location'] : '' ); ?>" placeholder="<?php echo esc_attr( $placeholder ); ?>" aria-label="<?php echo esc_attr_x( 'Storage location', 'shipments', 'shiptastic-for-woocommerce' ); ?>" />
+							</span>
+						<?php else : ?>
+							<?php // External fulfillment/dropship: no storage locations, the location is kept. ?>
+							<input type="hidden" name="<?php echo esc_attr( $input ); ?>[location]" value="<?php echo esc_attr( $entry ? $entry['location'] : '' ); ?>" />
+							<span class="description wc-stc-product-warehouse-type"><?php echo esc_html( wc_stc_get_warehouse_types()[ $warehouse->get_type() ] ?? '' ); ?></span>
+						<?php endif; ?>
+						<?php if ( ! $is_variation ) : ?>
+							<?php /* translators: %s warehouse title */ ?>
+							<button type="button" class="button-link wc-stc-product-warehouse-remove" aria-label="<?php echo esc_attr( sprintf( _x( 'Remove from %s', 'shipments', 'shiptastic-for-woocommerce' ), $warehouse->get_title() ) ); ?>"><span class="dashicons dashicons-trash"></span></button>
+						<?php endif; ?>
+					</span>
+				</p>
+			<?php endforeach; ?>
+
+			<?php if ( ! $is_variation ) : ?>
+				<p class="form-field wc-stc-product-warehouse-add-row" <?php echo empty( $available ) ? 'hidden' : ''; ?>>
+					<label class="screen-reader-text"><?php echo esc_html_x( 'Warehouse', 'shipments', 'shiptastic-for-woocommerce' ); ?></label>
+					<span class="wc-stc-product-warehouse-fields">
+						<select class="wc-stc-product-warehouse-add-select" aria-label="<?php echo esc_attr_x( 'Warehouse', 'shipments', 'shiptastic-for-woocommerce' ); ?>">
+							<?php foreach ( $warehouses as $warehouse ) : ?>
+								<option value="<?php echo esc_attr( $warehouse->get_name() ); ?>" <?php echo isset( $available[ $warehouse->get_name() ] ) ? '' : 'disabled hidden'; ?>><?php echo esc_html( $warehouse->get_title() ); ?></option>
+							<?php endforeach; ?>
+						</select>
+						<button type="button" class="button wc-stc-product-warehouse-add"><?php echo esc_html_x( 'Add warehouse', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+					</span>
+				</p>
+			<?php endif; ?>
+
+			<p class="form-field <?php echo esc_attr( $row_class ); ?> wc-stc-product-warehouses-description">
+				<span class="description">
+					<?php
+					if ( $is_variation ) {
+						echo esc_html_x( 'The variation lives in the warehouses of its parent. Enter its stock per warehouse in case it manages its own stock, leave the storage location empty to use the parent\'s.', 'shipments', 'shiptastic-for-woocommerce' );
+					} else {
+						echo esc_html_x( 'The default warehouse holds the stock quantity not assigned to other warehouses. Leave the stock of other warehouses empty in case you do not track it there (counts as available). Storage locations (e.g. aisle, rack and bin) sort pick lists along the walking path.', 'shipments', 'shiptastic-for-woocommerce' );
+					}
+					?>
+				</span>
+			</p>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Warehouse entries of the posted warehouse fields, see render_warehouse_fields().
+	 *
+	 * @param array $posted warehouse name => in, stock, original_stock, location
 	 * @param bool $is_variation Variations: entries keep stock/location only in case set (the parent's otherwise).
+	 * @param array $current The product's current entries (edit context): stock values not changed within the form
+	 *                       keep their current value (orders placed while the form was open).
 	 *
 	 * @return array[]
 	 */
-	protected static function get_posted_warehouses( $posted, $is_variation = false ) {
+	protected static function get_posted_warehouses( $posted, $is_variation = false, $current = array() ) {
 		$default    = wc_stc_get_default_warehouse();
 		$warehouses = array();
 
@@ -1177,6 +1285,27 @@ class Admin {
 				'stock'    => $is_default || ! isset( $data['stock'] ) ? null : $data['stock'],
 				'location' => isset( $data['location'] ) ? $data['location'] : '',
 			);
+
+			/*
+			 * Like WooCommerce's stock quantity: the stock is only changed in case it was edited and did not change since
+			 * the form was loaded (e.g. by orders), the current stock is kept otherwise.
+			 */
+			if ( ! $is_default && isset( $data['original_stock'], $current[ $warehouse_name ] ) ) {
+				$original      = '' === (string) $data['original_stock'] ? null : wc_stock_amount( $data['original_stock'] );
+				$current_stock = $current[ $warehouse_name ]['stock'];
+				$posted_stock  = '' === (string) $entry['stock'] || is_null( $entry['stock'] ) ? null : wc_stock_amount( $entry['stock'] );
+
+				if ( $posted_stock !== $original && $current_stock !== $original ) {
+					if ( class_exists( 'WC_Admin_Meta_Boxes' ) && ( $warehouse = wc_stc_get_warehouse( $warehouse_name ) ) ) {
+						/* translators: 1: warehouse title 2: quantity in stock */
+						\WC_Admin_Meta_Boxes::add_error( sprintf( _x( 'The stock of %1$s has not been updated because the value has changed since editing. The warehouse has %2$s units in stock.', 'shipments', 'shiptastic-for-woocommerce' ), $warehouse->get_title(), is_null( $current_stock ) ? '&ndash;' : $current_stock ) );
+					}
+
+					$entry['stock'] = $current_stock;
+				} elseif ( $posted_stock === $original ) {
+					$entry['stock'] = $current_stock;
+				}
+			}
 
 			if ( $is_variation && is_null( \Vendidero\Shiptastic\Product::sanitize_warehouses( array( 'x' => $entry ) )['x']['stock'] ) && '' === $entry['location'] ) {
 				continue;
@@ -1277,20 +1406,6 @@ class Admin {
 				'desc_tip'    => true,
 			)
 		);
-		?>
-		<p class="wc-stc-product-settings-subtitle">
-			<?php echo esc_html_x( 'Warehouses', 'shipments', 'shiptastic-for-woocommerce' ); ?>
-			<?php if ( $help_link = apply_filters( 'woocommerce_shiptastic_product_warehouse_settings_help_link', '' ) ) : ?>
-				<a class="page-title-action" href="<?php echo esc_url( $help_link ); ?>"><?php echo esc_html_x( 'Help', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
-			<?php endif; ?>
-		</p>
-		<div class="options_group wc-stc-product-warehouses-wrapper">
-			<?php self::render_warehouse_table( $shipments_product, '_stc_warehouses' ); ?>
-			<?php if ( $_product && $_product->is_type( 'variable' ) ) : ?>
-				<p class="description"><?php echo esc_html_x( 'Variations managing their own stock: enter their stock per warehouse within the variations.', 'shipments', 'shiptastic-for-woocommerce' ); ?></p>
-			<?php endif; ?>
-		</div>
-		<?php
 
 		if ( $needs_customs_fields ) :
 			?>
@@ -1369,7 +1484,7 @@ class Admin {
 			$shipments_product->set_shipping_height( isset( $_POST['variable_shipping_height'][ $i ] ) ? wc_clean( wp_unslash( $_POST['variable_shipping_height'][ $i ] ) ) : '' ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
 
 			if ( isset( $_POST['variable_stc_warehouses'][ $i ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
-				$shipments_product->set_warehouses( self::get_posted_warehouses( wp_unslash( $_POST['variable_stc_warehouses'][ $i ] ), true ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+				$shipments_product->set_warehouses( self::get_posted_warehouses( wp_unslash( $_POST['variable_stc_warehouses'][ $i ] ), true, $shipments_product->get_warehouses( 'edit' ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 				self::validate_warehouse_location( $shipments_product );
 			}
 		}
@@ -1428,7 +1543,7 @@ class Admin {
 		if ( isset( $_POST['_stc_warehouses'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			$posted_warehouses = wp_unslash( $_POST['_stc_warehouses'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 			$default           = wc_stc_get_default_warehouse();
-			$warehouses        = self::get_posted_warehouses( $posted_warehouses );
+			$warehouses        = self::get_posted_warehouses( $posted_warehouses, false, $shipments_product->get_warehouses( 'edit' ) );
 
 			$shipments_product->set_warehouses( $warehouses );
 
@@ -2262,6 +2377,13 @@ class Admin {
 		wp_register_script( 'wc-shiptastic-admin-packaging', Package::get_assets_url( '/static/admin-packaging.js' ), array( 'wc-shiptastic-admin-settings' ), Package::get_version() ); // phpcs:ignore WordPress.WP.EnqueuedResourceParameters.NotInFooter
 		wp_register_script( 'wc-shiptastic-admin-shipping-providers', Package::get_assets_url( 'static/admin-shipping-providers.js' ), array( 'wc-shiptastic-admin', 'jquery-ui-sortable' ), Package::get_version() ); // phpcs:ignore WordPress.WP.EnqueuedResourceParameters.NotInFooter
 		wp_register_script( 'wc-shiptastic-admin-shipping-provider-method', Package::get_assets_url( 'static/admin-shipping-provider-method.js' ), array( 'wc-shiptastic-admin-settings' ), Package::get_version() ); // phpcs:ignore WordPress.WP.EnqueuedResourceParameters.NotInFooter
+
+		wp_register_script( 'wc-shiptastic-admin-product-warehouses', Package::get_assets_url( 'static/admin-product-warehouses.js' ), array( 'jquery' ), Package::get_version(), true );
+
+		// Products: warehouses (inventory tab).
+		if ( 'product' === $screen_id ) {
+			wp_enqueue_script( 'wc-shiptastic-admin-product-warehouses' );
+		}
 
 		// Orders.
 		if ( self::is_order_meta_box_screen( $screen_id ) ) {

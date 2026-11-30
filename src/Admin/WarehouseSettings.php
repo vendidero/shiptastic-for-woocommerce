@@ -132,8 +132,23 @@ class WarehouseSettings {
 	public static function output_warehouse_list( $value ) {
 		$types   = wc_stc_get_warehouse_types();
 		$default = wc_stc_get_default_warehouse();
+		$running = \Vendidero\Shiptastic\Warehouse\DefaultSwitch::get_running();
 		ob_start();
 		?>
+		<?php if ( $running && ( $switch_to = \Vendidero\Shiptastic\Warehouse\Helper::get_warehouse_by_name( $running['to'] ) ) ) : ?>
+			<tr valign="top">
+				<td colspan="2" class="forminp">
+					<div class="notice notice-info inline wc-stc-default-switch-running">
+						<p>
+							<?php
+							/* translators: 1: warehouse title 2: number of products */
+							echo esc_html( sprintf( _x( '%1$s becomes the default warehouse: the products are being updated in the background (%2$d done so far). Until then, the current default warehouse stays active.', 'shipments', 'shiptastic-for-woocommerce' ), $switch_to->get_title(), absint( $running['processed'] ) ) );
+							?>
+						</p>
+					</div>
+				</td>
+			</tr>
+		<?php endif; ?>
 		<tr valign="top">
 			<th scope="row" class="titledesc"><?php echo esc_html_x( 'Warehouses', 'shipments', 'shiptastic-for-woocommerce' ); ?> <?php echo wc_help_tip( _x( 'Products live in the default warehouse (holding the WooCommerce stock not assigned to other warehouses) and may be added to further warehouses within the product shipping settings. Orders ship from the first warehouse (by priority, drag & drop) serving the customer\'s shipping zone and having the quantity in stock.', 'shipments', 'shiptastic-for-woocommerce' ) ); ?></th>
 			<td class="forminp" id="warehouse_list_wrapper">
@@ -162,7 +177,7 @@ class WarehouseSettings {
 								</td>
 								<td style="width: 20ch;"><?php self::render_select( "warehouse[{$count}][type]", $types, $warehouse->get_type() ); ?></td>
 								<td class="text"><?php echo esc_html( self::get_zones_text( $warehouse ) ); ?></td>
-								<td style="width: 9ch; text-align: center;"><input type="radio" name="warehouse_default" value="<?php echo esc_attr( $warehouse->get_id() ); ?>" <?php checked( $default && $default->get_id() === $warehouse->get_id() ); ?> /></td>
+								<td style="width: 9ch; text-align: center;"><input type="radio" name="warehouse_default" value="<?php echo esc_attr( $warehouse->get_id() ); ?>" <?php checked( $default && $default->get_id() === $warehouse->get_id() ); ?> <?php disabled( (bool) $running ); ?> /></td>
 								<td class="actions" style="width: 5ch;">
 									<a class="button wc-stc-shipment-action-button wc-stc-warehouse-edit edit tip" aria-label="<?php echo esc_attr_x( 'Edit warehouse', 'shipments', 'shiptastic-for-woocommerce' ); ?>" href="<?php echo esc_url( self::get_settings_url( $warehouse->get_id() ) ); ?>"><?php echo esc_html_x( 'Edit warehouse', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
 								</td>
@@ -187,6 +202,40 @@ class WarehouseSettings {
 						</tfoot>
 					</table>
 				</div>
+				<div class="notice notice-warning inline wc-stc-default-switch-warning" style="display: none;">
+					<p><strong><?php echo esc_html_x( 'You are about to change the default warehouse.', 'shipments', 'shiptastic-for-woocommerce' ); ?></strong> <?php echo esc_html_x( 'The default warehouse holds the WooCommerce stock not assigned to other warehouses and every product not explicitly leaving it. Choose how to handle your products:', 'shipments', 'shiptastic-for-woocommerce' ); ?></p>
+					<p>
+						<label>
+							<input type="radio" name="warehouse_default_migrate" value="no" checked="checked" />
+							<strong><?php echo esc_html_x( 'Only change the default warehouse', 'shipments', 'shiptastic-for-woocommerce' ); ?></strong>
+						</label><br />
+						<span class="description"><?php echo esc_html_x( 'Products living in the current default warehouse only move to the new default warehouse. The stock tracked for the new default warehouse is ignored from now on (its share is derived from the WooCommerce stock), the current default warehouse does not track stock afterwards.', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
+					</p>
+					<p>
+						<label>
+							<input type="radio" name="warehouse_default_migrate" value="yes" />
+							<strong><?php echo esc_html_x( 'Keep the products and stock of the current default warehouse', 'shipments', 'shiptastic-for-woocommerce' ); ?></strong>
+						</label><br />
+						<span class="description"><?php echo esc_html_x( 'The current default warehouse keeps its products and its share of the stock (tracked as its own stock from now on). Products live in the new default warehouse in case they did so before. Products are updated in the background after saving, which may take a while for many products - the current default warehouse stays active until then.', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
+					</p>
+				</div>
+				<script>
+					( function() {
+						var wrapper = document.getElementById( 'warehouse_list_wrapper' );
+						var checked = wrapper ? wrapper.querySelector( 'input[name="warehouse_default"]:checked' ) : null;
+						var initial = checked ? checked.value : '';
+
+						if ( ! wrapper ) {
+							return;
+						}
+
+						wrapper.addEventListener( 'change', function( event ) {
+							if ( 'warehouse_default' === event.target.name ) {
+								wrapper.querySelector( '.wc-stc-default-switch-warning' ).style.display = event.target.value !== initial ? '' : 'none';
+							}
+						} );
+					} )();
+				</script>
 			</td>
 		</tr>
 		<?php
@@ -206,6 +255,7 @@ class WarehouseSettings {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing
 		$posted         = isset( $_POST['warehouse'] ) && is_array( $_POST['warehouse'] ) ? wc_clean( wp_unslash( $_POST['warehouse'] ) ) : array();
 		$posted_default = isset( $_POST['warehouse_default'] ) ? absint( wp_unslash( $_POST['warehouse_default'] ) ) : 0;
+		$migrate        = isset( $_POST['warehouse_default_migrate'] ) && 'yes' === wc_clean( wp_unslash( $_POST['warehouse_default_migrate'] ) );
 		// phpcs:enable
 		$existing_ids    = array();
 		$saved_ids       = array();
@@ -260,8 +310,16 @@ class WarehouseSettings {
 
 		\Vendidero\Shiptastic\Warehouse\Helper::clear_cache();
 
-		if ( $posted_default && in_array( $posted_default, $saved_ids, true ) && ( $new_default = wc_stc_get_warehouse( $posted_default ) ) ) {
-			\Vendidero\Shiptastic\Warehouse\Helper::set_default_warehouse( $new_default->get_name() );
+		/*
+		 * Switching the default warehouse: either right away or keeping the products and stock of the current default
+		 * (products are updated in the background, see DefaultSwitch).
+		 */
+		if ( $posted_default && in_array( $posted_default, $saved_ids, true ) && ( $new_default = wc_stc_get_warehouse( $posted_default ) ) && ( ! $default || $default->get_name() !== $new_default->get_name() ) && ! \Vendidero\Shiptastic\Warehouse\DefaultSwitch::is_running() ) {
+			if ( $migrate ) {
+				\Vendidero\Shiptastic\Warehouse\DefaultSwitch::start( $new_default->get_name() );
+			} else {
+				\Vendidero\Shiptastic\Warehouse\DefaultSwitch::set_default( $new_default->get_name() );
+			}
 		}
 	}
 
@@ -905,7 +963,23 @@ class WarehouseSettings {
 	}
 
 	public static function add_page() {
-		add_submenu_page( 'woocommerce', _x( 'Warehouse', 'shipments', 'shiptastic-for-woocommerce' ), _x( 'Warehouse', 'shipments', 'shiptastic-for-woocommerce' ), 'manage_woocommerce', self::PAGE, array( __CLASS__, 'render_page' ) );
+		$hook = add_submenu_page( 'woocommerce', _x( 'Warehouse', 'shipments', 'shiptastic-for-woocommerce' ), _x( 'Warehouse', 'shipments', 'shiptastic-for-woocommerce' ), 'manage_woocommerce', self::PAGE, array( __CLASS__, 'render_page' ) );
+
+		if ( $hook ) {
+			add_action( 'load-' . $hook, array( __CLASS__, 'maybe_redirect_to_list' ) );
+		}
+	}
+
+	/**
+	 * The page without (an existing) warehouse: the warehouse list.
+	 */
+	public static function maybe_redirect_to_list() {
+		$warehouse_id = isset( $_GET['warehouse'] ) ? absint( wp_unslash( $_GET['warehouse'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+
+		if ( ! $warehouse_id || ! wc_stc_get_warehouse( $warehouse_id ) ) {
+			wp_safe_redirect( self::get_list_url() );
+			exit;
+		}
 	}
 
 	public static function hide_page_from_menu() {

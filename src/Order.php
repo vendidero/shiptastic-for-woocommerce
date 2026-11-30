@@ -1500,9 +1500,12 @@ class Order {
 				array(
 					'order_id' => $this->get_order()->get_id(),
 					'limit'    => -1,
-					'orderby'  => 'date_created',
+					// Shipments created within the same second (e.g. splitting a shipment): in order of creation.
+					'orderby'  => array(
+						'date_created' => 'ASC',
+						'ID'           => 'ASC',
+					),
 					'type'     => array( 'simple', 'return' ),
-					'order'    => 'ASC',
 				)
 			);
 

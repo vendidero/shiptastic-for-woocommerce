@@ -344,7 +344,41 @@ class Warehouse extends WC_Data {
 	 * @return int[]
 	 */
 	public function get_zones( $context = 'view' ) {
-		return array_values( array_map( 'absint', (array) $this->get_prop( 'zones', $context ) ) );
+		$zones = array_values( array_map( 'absint', (array) $this->get_prop( 'zones', $context ) ) );
+
+		// Zones deleted meanwhile do not count (all deleted: all zones).
+		if ( 'view' === $context && ! empty( $zones ) && ( $existing = self::get_existing_zone_ids() ) ) {
+			$zones = array_values( array_intersect( $zones, $existing ) );
+		}
+
+		return $zones;
+	}
+
+	/**
+	 * @return int[] Ids of the existing shipping zones incl. 0 (locations not covered by other zones).
+	 */
+	protected static function get_existing_zone_ids() {
+		static $cache = array();
+
+		$version = class_exists( 'WC_Cache_Helper' ) ? \WC_Cache_Helper::get_transient_version( 'shipping' ) : '';
+
+		if ( ! isset( $cache[ $version ] ) ) {
+			$ids = array( 0 );
+
+			if ( class_exists( 'WC_Data_Store' ) ) {
+				try {
+					foreach ( \WC_Data_Store::load( 'shipping-zone' )->get_zones() as $zone ) {
+						$ids[] = absint( $zone->zone_id );
+					}
+				} catch ( \Exception $e ) {
+					$ids = array();
+				}
+			}
+
+			$cache = array( $version => $ids );
+		}
+
+		return empty( $cache[ $version ] ) ? array() : $cache[ $version ];
 	}
 
 	public function set_zones( $zones ) {

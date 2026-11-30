@@ -191,49 +191,114 @@ class Product {
 		return 'edit' === $context ? '' : \Vendidero\Shiptastic\Warehouse\Helper::get_product_warehouse_name( $this );
 	}
 
+	const STOCK_META_PREFIX = '_stc_warehouse_stock_';
+
 	/**
-	 * The product's warehouse entries (`_stc_warehouses`): warehouse name => stock (int, null: not tracked), location
-	 * (storage location code). The default warehouse's entry holds its location only (its stock is derived from the
-	 * WooCommerce stock, see Warehouse\Stock).
+	 * The meta key holding the product's tracked stock within a warehouse (a row of its own per warehouse, updated
+	 * atomically like WooCommerce's `_stock`, see Warehouse\Stock::update_stock()).
+	 *
+	 * @param string $warehouse_name
+	 *
+	 * @return string
+	 */
+	public static function get_stock_meta_key( $warehouse_name ) {
+		return self::STOCK_META_PREFIX . $warehouse_name;
+	}
+
+	/**
+	 * The product's warehouse entries: warehouse name => stock (null: not tracked, may be negative in case a warehouse
+	 * shipped more than it held), location (storage location code). The warehouses and locations are stored within
+	 * `_stc_warehouses`, the stock per warehouse within a meta row of its own (`_stc_warehouse_stock_{name}`). The
+	 * default warehouse's entry holds its location only (its stock is derived from the WooCommerce stock, see
+	 * Warehouse\Stock).
 	 *
 	 * Variations (view context): the parent's warehouses, the variation's own entries override stock/location (an empty
-	 * location inherits the parent's).
+	 * location inherits the parent's). Entries for warehouses the parent does not live in are ignored.
 	 *
 	 * @param string $context
 	 *
 	 * @return array[] name => array( stock, location )
 	 */
 	public function get_warehouses( $context = 'view' ) {
-		$own = self::sanitize_warehouses( $this->product->get_meta( '_stc_warehouses', true, $context ) );
+		$own = $this->get_own_warehouses( $context );
 
 		if ( 'view' !== $context || ! $this->product->get_parent_id() ) {
 			return $own;
 		}
 
-		$parent = self::sanitize_warehouses( $this->get_parent_product_if_available()->get_meta( '_stc_warehouses', true, $context ) );
+		$parent = wc_shiptastic_get_product( $this->get_parent_product_if_available() )->get_own_warehouses( $context );
 
 		foreach ( $parent as $name => $entry ) {
 			$own_entry       = isset( $own[ $name ] ) ? $own[ $name ] : array();
 			$parent[ $name ] = array(
-				'stock'    => array_key_exists( 'stock', $own_entry ) ? $own_entry['stock'] : null,
+				'stock'    => isset( $own_entry['stock'] ) ? $own_entry['stock'] : null,
 				'location' => ! empty( $own_entry['location'] ) ? $own_entry['location'] : $entry['location'],
 			);
 		}
 
-		// Entries of the variation only (e.g. a warehouse added to the variation).
-		return array_merge( $parent, array_diff_key( $own, $parent ) );
+		/*
+		 * Membership follows the parent: entries of the variation for warehouses the parent does not list count for the
+		 * default warehouse only (the parent lists it in case a location is set).
+		 */
+		$default = \Vendidero\Shiptastic\Warehouse\Helper::get_default_warehouse();
+
+		if ( $default && isset( $own[ $default->get_name() ] ) && ! isset( $parent[ $default->get_name() ] ) && wc_shiptastic_get_product( $this->get_parent_product_if_available() )->is_in_default_warehouse() ) {
+			$parent[ $default->get_name() ] = $own[ $default->get_name() ];
+		}
+
+		return $parent;
 	}
 
 	/**
+	 * @param string $context
+	 *
+	 * @return array[] The product's own entries (no inheritance) incl. the stock rows.
+	 */
+	protected function get_own_warehouses( $context = 'view' ) {
+		$own = array();
+
+		foreach ( self::sanitize_warehouses( $this->product->get_meta( '_stc_warehouses', true, $context ) ) as $name => $entry ) {
+			$stock        = $this->product->get_meta( self::get_stock_meta_key( $name ), true, $context );
+			$own[ $name ] = array(
+				'stock'    => '' === $stock || null === $stock || ! is_numeric( $stock ) ? null : wc_stock_amount( $stock ),
+				'location' => $entry['location'],
+			);
+		}
+
+		return $own;
+	}
+
+	/**
+	 * Replaces the product's warehouse entries (saved along with the product). Like WooCommerce's stock quantity, a
+	 * stock set here overwrites the current value - orders change it atomically (see Warehouse\Stock::update_stock()).
+	 *
 	 * @param array $warehouses name => array( stock, location )
 	 */
 	public function set_warehouses( $warehouses ) {
 		$warehouses = self::sanitize_warehouses( $warehouses );
+		$locations  = array();
 
-		if ( empty( $warehouses ) ) {
+		foreach ( $warehouses as $name => $entry ) {
+			$locations[ $name ] = array( 'location' => $entry['location'] );
+
+			if ( is_null( $entry['stock'] ) ) {
+				$this->product->delete_meta_data( self::get_stock_meta_key( $name ) );
+			} else {
+				$this->product->update_meta_data( self::get_stock_meta_key( $name ), wc_stock_amount( $entry['stock'] ) );
+			}
+		}
+
+		// Stock rows of warehouses the product left.
+		foreach ( $this->product->get_meta_data() as $meta ) {
+			if ( 0 === strpos( $meta->key, self::STOCK_META_PREFIX ) && ! isset( $warehouses[ substr( $meta->key, strlen( self::STOCK_META_PREFIX ) ) ] ) ) {
+				$this->product->delete_meta_data( $meta->key );
+			}
+		}
+
+		if ( empty( $locations ) ) {
 			$this->product->delete_meta_data( '_stc_warehouses' );
 		} else {
-			$this->product->update_meta_data( '_stc_warehouses', $warehouses );
+			$this->product->update_meta_data( '_stc_warehouses', $locations );
 		}
 	}
 
@@ -245,7 +310,8 @@ class Product {
 	public static function sanitize_warehouses( $warehouses ) {
 		$sanitized = array();
 
-		foreach ( (array) $warehouses as $name => $entry ) {
+		// Missing meta: an empty string.
+		foreach ( is_array( $warehouses ) ? $warehouses : array() as $name => $entry ) {
 			$name  = wc_clean( (string) $name );
 			$entry = is_array( $entry ) ? $entry : array();
 

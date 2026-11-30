@@ -2972,55 +2972,192 @@ table.wc-stc-shipping-providers {
     display: none !important;
   }
 }
-// Product warehouses (shipping tab, variations): warehouse, stock, storage location.
-.wc-stc-product-warehouses-wrapper {
-  padding: 0 12px 12px 162px;
+// Product warehouses (inventory tab, variations): a row per warehouse (stock, storage location), same layout as e.g.
+// customer group prices (Germanized Pro B2B). Scoped by id to win against WooCommerce's field styles (variations).
+#inventory_product_data .wc-stc-product-warehouses,
+#variable_product_options .wc-stc-product-warehouses {
+  // Field group: fields and addons which look like a single field - shared borders, rounded outer corners only.
+  .wc-stc-field-group {
+    // Same radius and border as WooCommerce's admin fields (WordPress 7.0 uses a smaller radius and a lighter border).
+    --wc-stc-field-radius: 4px;
+    --wc-stc-field-border: #8c8f94;
+
+    .wc-wp-version-gte-70 & {
+      --wc-stc-field-radius: 2px;
+      --wc-stc-field-border: #949494;
+    }
+
+    display: flex;
+    align-items: stretch;
+    max-width: 100%;
+    // As high as the admin inputs.
+    min-height: 40px;
+
+    // Rounded outer corners only (the corner rules below win over this base radius).
+    > * {
+      float: none;
+      position: relative;
+      margin: 0;
+      min-width: 0;
+      box-sizing: border-box;
+      border-radius: var(--wc-stc-field-radius);
+
+      &:focus,
+      &:focus-within {
+        z-index: 1;
+      }
+    }
+
+    > * + * {
+      margin-left: -1px;
+    }
+
+    > :not(:first-child) {
+      border-top-left-radius: 0;
+      border-bottom-left-radius: 0;
+    }
+
+    > :not(:last-child) {
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
+    }
+
+    > input {
+      flex: 1 1 0;
+      width: 0;
+      min-height: 40px;
+    }
+
+    // Read-only values (e.g. the default warehouse's derived stock): same border as the addon and the other fields.
+    > input:disabled {
+      border-color: var(--wc-stc-field-border);
+    }
+
+    // Static label in front of a field.
+    > .wc-stc-field-addon {
+      display: flex;
+      flex: 0 0 auto;
+      align-items: center;
+      padding: 0 10px;
+      border: 1px solid var(--wc-stc-field-border);
+      background: #f6f7f7;
+      color: #50575e;
+    }
+  }
+
+  .wc-stc-product-warehouse[hidden],
+  .wc-stc-product-warehouse-add-row[hidden] {
+    display: none !important;
+  }
+
+  .wc-stc-product-warehouse-fields {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .wc-stc-product-warehouse-stock {
+    flex: 0 0 180px;
+  }
+
+  .wc-stc-product-warehouse-location {
+    flex: 0 1 240px;
+  }
+
+  .wc-stc-product-warehouse-type {
+    padding: 0;
+    margin: 0;
+  }
+
+  .wc-stc-product-warehouse-remove {
+    color: #b32d2e;
+    cursor: pointer;
+    text-decoration: none;
+
+    &:disabled {
+      color: #a7aaad;
+      cursor: default;
+    }
+  }
+
+  .wc-stc-product-warehouse {
+    label {
+      line-height: 1.4;
+      padding-top: 8px;
+    }
+
+    .wc-stc-product-warehouse-default {
+      display: block;
+      color: #646970;
+      font-size: 12px;
+    }
+  }
+
+  // Add action aligned to the right.
+  .wc-stc-product-warehouse-add-row {
+    .wc-stc-product-warehouse-fields {
+      justify-content: flex-end;
+    }
+
+    select.wc-stc-product-warehouse-add-select {
+      float: none;
+      width: auto;
+      max-width: 100%;
+      margin: 0;
+    }
+  }
+
+  // Compact description below the fields.
+  p.wc-stc-product-warehouses-description {
+    margin-top: 0;
+    padding-top: 0;
+
+    .description {
+      display: block;
+      padding-left: 0;
+      margin-left: 0;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+  }
+}
+
+#inventory_product_data p.wc-stc-product-warehouses-variable-notice {
+  margin: 0;
+  padding: 12px;
 
   .description {
     display: block;
-    margin: 8px 0 0;
-  }
-
-  @media screen and (max-width: 1280px) {
-    padding-left: 12px;
-  }
-}
-
-.wc-stc-product-warehouses {
-  max-width: 640px;
-
-  th,
-  td {
-    padding: 6px 8px;
-    vertical-align: middle;
-  }
-
-  .wc-stc-product-warehouses-stock {
-    width: 18ch;
-  }
-
-  td input.short {
-    width: 100%;
-    min-width: 0;
-    float: none;
-  }
-
-  td label {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
     margin: 0;
-    float: none;
-    width: auto;
   }
 }
 
-.wc-stc-product-warehouses-variation {
-  margin-top: 8px;
+// Variations: labels above the fields, the default marker next to the title.
+#variable_product_options .wc-stc-product-warehouses-variation {
+  float: left;
+  clear: both;
+  width: 100%;
 
-  .wc-stc-product-warehouses {
-    max-width: none;
+  .wc-stc-product-warehouse {
+    label {
+      padding-top: 0;
+    }
+
+    .wc-stc-product-warehouse-default {
+      display: inline;
+      margin-left: 4px;
+
+      &::before {
+        content: "(";
+      }
+
+      &::after {
+        content: ")";
+      }
+    }
   }
+
 }
 
 // Warehouse: illustrated guide to storage locations (levels, direction, snake, zones, overrides), within an

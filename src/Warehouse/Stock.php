@@ -20,6 +20,31 @@ class Stock {
 	protected static $unallocated = array();
 
 	/**
+	 * @var array Stock product id => warehouse name => quantity claimed by other lines being allocated at the same time
+	 *            (e.g. the lines of a cart), not available anymore.
+	 */
+	protected static $reserved = array();
+
+	/**
+	 * Runs a callback while quantities count as claimed already (see $reserved).
+	 *
+	 * @param array $reserved Stock product id => warehouse name => quantity
+	 * @param callable $callback
+	 *
+	 * @return mixed
+	 */
+	public static function with_reserved( $reserved, $callback ) {
+		$previous       = self::$reserved;
+		self::$reserved = $reserved;
+
+		try {
+			return call_user_func( $callback );
+		} finally {
+			self::$reserved = $previous;
+		}
+	}
+
+	/**
 	 * Runs a callback while a quantity is counted as still available (see $unallocated).
 	 *
 	 * @param \WC_Product $product
@@ -82,10 +107,83 @@ class Stock {
 				continue;
 			}
 
-			$stocks[ $name ] = (int) $entry['stock'];
+			// A warehouse shipped more than it held (e.g. allocated at checkout): the rest came from the default warehouse.
+			$stocks[ $name ] = max( 0, (int) $entry['stock'] );
 		}
 
 		return $stocks;
+	}
+
+	/**
+	 * Changes the tracked stock of a product within a warehouse atomically (a relative update of its stock row, the
+	 * way WooCommerce updates `_stock`): parallel orders do not overwrite each other. Warehouses not tracking the
+	 * product's stock (no stock row) are left alone. The stock may become negative (read as 0, see get_tracked_stock()).
+	 *
+	 * @param int $product_id The product holding the stock (see get_stock_product()).
+	 * @param string $warehouse_name
+	 * @param int|float $change
+	 *
+	 * @return bool Whether the warehouse tracks the stock (and was updated).
+	 */
+	public static function update_stock( $product_id, $warehouse_name, $change ) {
+		global $wpdb;
+
+		$product_id = absint( $product_id );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$updated = $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE {$wpdb->postmeta} SET meta_value = meta_value + %f WHERE post_id = %d AND meta_key = %s",
+				wc_stock_amount( $change ),
+				$product_id,
+				\Vendidero\Shiptastic\Product::get_stock_meta_key( $warehouse_name )
+			)
+		);
+
+		wp_cache_delete( $product_id, 'post_meta' );
+
+		// WooCommerce's object (meta) cache.
+		if ( class_exists( 'WC_Cache_Helper' ) ) {
+			\WC_Cache_Helper::invalidate_cache_group( 'object_' . $product_id );
+		}
+
+		/**
+		 * The tracked stock of a product within a warehouse changed (e.g. by an order).
+		 *
+		 * @param int $product_id
+		 * @param string $warehouse_name
+		 * @param int|float $change
+		 *
+		 * @package Vendidero/Shiptastic
+		 */
+		do_action( 'woocommerce_shiptastic_warehouse_stock_updated', $product_id, $warehouse_name, $change );
+
+		return $updated > 0;
+	}
+
+	/**
+	 * Removes the stock rows of a deleted warehouse.
+	 *
+	 * @param int $warehouse_id
+	 * @param Warehouse $warehouse
+	 */
+	public static function delete_warehouse_stock( $warehouse_id, $warehouse ) {
+		global $wpdb;
+
+		if ( is_a( $warehouse, '\Vendidero\Shiptastic\Warehouse' ) && '' !== $warehouse->get_name() ) {
+			$meta_key = \Vendidero\Shiptastic\Product::get_stock_meta_key( $warehouse->get_name() );
+			$ids      = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s", $meta_key ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+
+			$wpdb->delete( $wpdb->postmeta, array( 'meta_key' => $meta_key ), array( '%s' ) ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+
+			foreach ( $ids as $id ) {
+				wp_cache_delete( absint( $id ), 'post_meta' );
+
+				if ( class_exists( 'WC_Cache_Helper' ) ) {
+					\WC_Cache_Helper::invalidate_cache_group( 'object_' . absint( $id ) );
+				}
+			}
+		}
 	}
 
 	/**
@@ -108,6 +206,10 @@ class Stock {
 				$stock = wc_shiptastic_get_product( $product )->is_in_default_warehouse() ? max( 0, $total - array_sum( $tracked ) ) : 0;
 			} elseif ( array_key_exists( $warehouse->get_name(), $tracked ) ) {
 				$stock = $tracked[ $warehouse->get_name() ];
+			}
+
+			if ( ! is_null( $stock ) && isset( self::$reserved[ $stock_product->get_id() ][ $warehouse->get_name() ] ) ) {
+				$stock = max( 0, $stock - self::$reserved[ $stock_product->get_id() ][ $warehouse->get_name() ] );
 			}
 		}
 

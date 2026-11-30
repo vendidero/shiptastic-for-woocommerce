@@ -177,6 +177,8 @@ class MethodHelper {
 	 */
 	public static function split_cart_packages( $packages ) {
 		$new_packages = array();
+		// Quantities allocated to warehouses by previous lines (e.g. variations sharing their parent's stock).
+		$reserved = array();
 
 		foreach ( $packages as $index => $package_details ) {
 			// Warehouses ship to certain shipping zones: allocate against the package's destination.
@@ -191,8 +193,20 @@ class MethodHelper {
 					continue;
 				}
 
-				$s_product     = wc_shiptastic_get_product( $product );
-				$location_name = \Vendidero\Shiptastic\Warehouse\Helper::get_location_name( \Vendidero\Shiptastic\Warehouse\Allocation::get_warehouse_name( $product, isset( $item['quantity'] ) ? $item['quantity'] : 1, $zone_id ) );
+				$s_product      = wc_shiptastic_get_product( $product );
+				$quantity       = isset( $item['quantity'] ) ? $item['quantity'] : 1;
+				$warehouse_name = \Vendidero\Shiptastic\Warehouse\Stock::with_reserved(
+					$reserved,
+					function () use ( $product, $quantity, $zone_id ) {
+						return \Vendidero\Shiptastic\Warehouse\Allocation::get_warehouse_name( $product, $quantity, $zone_id );
+					}
+				);
+
+				if ( $stock_product = \Vendidero\Shiptastic\Warehouse\Stock::get_stock_product( $product ) ) {
+					$reserved[ $stock_product->get_id() ][ $warehouse_name ] = ( isset( $reserved[ $stock_product->get_id() ][ $warehouse_name ] ) ? $reserved[ $stock_product->get_id() ][ $warehouse_name ] : 0 ) + $quantity;
+				}
+
+				$location_name = \Vendidero\Shiptastic\Warehouse\Helper::get_location_name( $warehouse_name );
 
 				/** This filter is documented in src/Warehouse/Helper.php */
 				$location_name = apply_filters( 'woocommerce_shiptastic_product_location_name', $location_name, $s_product );

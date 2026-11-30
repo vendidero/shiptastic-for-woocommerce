@@ -166,21 +166,21 @@ abstract class Action {
 
 	/**
 	 * Optional script module providing the action's client logic (id, src). Defaults to
-	 * assets/js/fulfillment/actions/{name}.js in case it exists. The module extends the `shiptastic/fulfillment` store,
+	 * assets/js/fulfillment/actions/{name}.js (served minified from build/fulfillment/actions/) in case it exists. The module extends the `shiptastic/fulfillment` store,
 	 * e.g. with `callbacks.collect_{name}()` returning the data to submit for the step.
 	 *
 	 * @return array|null
 	 */
 	public static function get_script_module() {
-		$file = 'assets/js/fulfillment/actions/' . static::get_name() . '.js';
+		$file = 'actions/' . static::get_name() . '.js';
 
-		if ( ! file_exists( \Vendidero\Shiptastic\Package::get_path( $file ) ) ) {
+		if ( ! file_exists( App::get_module_path( $file ) ) ) {
 			return null;
 		}
 
 		return array(
 			'id'  => 'shiptastic/fulfillment-' . static::get_name(),
-			'src' => \Vendidero\Shiptastic\Package::get_url( $file ),
+			'src' => App::get_module_url( $file ),
 		);
 	}
 

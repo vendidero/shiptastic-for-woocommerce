@@ -157,7 +157,7 @@ JS;
 	 * the session expired).
 	 */
 	public static function service_worker() {
-		$file = Package::get_path( 'assets/js/fulfillment/service-worker.js' );
+		$file = self::get_module_path( 'service-worker.js' );
 
 		if ( ! self::has_service_worker() || ! file_exists( $file ) ) {
 			status_header( 404 );
@@ -285,17 +285,52 @@ JS;
 		add_submenu_page( 'woocommerce', _x( 'Fulfillment', 'shipments', 'shiptastic-for-woocommerce' ), _x( 'Fulfillment', 'shipments', 'shiptastic-for-woocommerce' ), 'edit_shop_orders', self::PAGE, '__return_null' );
 	}
 
-	protected static function get_module_url( $file ) {
-		return Package::get_url( 'assets/js/fulfillment/' . $file );
+	/**
+	 * The directory the app's script modules are served from (relative to the plugin): the minified copies within
+	 * build/fulfillment/ (see webpack.config.js), the sources within assets/js/fulfillment/ in case SCRIPT_DEBUG is
+	 * enabled or the assets have not been built.
+	 *
+	 * @return string
+	 */
+	public static function get_module_dir() {
+		static $dir = null;
+
+		if ( null === $dir ) {
+			/**
+			 * Filter whether the fulfillment app loads its unminified script modules (assets/js/fulfillment/).
+			 *
+			 * @param bool $use_sources Defaults to true in case SCRIPT_DEBUG is enabled.
+			 *
+			 * @package Vendidero/Shiptastic
+			 */
+			$use_sources = apply_filters( 'woocommerce_shiptastic_fulfillment_use_module_sources', defined( 'SCRIPT_DEBUG' ) && SCRIPT_DEBUG );
+			$use_sources = $use_sources || ! file_exists( Package::get_path( 'build/fulfillment/app.js' ) );
+			$dir         = $use_sources ? 'assets/js/fulfillment/' : 'build/fulfillment/';
+		}
+
+		return $dir;
 	}
 
 	/**
-	 * @param string $file Path relative to assets/js/fulfillment/
+	 * @param string $file Path relative to the module directory, e.g. actions/pick.js
 	 *
-	 * @return string Version of a module file: plugin version + file modification time (changes with each edit).
+	 * @return string Absolute path of the module file.
+	 */
+	public static function get_module_path( $file ) {
+		return Package::get_path( self::get_module_dir() . $file );
+	}
+
+	public static function get_module_url( $file ) {
+		return Package::get_url( self::get_module_dir() . $file );
+	}
+
+	/**
+	 * @param string $file Path relative to the module directory.
+	 *
+	 * @return string Version of a module file: plugin version + file modification time (changes with each edit/build).
 	 */
 	public static function get_module_version( $file ) {
-		$path = Package::get_path( 'assets/js/fulfillment/' . $file );
+		$path = self::get_module_path( $file );
 
 		return Package::get_version() . ( file_exists( $path ) ? '-' . filemtime( $path ) : '' );
 	}
@@ -305,7 +340,7 @@ JS;
 	 *               of the app (see FulfillmentScriptModules::print_import_map()).
 	 */
 	public static function get_versioned_module_urls() {
-		$dir  = Package::get_path( 'assets/js/fulfillment/' );
+		$dir  = Package::get_path( self::get_module_dir() );
 		$urls = array();
 
 		if ( ! is_dir( $dir ) ) {

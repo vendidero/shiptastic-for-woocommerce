@@ -46,7 +46,7 @@ groups are removed; everything in the free plugin.
   warehouse entry; grouped warehouses take over their group's address and backorder setting; groups are deleted;
   shipments/queue rows with a group as location point to its first warehouse.
 - **UI**: Warehouses list (priority by drag & drop, default marker, zones), warehouse page (zones, address, backorders,
-  schema); product "Shipping" tab: table of warehouses (default first: stock derived/read-only, location; additional:
+  schema); product "Inventory" tab: table of warehouses (default first: stock derived/read-only, location; additional:
   add/remove, stock, location); variations: stock per warehouse.
 
 Order of work: 1. model + migration (warehouses, default, zones, product meta), 2. stock + allocation, 3. cart/order/
@@ -55,7 +55,33 @@ shipment integration, 4. admin UI (warehouses, product, variations), 5. fulfillm
 Status (2026-11-23): ✅ 1-4 and the pick list (5) implemented and tested (`Warehouse\Stock`, `Warehouse\Allocation`,
 `Warehouse\Orders`, `Warehouse\Migration`, tests/unit-tests/warehouses.php). The default warehouse keeps the location
 key `''` (packages, shipments, queue), so single-warehouse shops are unchanged. Open:
-- Admin UI not yet checked in the browser (warehouse list/page, product + variation tables).
+- ✅ Admin UI checked in the browser (warehouse list/page, product + variation tables; the warehouse page without a
+  valid warehouse redirects to the list).
+- ✅ Import/export + REST (2026-11-30): product/variation REST field `warehouses` (effective entries: name, title,
+  default, stock, location; updating replaces the entries, variations store overrides only and live in the parent's
+  warehouses), read-only `wc/v3/shiptastic/warehouses`, product CSV columns per warehouse ("Warehouse: {title}":
+  empty/yes/stock, "Storage location: {title}") via `Warehouse\ProductData` / `Warehouse\ProductCsv`.
+- ✅ Review fixes (2026-11-30): copied order item stock records (e.g. renewals) are dropped, clones adopted, refund
+  items ignored; cart lines sharing a stock claim warehouse stock one after another; variation entries for warehouses
+  the parent does not live in are ignored; the tracking import matches exact shipment numbers and external/dropship
+  shipments only; returns use the warehouse the items shipped from; deleted shipping zones do not count; the
+  migration is retried in case it did not finish.
+- ✅ Atomic warehouse stock (like WooCommerce's `_stock`): `_stc_warehouses` holds the warehouses and locations, the
+  stock per warehouse is a meta row of its own (`_stc_warehouse_stock_{name}`, `Product::get_stock_meta_key()`).
+  Orders change it via a relative SQL update (`Stock::update_stock()`, action
+  `woocommerce_shiptastic_warehouse_stock_updated`), saving a product loaded before keeps the change. The stock may
+  become negative (a warehouse shipped more than it held), read as 0 (the rest came from the default). The order item
+  record (`_stc_warehouse_reduced`: item id, reduced) is applied fully to the line's warehouse. Product form: like
+  WooCommerce (`original_stock`): unchanged values keep the current stock, edited values changed meanwhile are not
+  saved (error). Deleting a warehouse deletes its stock rows. No migration (nothing released).
+- ✅ Switching the default warehouse (warning + choice within the warehouse list, `Warehouse\DefaultSwitch`):
+  - Only change the default (preselected, `DefaultSwitch::set_default()`): products of the previous default only
+    move along, the new default's stock rows are dropped (derived).
+  - Keep the products and stock of the previous default (opt-in, `DefaultSwitch::start()`): the previous default keeps
+    its share as tracked stock (explicit entries), the new default's share is derived, products live in the new
+    default in case they had an entry for it. Prepared in the background (Action Scheduler, 50 products per batch,
+    `_stc_warehouses_next`/`_stc_exclude_default_next`/`_stc_warehouse_stock_next`, recalculated on product/stock
+    changes meanwhile), then swapped at once. Cancellations of orders placed before restore to the previous default.
 - ✅ Products may leave the default warehouse (default row unchecked, `_stc_exclude_default_warehouse` on the parent,
   variations follow; only while the product lives in another warehouse): no default stock, never allocated there,
   zones none of its warehouses serve fall back to its highest-priority warehouse.
@@ -319,6 +345,9 @@ abstract class FulfillmentAction {
     tap or scan.
   - **Sort to orders**: after picking, the run continues per order (pack step); the pack view shows which picked units
     belong to which order (optionally a tote/bin number assigned per order at claim time, printed on the pick list).
+  - ✅ Short picks within a run: leave the missing units out of the shipment (Edit shipments), the pick step reopens
+    with the new totals. Once the shipped part left the package, the units left out are a package of their own
+    again (its step log is reset, `QueueSync`), fulfilled by the next run.
   - **Short picks**: a line picked with less than the required quantity → affected orders are marked (`error` with
     reason "short pick"), released from the batch and land in the exception inbox; the rest continues.
   - Pick state is stored per queue item (step log), so a batch-picked order counts as picked for any later workflow.
@@ -533,7 +562,7 @@ Namespace `wc/v3/shiptastic/fulfillment` (or own `shiptastic/v1`):
    short pick) keep the form for corrections; background step errors offer retry / move to exceptions.
    Filters: `woocommerce_shiptastic_fulfillment_app_config`, `…_app_state`; actions `…_app_register_modules`,
    `…_fulfillment_head`, `…_fulfillment_print_footer_scripts`.
-   Not yet: relative imports carry no `?ver` (cache busting), keyboard-wedge scanning outside the scan field.
+   ✅ Relative imports are versioned via the import map (`App::get_versioned_module_urls()`).
 5b. ✅ **Automation runs** (`BulkFulfillments\Run`, `RunProcessor`, tables `stc_fulfillment_runs` + `_run_errors`):
    a run automates a whole workflow (all steps support the background) or one automatable step of a workflow
    (`Queue::get_scope_conditions()`: earlier listed steps done, step open; injected dependencies run too) for all
@@ -969,7 +998,10 @@ Namespace `wc/v3/shiptastic/fulfillment` (or own `shiptastic/v1`):
      check list progress as polite live region, autocomplete as combobox (arrow keys, Enter adds the first result).
    - ✅ Performance budget (measured 2026-11-20): JS at app load ≤ 100 KB gzip (70 KB, 24 modules, unminified),
      CSS ≤ 15 KB gzip (8 KB), REST list endpoints < 150 ms (queue 98 ms first call, others 3-25 ms, CLI without
-     Xdebug). Possible later: minify the modules, load workflows.js/report.js on demand.
+     Xdebug). ✅ Modules are minified per file into build/fulfillment/ (terser via
+     copy-webpack-plugin, incl. the bin packing library in build/static/binpackingjs/), served unless SCRIPT_DEBUG
+     (filter `woocommerce_shiptastic_fulfillment_use_module_sources`): 65 → 31 KB gzip. Possible later: load
+     workflows.js/report.js on demand.
    - Gestures: swipe (± 1), drag & drop, steppers exist; nothing changed.
 
 ---
