@@ -53,3 +53,9 @@ auth.json
 *.idea
 ehthumbs.db
 Thumbs.db
+
+# Monorepo plugins (plugins/*): dependencies and builds are added within releases only
+/plugins/*/vendor/
+/plugins/*/build/
+/plugins/*/node_modules/
+/plugins/*/composer.lock

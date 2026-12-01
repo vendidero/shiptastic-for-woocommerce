@@ -9,6 +9,7 @@ namespace Vendidero\Shiptastic;
 
 use DVDoug\BoxPacker\ItemList;
 use Vendidero\Shiptastic\Caches\Helper;
+use Vendidero\Shiptastic\Interfaces\Attachment;
 use Vendidero\Shiptastic\Interfaces\ShipmentLabel;
 use Vendidero\Shiptastic\Interfaces\ShipmentReturnLabel;
 use Vendidero\Shiptastic\Labels\Label;
@@ -74,7 +75,7 @@ abstract class Shipment extends WC_Data {
 	protected $items = null;
 
 	/**
-	 * @var null|ShipmentAttachment[]
+	 * @var null|Attachment[]
 	 */
 	protected $attachments = null;
 
@@ -88,7 +89,7 @@ abstract class Shipment extends WC_Data {
 	/**
 	 * List of items to be deleted on save.
 	 *
-	 * @var ShipmentAttachment[]
+	 * @var Attachment[]
 	 */
 	protected $attachments_to_delete = array();
 
@@ -184,6 +185,7 @@ abstract class Shipment extends WC_Data {
 		'subtotal'                        => 0,
 		'additional_total'                => 0,
 		'est_delivery_date'               => null,
+		'next_tracking_date'              => null,
 		'packaging_id'                    => 0,
 		'version'                         => '',
 		'is_locked'                       => false,
@@ -1078,9 +1080,8 @@ abstract class Shipment extends WC_Data {
 	 */
 	public function update_remote_status( $status ) {
 		if ( $last_status = $this->get_last_remote_status() ) {
-			if ( $last_status->get_status() === $status->get_status() ) {
+			if ( $last_status->equals( $status ) ) {
 				Package::log( sprintf( 'Not updating #%s remote status as is unchanged (%s)', $this->get_id(), $status->get_status() ), 'info', 'tracking' );
-
 				return false;
 			}
 		}
@@ -1089,6 +1090,10 @@ abstract class Shipment extends WC_Data {
 			$this->set_status( 'delivered' );
 		} elseif ( $status->is_in_transit() ) {
 			$this->set_status( 'shipped' );
+		}
+
+		if ( $est_delivery_date = $status->get_estimated_delivery_at() ) {
+			$this->set_est_delivery_date( $est_delivery_date->getTimestamp() );
 		}
 
 		Package::log( "Refreshing shipment #{$this->get_id()} remote status:", 'info', 'tracking' );
@@ -1100,6 +1105,7 @@ abstract class Shipment extends WC_Data {
 		array_unshift( $all_events, $status->get_data() );
 
 		$this->set_remote_status_events( $all_events );
+		$this->set_next_tracking_date( \Vendidero\Shiptastic\Tracking\Helper::get_next_tracking_date( $this ) );
 		$this->save();
 
 		return true;
@@ -1868,7 +1874,9 @@ abstract class Shipment extends WC_Data {
 	 * @return string
 	 */
 	public function get_vat_id( $context = 'view' ) {
-		return $this->get_address_prop( 'vat_id', $context ) ? $this->get_address_prop( 'vat_id', $context ) : '';
+		$value = $this->get_address_prop( 'vat_id', $context );
+
+		return $value ? $value : '';
 	}
 
 	/**
@@ -1878,7 +1886,9 @@ abstract class Shipment extends WC_Data {
 	 * @return string
 	 */
 	public function get_billing_vat_id( $context = 'view' ) {
-		return $this->get_billing_address_prop( 'vat_id', $context ) ? $this->get_billing_address_prop( 'vat_id', $context ) : '';
+		$value = $this->get_billing_address_prop( 'vat_id', $context );
+
+		return $value ? $value : '';
 	}
 
 	/**
@@ -1924,7 +1934,9 @@ abstract class Shipment extends WC_Data {
 	 * @return string
 	 */
 	public function get_country( $context = 'view' ) {
-		return $this->get_address_prop( 'country', $context ) ? $this->get_address_prop( 'country', $context ) : '';
+		$value = $this->get_address_prop( 'country', $context );
+
+		return $value ? $value : '';
 	}
 
 	/**
@@ -1934,7 +1946,9 @@ abstract class Shipment extends WC_Data {
 	 * @return string
 	 */
 	public function get_billing_country( $context = 'view' ) {
-		return $this->get_billing_address_prop( 'country', $context ) ? $this->get_billing_address_prop( 'country', $context ) : '';
+		$value = $this->get_billing_address_prop( 'country', $context );
+
+		return $value ? $value : '';
 	}
 
 	/**
@@ -1944,7 +1958,9 @@ abstract class Shipment extends WC_Data {
 	 * @return string
 	 */
 	public function get_customs_reference_number( $context = 'view' ) {
-		return $this->get_address_prop( 'customs_reference_number', $context ) ? $this->get_address_prop( 'customs_reference_number', $context ) : '';
+		$value = $this->get_address_prop( 'customs_reference_number', $context );
+
+		return $value ? $value : '';
 	}
 
 	/**
@@ -2202,7 +2218,9 @@ abstract class Shipment extends WC_Data {
 	 * @return string
 	 */
 	public function get_sender_customs_reference_number( $context = 'view' ) {
-		return $this->get_sender_address_prop( 'customs_reference_number', $context ) ? $this->get_sender_address_prop( 'customs_reference_number', $context ) : '';
+		$value = $this->get_sender_address_prop( 'customs_reference_number', $context );
+
+		return $value ? $value : '';
 	}
 
 	/**
@@ -2212,7 +2230,9 @@ abstract class Shipment extends WC_Data {
 	 * @return string
 	 */
 	public function get_sender_customs_uk_vat_id( $context = 'view' ) {
-		return $this->get_sender_address_prop( 'customs_uk_vat_id', $context ) ? $this->get_sender_address_prop( 'customs_uk_vat_id', $context ) : '';
+		$value = $this->get_sender_address_prop( 'customs_uk_vat_id', $context );
+
+		return $value ? $value : '';
 	}
 
 	/**
@@ -2222,7 +2242,9 @@ abstract class Shipment extends WC_Data {
 	 * @return string
 	 */
 	public function get_sender_vat_id( $context = 'view' ) {
-		return $this->get_sender_address_prop( 'vat_id', $context ) ? $this->get_sender_address_prop( 'vat_id', $context ) : '';
+		$value = $this->get_sender_address_prop( 'vat_id', $context );
+
+		return $value ? $value : '';
 	}
 
 	public function get_formatted_sender_state() {
@@ -2240,7 +2262,9 @@ abstract class Shipment extends WC_Data {
 	 * @return string
 	 */
 	public function get_sender_country( $context = 'view' ) {
-		return $this->get_sender_address_prop( 'country', $context ) ? $this->get_sender_address_prop( 'country', $context ) : '';
+		$value = $this->get_sender_address_prop( 'country', $context );
+
+		return $value ? $value : '';
 	}
 
 	/**
@@ -2251,6 +2275,17 @@ abstract class Shipment extends WC_Data {
 	 */
 	public function get_est_delivery_date( $context = 'view' ) {
 		return $this->get_prop( 'est_delivery_date', $context );
+	}
+
+	/**
+	 * Return the date the remote status of this shipment should be checked next.
+	 * Null indicates that the shipment has not yet been checked.
+	 *
+	 * @param  string $context What the value is for. Valid values are 'view' and 'edit'.
+	 * @return WC_DateTime|null object if the date is set or null if there is no date.
+	 */
+	public function get_next_tracking_date( $context = 'view' ) {
+		return $this->get_prop( 'next_tracking_date', $context );
 	}
 
 	/**
@@ -2662,7 +2697,7 @@ abstract class Shipment extends WC_Data {
 	public function set_packing_slip_path( $path ) {
 		$attachment = $this->get_attachment( 'packing_slip' );
 
-		if ( ! $attachment || ! is_a( $attachment, '\Vendidero\Shiptastic\ShipmentAttachment' ) ) {
+		if ( ! $attachment || ! is_a( $attachment, '\Vendidero\Shiptastic\Interfaces\Attachment' ) ) {
 			$attachment = wc_stc_create_shipment_attachment( 'packing_slip', true );
 			$this->add_attachment( $attachment );
 		}
@@ -2678,7 +2713,7 @@ abstract class Shipment extends WC_Data {
 	public function set_commercial_invoice_path( $path ) {
 		$attachment = $this->get_attachment( 'commercial_invoice' );
 
-		if ( ! $attachment || ! is_a( $attachment, '\Vendidero\Shiptastic\ShipmentAttachment' ) ) {
+		if ( ! $attachment || ! is_a( $attachment, '\Vendidero\Shiptastic\Interfaces\Attachment' ) ) {
 			$attachment = wc_stc_create_shipment_attachment( 'commercial_invoice', true );
 			$this->add_attachment( $attachment );
 		}
@@ -2693,6 +2728,15 @@ abstract class Shipment extends WC_Data {
 	 */
 	public function set_est_delivery_date( $date = null ) {
 		$this->set_date_prop( 'est_delivery_date', $date );
+	}
+
+	/**
+	 * Set the date the remote status of this shipment should be checked next.
+	 *
+	 * @param  string|integer|null $date UTC timestamp, or ISO 8601 DateTime. If the DateTime string has no timezone or offset, WordPress site timezone will be assumed. Null if their is no date.
+	 */
+	public function set_next_tracking_date( $date = null ) {
+		$this->set_date_prop( 'next_tracking_date', $date );
 	}
 
 	/**
@@ -2940,7 +2984,7 @@ abstract class Shipment extends WC_Data {
 	/**
 	 * Return an array of attachments within this document.
 	 *
-	 * @return ShipmentAttachment[]
+	 * @return Attachment[]
 	 */
 	public function get_attachments( $types = '' ) {
 		$supported_types = array_keys( $this->get_supported_attachment_types() );
@@ -2972,7 +3016,7 @@ abstract class Shipment extends WC_Data {
 	 * Adds a shipment attachment to this shipment. The shipment attachment will not persist until save.
 	 *
 	 * @since 3.0.0
-	 * @param ShipmentAttachment $attachment Shipment attachment object.
+	 * @param Attachment $attachment Shipment attachment object.
 	 *
 	 * @return false|void
 	 */
@@ -3004,7 +3048,7 @@ abstract class Shipment extends WC_Data {
 	 *
 	 * @param string $type Attachment type.
 	 *
-	 * @return ShipmentAttachment|false
+	 * @return Attachment|false
 	 */
 	public function get_attachment( $type ) {
 		$attachments = $this->get_attachments( $type );
@@ -3564,6 +3608,17 @@ abstract class Shipment extends WC_Data {
 	 * @return bool|WC_Order|null
 	 */
 	abstract public function get_order();
+
+	/**
+	 * Set the order instance for this shipment, e.g. to re-use an order object loaded in a batch.
+	 *
+	 * @param \WC_Abstract_Order $order
+	 *
+	 * @return bool
+	 */
+	public function set_order_instance( $order ) {
+		return false;
+	}
 
 	abstract public function get_order_id();
 

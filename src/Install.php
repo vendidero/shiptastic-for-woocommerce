@@ -22,6 +22,7 @@ class Install {
 		self::create_upload_dir();
 		self::create_tables();
 		self::create_default_options();
+		self::create_autoloaded_options();
 		self::maybe_create_return_reasons();
 		self::maybe_insert_encryption_key();
 		self::maybe_create_packaging();
@@ -60,6 +61,8 @@ class Install {
 
 			do_action( 'woocommerce_flush_rewrite_rules' );
 		}
+
+		\Vendidero\Shiptastic\Tracking\Helper::setup_recurring_actions();
 
 		do_action( 'shiptastic_installed' );
 	}
@@ -106,6 +109,10 @@ class Install {
 	private static function update( $db_version ) {
 		if ( version_compare( $db_version, '5.0.0', '<' ) ) {
 			update_option( 'woocommerce_shiptastic_allow_customer_self_arranged_returns', 'no' );
+		}
+
+		if ( version_compare( $db_version, '5.1.7', '<' ) && function_exists( 'as_unschedule_all_actions' ) ) {
+			as_unschedule_all_actions( 'woocommerce_shiptastic_shipments_tracking' );
 		}
 	}
 
@@ -190,6 +197,41 @@ class Install {
 				$autoload = (bool) $value['autoload'];
 
 				add_option( $value['id'], $value['default'], '', ( $autoload ? 'yes' : 'no' ) );
+			}
+		}
+	}
+
+	/**
+	 * Create options which are requested on (almost) every request as autoloaded options.
+	 * Otherwise, non-existing options lead to a separate DB query per option and request.
+	 */
+	protected static function create_autoloaded_options() {
+		$options = array(
+			'woocommerce_shiptastic_packaging_reports_running' => array(),
+			'woocommerce_shiptastic_enable_debug_mode' => 'no',
+		);
+
+		/**
+		 * Email settings are loaded while registering emails. An empty settings array
+		 * leads to the email defaults being used, same as for a non-existing option.
+		 */
+		foreach ( Emails::get_emails() as $email_id ) {
+			$options[ "woocommerce_{$email_id}_settings" ] = array();
+		}
+
+		$autoloaded_options = wp_load_alloptions();
+
+		foreach ( $options as $option_name => $default_value ) {
+			$current_value = get_option( $option_name, null );
+
+			/**
+			 * Re-add existing options which are not yet autoloaded (e.g. stored by older versions) as autoloaded options.
+			 */
+			if ( ! is_null( $current_value ) && ! array_key_exists( $option_name, $autoloaded_options ) ) {
+				delete_option( $option_name );
+				add_option( $option_name, $current_value, '', true );
+			} else {
+				add_option( $option_name, $default_value, '', true );
 			}
 		}
 	}
@@ -670,8 +712,12 @@ class Install {
 			@mkdir( $dir['basedir'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_mkdir
 		}
 
-		if ( ! file_exists( trailingslashit( $dir['basedir'] ) . '.htaccess' ) ) {
-			@file_put_contents( trailingslashit( $dir['basedir'] ) . '.htaccess', 'deny from all' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		$htaccess_file = trailingslashit( $dir['basedir'] ) . '.htaccess';
+
+		if ( ! file_exists( $htaccess_file ) ) {
+			$content = "# Apache 2.4+\n<IfModule mod_authz_core.c>\n\tRequire all denied\n</IfModule>\n# Apache 2.2\n<IfModule !mod_authz_core.c>\n\tdeny from all\n</IfModule>\n";
+
+			@file_put_contents( $htaccess_file, $content ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 		}
 
 		if ( ! file_exists( trailingslashit( $dir['basedir'] ) . 'index.php' ) ) {
@@ -728,6 +774,7 @@ CREATE TABLE {$wpdb->prefix}woocommerce_stc_shipments (
   shipment_date_sent_gmt datetime default NULL,
   shipment_est_delivery_date datetime default NULL,
   shipment_est_delivery_date_gmt datetime default NULL,
+  shipment_next_tracking_date_gmt datetime default NULL,
   shipment_status varchar(150) NOT NULL default 'draft',
   shipment_order_id bigint(20) unsigned NOT NULL DEFAULT 0,
   shipment_packaging_id bigint(20) unsigned NOT NULL DEFAULT 0,
@@ -744,7 +791,8 @@ CREATE TABLE {$wpdb->prefix}woocommerce_stc_shipments (
   KEY shipment_order_id (shipment_order_id),
   KEY shipment_packaging_id (shipment_packaging_id),
   KEY shipment_location (shipment_location),
-  KEY shipment_parent_id (shipment_parent_id)
+  KEY shipment_parent_id (shipment_parent_id),
+  KEY shipment_tracking_due (shipment_shipping_provider(100),shipment_status(50),shipment_next_tracking_date_gmt)
 ) $collate;
 CREATE TABLE {$wpdb->prefix}woocommerce_stc_shipment_attachments (
   attachment_id bigint(20) unsigned NOT NULL auto_increment,

@@ -34,8 +34,10 @@ class ShippingProviderSuggestions extends \Vendidero\Shiptastic\Tests\Framework\
 		$this->set_base_country( 'US:NY' );
 
 		$suggested = Helper::instance()->get_suggested_shipping_providers();
-		$this->assertEquals( array( 'usps', 'fedex', 'dhl', 'lasership-ontrac' ), array_keys( $suggested ) );
-		$this->assertStringContainsString( '{tracking_id}', $suggested['usps']->get_default_tracking_url_placeholder() );
+		// USPS exists already in case the USPS integration is loaded (monorepo plugins/usps)
+		$expected = wc_stc_get_shipping_provider( 'usps' ) ? array( 'fedex', 'dhl', 'lasership-ontrac' ) : array( 'usps', 'fedex', 'dhl', 'lasership-ontrac' );
+		$this->assertEquals( $expected, array_keys( $suggested ) );
+		$this->assertStringContainsString( '{tracking_id}', $suggested['fedex']->get_default_tracking_url_placeholder() );
 
 		// Integrations limited to other countries (DHL Germany) are not offered
 		$this->assertArrayNotHasKey( 'deutsche_post', Helper::instance()->get_available_shipping_provider_integrations() );

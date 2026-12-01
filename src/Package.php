@@ -639,8 +639,10 @@ class Package {
 	}
 
 	public static function country_belongs_to_eu_customs_area( $country, $postcode = '' ) {
+		// WooCommerce loads its countries on init (e.g. updating providers during an early install).
 		$country            = wc_strtoupper( $country );
-		$eu_countries       = WC()->countries->get_european_union_countries();
+		$countries          = WC()->countries ? WC()->countries : new \WC_Countries();
+		$eu_countries       = $countries->get_european_union_countries();
 		$belongs            = false;
 		$postcode           = wc_normalize_postcode( $postcode );
 		$postcode_wildcards = wc_get_wildcard_postcodes( $postcode, $country );

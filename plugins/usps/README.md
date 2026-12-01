@@ -1,0 +1,1 @@
+# Shiptastic integration for USPS

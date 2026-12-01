@@ -837,6 +837,47 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 		return true;
 	}
 
+	/**
+	 * Fetches pickup locations with a (lower) request timeout as pickup locations are requested
+	 * while rendering, e.g. the checkout.
+	 *
+	 * @param array $address
+	 * @param array $query_args
+	 *
+	 * @return PickupLocation[]|null
+	 */
+	protected function fetch_pickup_locations_with_timeout( $address, $query_args = array() ) {
+		/**
+		 * Adjust the max HTTP request timeout (in seconds) used while fetching pickup locations.
+		 *
+		 * @param integer $timeout The timeout in seconds, 0 to keep the API default.
+		 * @param Auto $provider The shipping provider instance.
+		 */
+		$timeout = absint( apply_filters( 'woocommerce_shiptastic_pickup_locations_request_timeout', 10, $this ) );
+
+		if ( $timeout <= 0 ) {
+			return $this->fetch_pickup_locations( $address, $query_args );
+		}
+
+		$limit_timeout = function ( $args ) use ( $timeout ) {
+			if ( ! isset( $args['timeout'] ) || (float) $args['timeout'] > $timeout ) {
+				$args['timeout'] = $timeout;
+			}
+
+			return $args;
+		};
+
+		add_filter( 'http_request_args', $limit_timeout, 9999 );
+
+		try {
+			$pickup_locations = $this->fetch_pickup_locations( $address, $query_args );
+		} finally {
+			remove_filter( 'http_request_args', $limit_timeout, 9999 );
+		}
+
+		return $pickup_locations;
+	}
+
 	public function get_pickup_locations( $address, $query_args = array() ) {
 		$query_args           = $this->parse_pickup_location_query_args( $query_args );
 		$address              = $this->parse_pickup_location_address_args( $address );
@@ -852,7 +893,7 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 		}
 
 		if ( false === $pickup_location_data ) {
-			$pickup_locations = $this->fetch_pickup_locations( $address, $query_args );
+			$pickup_locations = $this->fetch_pickup_locations_with_timeout( $address, $query_args );
 
 			if ( ! is_null( $pickup_locations ) ) {
 				$transient_data = array_map(
@@ -872,6 +913,19 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 				set_transient( $cache_key, $transient_data, DAY_IN_SECONDS );
 			} else {
 				$pickup_locations = array();
+
+				/**
+				 * Briefly cache failed requests (e.g. API timeouts) to prevent each subsequent (page) request
+				 * from waiting for the API again.
+				 *
+				 * @param integer $duration The cache duration in seconds, 0 to disable caching of failed requests.
+				 * @param Auto $provider The shipping provider instance.
+				 */
+				$failed_cache_duration = absint( apply_filters( 'woocommerce_shiptastic_pickup_locations_failed_request_cache_duration', 10 * MINUTE_IN_SECONDS, $this ) );
+
+				if ( $failed_cache_duration > 0 ) {
+					set_transient( $cache_key, array(), $failed_cache_duration );
+				}
 			}
 		} else {
 			$pickup_locations = array_filter(
@@ -910,6 +964,16 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 
 	public function get_number_of_shipments_per_status_check( $type ) {
 		return 20;
+	}
+
+	/**
+	 * Returns the HTTP methods accepted by the remote shipment status (push) endpoint.
+	 * Some providers (e.g. DPD) push status updates as GET requests with URL parameters.
+	 *
+	 * @return string|string[]
+	 */
+	public function get_remote_shipment_status_push_methods() {
+		return \WP_REST_Server::EDITABLE;
 	}
 
 	public function enable_remote_shipment_status_update( $type ) {

@@ -36,9 +36,10 @@ rm -rf ./vendor/dvdoug/boxpacker/.*
 rm -rf ./vendor/dvdoug/boxpacker/.github/*
 
 # PHP 8.4 nullable fix (remove when updating to boxpacker 4.0.0)
-sed -i '' -e 's/__construct(BoxSorter /__construct(/g' vendor/dvdoug/boxpacker/src/BoxList.php
-sed -i '' -e 's/__construct(ItemSorter /__construct(/g' vendor/dvdoug/boxpacker/src/ItemList.php
-sed -i '' -e 's/__construct(PackedBoxSorter /__construct(/g' vendor/dvdoug/boxpacker/src/PackedBoxList.php
+sed -i.bak -e 's/__construct(BoxSorter /__construct(/g' vendor/dvdoug/boxpacker/src/BoxList.php
+sed -i.bak -e 's/__construct(ItemSorter /__construct(/g' vendor/dvdoug/boxpacker/src/ItemList.php
+sed -i.bak -e 's/__construct(PackedBoxSorter /__construct(/g' vendor/dvdoug/boxpacker/src/PackedBoxList.php
+rm -f vendor/dvdoug/boxpacker/src/*.bak
 
 rm -rf ./vendor/setasign/fpdf/doc/*
 rm -rf ./vendor/setasign/fpdf/tutorial/*

@@ -383,10 +383,20 @@ const StylingConfig = {
     ],
 };
 
+/**
+ * Plugins maintained within the monorepo (plugins/{plugin}) containing assets provide their own webpack config
+ * (plugins/{plugin}/webpack.config.js) building to plugins/{plugin}/build. See bin/plugin-info.php needs-build.
+ */
+const pluginConfigs = glob
+    .sync( './plugins/*/webpack.config.js' )
+    .map( ( configFile ) => require( path.resolve( __dirname, configFile ) ) )
+    .flat();
+
 module.exports = [
     StaticConfig,
     CoreConfig,
     MainConfig,
     FrontendConfig,
-    StylingConfig
+    StylingConfig,
+    ...pluginConfigs
 ];

@@ -11,6 +11,10 @@
     <exclude-pattern>*/build/*</exclude-pattern>
     <exclude-pattern>lib/</exclude-pattern>
     <exclude-pattern>*/release/*</exclude-pattern>
+    <!-- Monorepo plugins use their own ruleset, e.g. plugins/ups/phpcs.xml -->
+    <exclude-pattern type="relative">^plugins/*</exclude-pattern>
+    <!-- CLI scripts -->
+    <exclude-pattern type="relative">^bin/*</exclude-pattern>
 
     <!-- Show progress, show the error codes for each message (source). -->
     <arg value="ps" />

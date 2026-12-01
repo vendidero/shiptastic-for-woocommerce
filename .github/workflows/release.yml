@@ -1,0 +1,230 @@
+name: Release (GitHub)
+
+# Builds the plugin and creates a GitHub release (tag v<version> pointing to a build commit which
+# includes vendor/, build/ and i18n JSON files and has the composer.json version set to the release version)
+# with the distributable zip attached.
+# Does NOT touch wordpress.org - use the "Deploy to wordpress.org" workflow afterwards.
+#
+# Afterwards, the plugins maintained within the monorepo (plugins/*) whose current version has not been released yet
+# are released to their own repositories (see release-plugin.yml) - disable via the release_plugins input. Plugins are
+# NOT deployed to wordpress.org automatically, use the "Deploy to wordpress.org" workflow (plugin input) afterwards.
+#
+# Leave the version empty to release the current version (plugin header of the branch), in case that version
+# has not been released yet. Use force to replace an existing release/tag of the version - the existing release
+# and tag are only deleted after the new build succeeded.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, e.g. 5.1.8 (must match the plugin header) - leave empty to release the current version of the branch. Versions containing "-" are pre-releases.'
+        required: false
+        default: ''
+        type: string
+      branch:
+        description: 'Branch to release from'
+        required: true
+        default: 'master'
+        type: string
+      force:
+        description: 'Replace an existing GitHub release/tag of this version'
+        required: false
+        default: false
+        type: boolean
+      release_plugins:
+        description: 'Release the plugins (plugins/*) whose current version has not been released yet'
+        required: false
+        default: true
+        type: boolean
+
+run-name: Release ${{ inputs.version || 'current version' }} from ${{ inputs.branch }}${{ inputs.force && ' (force)' || '' }}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  PLUGIN_SLUG: shiptastic-for-woocommerce
+  VERSION: ${{ inputs.version }}
+  BRANCH: ${{ inputs.branch }}
+  FORCE: ${{ inputs.force }}
+  TERM: xterm
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.branch }}
+
+      - name: Check versions and tag
+        run: |
+          PLUGIN_VERSION=$(grep -i "^ \* Version:" "${PLUGIN_SLUG}.php" | awk '{print $NF}' | tr -d '\r')
+          README_STABLE=$(grep -i "^Stable tag:" readme.txt | awk '{print $NF}' | tr -d '\r')
+
+          if [ -z "$VERSION" ]; then
+            VERSION="$PLUGIN_VERSION"
+            echo "No version provided, using the current version ${VERSION} of ${BRANCH}."
+            echo "### Using current version ${VERSION} of ${BRANCH}" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "::error::Invalid version \"$VERSION\"."
+            exit 1
+          fi
+
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+
+          if [ "$PLUGIN_VERSION" != "$VERSION" ]; then
+            echo "::error::Version in ${PLUGIN_SLUG}.php is \"${PLUGIN_VERSION}\" but \"${VERSION}\" was requested."
+            exit 1
+          fi
+
+          if [ "$README_STABLE" != "$VERSION" ] && [ "$README_STABLE" != "trunk" ]; then
+            echo "::warning::Stable tag in readme.txt is \"${README_STABLE}\", not \"${VERSION}\"."
+          fi
+
+          if git ls-remote --exit-code --tags origin "refs/tags/v${VERSION}" > /dev/null; then
+            if [ "$FORCE" != "true" ]; then
+              echo "::error::Tag v${VERSION} already exists. Use force to replace it."
+              exit 1
+            fi
+
+            echo "::warning::Tag v${VERSION} already exists and will be replaced (force)."
+            echo "REPLACE_EXISTING=true" >> "$GITHUB_ENV"
+
+            if curl -sfI "https://plugins.svn.wordpress.org/${PLUGIN_SLUG}/tags/${VERSION}/" > /dev/null; then
+              echo "::warning::Version ${VERSION} has already been deployed to wordpress.org - the replaced GitHub release will differ from the wordpress.org version."
+            fi
+          fi
+
+      # Build with the lowest supported PHP version (matches config.platform.php in composer.json) so that
+      # composer scripts and autoloader generation run under the same version the dependencies are resolved for.
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '7.4'
+          tools: composer, wp-cli
+          coverage: none
+
+      # setup-php only warns in case a tool could not be installed - make sure WP-CLI (needed to generate the
+      # i18n JSON files) is available, otherwise install the official build (checksum verified).
+      - name: Setup WP-CLI
+        run: |
+          if ! command -v wp > /dev/null; then
+            echo "::warning::WP-CLI not available after setup-php, installing the official build."
+            curl -sSfL -o "${RUNNER_TEMP}/wp-cli.phar" https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+            EXPECTED=$(curl -sSfL https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar.sha512 | awk '{print $1}')
+            echo "${EXPECTED}  ${RUNNER_TEMP}/wp-cli.phar" | sha512sum -c -
+            chmod +x "${RUNNER_TEMP}/wp-cli.phar"
+            sudo mv "${RUNNER_TEMP}/wp-cli.phar" /usr/local/bin/wp
+          fi
+          wp --info
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Composer install
+        run: composer install --no-dev --no-interaction --prefer-dist
+        env:
+          COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ secrets.GITHUB_TOKEN }}"}}'
+
+      - name: JS build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Generate i18n JSON files
+        run: |
+          if ls i18n/languages/*.po > /dev/null 2>&1; then
+            wp i18n make-json --no-purge i18n/languages
+          fi
+
+      - name: Build distributable zip
+        run: |
+          # Built outside the workspace so that the build commit below does not pick it up.
+          mkdir -p "${RUNNER_TEMP}/dist/${PLUGIN_SLUG}"
+          rsync -r --delete --delete-excluded --exclude-from=.distignore ./ "${RUNNER_TEMP}/dist/${PLUGIN_SLUG}/"
+          (cd "${RUNNER_TEMP}/dist" && zip -qr "${RUNNER_TEMP}/${PLUGIN_SLUG}.zip" "${PLUGIN_SLUG}")
+          unzip -l "${RUNNER_TEMP}/${PLUGIN_SLUG}.zip" | tail -1
+
+      # Guards backwards compatibility: fails in case any shipped file (incl. vendor/)
+      # contains syntax unsupported by PHP 7.4.
+      - name: Lint shipped PHP files (PHP 7.4)
+        run: |
+          php -v | head -1
+          if find "${RUNNER_TEMP}/dist/${PLUGIN_SLUG}" -name '*.php' -print0 | xargs -0 -n 100 -P 4 php -l 2>&1 | grep -v '^No syntax errors'; then
+            echo "::error::PHP 7.4 syntax errors found in shipped files."
+            exit 1
+          fi
+
+      - name: Create build commit and tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -b "build/${VERSION}"
+
+          # composer.json ships a placeholder version (dev-main) - set the release version within the build commit,
+          # otherwise composer refuses to install the tag as its name conflicts with the composer.json version.
+          perl -i -pe 's/^(\s*"version":\s*)"[^"]*"/$1"$ENV{VERSION}"/' composer.json
+
+          git add --force build/. vendor/.
+          git add --force i18n/languages/.
+          git add .
+          git commit -m "Build ${VERSION}: add build/, vendor/ and i18n JSON files, set composer.json version" --no-verify
+
+          # Only remove the existing release/tag (force) now that the new build succeeded.
+          if [ "$REPLACE_EXISTING" = "true" ]; then
+            if gh release view "v${VERSION}" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+              gh release delete "v${VERSION}" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+            fi
+            if git ls-remote --exit-code --tags origin "refs/tags/v${VERSION}" > /dev/null; then
+              git push origin --delete "refs/tags/v${VERSION}"
+            fi
+          fi
+
+          git tag "v${VERSION}"
+          git push origin "refs/tags/v${VERSION}"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PRERELEASE=""
+          case "$VERSION" in
+            *-*) PRERELEASE="--prerelease" ;;
+          esac
+
+          gh release create "v${VERSION}" "${RUNNER_TEMP}/${PLUGIN_SLUG}.zip" \
+            --verify-tag \
+            --title "${VERSION}" \
+            --notes "Release of version ${VERSION}. See readme.txt for details." \
+            $PRERELEASE
+
+          {
+            echo "### Released v${VERSION} on GitHub"
+            echo
+            echo "Push it to wordpress.org via the **Deploy to wordpress.org** workflow (tag \`v${VERSION}\`)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  release_plugins:
+    name: Release plugins
+    needs: release
+    if: inputs.release_plugins
+    uses: ./.github/workflows/release-plugin.yml
+    with:
+      plugin: ''
+    # A called workflow only receives secrets passed by the caller - this includes the secrets of the
+    # "release" environment used by the called jobs (SHIPTASTIC_PLUGINS_RELEASE_TOKEN).
+    secrets: inherit
