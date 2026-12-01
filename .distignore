@@ -25,3 +25,5 @@ renovate.json
 tests/
 release/
 dist/
+# Plugins maintained within the monorepo are released separately (see .github/workflows/release-plugin.yml).
+/plugins/

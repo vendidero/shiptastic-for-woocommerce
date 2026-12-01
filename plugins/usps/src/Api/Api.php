@@ -1,0 +1,737 @@
+<?php
+
+namespace Vendidero\Shiptastic\USPS\Api;
+
+use Vendidero\Shiptastic\API\Response;
+use Vendidero\Shiptastic\API\REST;
+use Vendidero\Shiptastic\USPS\Label\Simple;
+use Vendidero\Shiptastic\USPS\Package;
+use Vendidero\Shiptastic\ShipmentError;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Client for the USPS APIs v3 (developer.usps.com).
+ *
+ * Authentication is a two-token flow:
+ * 1. an OAuth 2.0 client-credentials access token (see {@see OAuth}), sent as a Bearer token on every request, and
+ * 2. a short-lived Payment Authorization token obtained from the Payments API using the merchant's CRID / MID / EPS
+ *    account, sent in the X-Payment-Authorization-Token header on label operations.
+ *
+ * @see https://developers.usps.com/labelsv3 (Domestic Labels)
+ * @see https://developers.usps.com/internationallabelsv3 (International Labels)
+ * @see https://developers.usps.com/paymentsv3 (Payments)
+ */
+class Api extends REST {
+
+	/**
+	 * Transient holding the cached Payment Authorization token.
+	 */
+	const PAYMENT_TOKEN_TRANSIENT = 'woocommerce_stc_usps_payment_token';
+
+	public function get_title() {
+		return _x( 'USPS API', 'usps', 'shiptastic-integration-for-usps' );
+	}
+
+	public function get_name() {
+		return 'usps';
+	}
+
+	public function get_url() {
+		return $this->is_sandbox() ? 'https://apis-tem.usps.com' : 'https://apis.usps.com';
+	}
+
+	protected function get_auth_instance() {
+		return new OAuth( $this );
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Payment authorization
+	 * ------------------------------------------------------------------- */
+
+	/**
+	 * Returns a (cached) Payment Authorization token, fetching a fresh one when needed. The token pays for the labels
+	 * and must accompany every label operation in the X-Payment-Authorization-Token header.
+	 *
+	 * @param bool $force Force a fresh token, ignoring the cache.
+	 *
+	 * @return string|ShipmentError
+	 */
+	public function get_payment_token( $force = false ) {
+		if ( ! $force ) {
+			$cached = get_transient( self::PAYMENT_TOKEN_TRANSIENT . ( $this->is_sandbox() ? '_sandbox' : '' ) );
+
+			if ( ! empty( $cached ) ) {
+				return $cached;
+			}
+		}
+
+		$crid = Package::get_crid();
+		$mid  = Package::get_mid();
+
+		if ( empty( $crid ) || empty( $mid ) ) {
+			return new ShipmentError( 'usps_payment', _x( 'A CRID and MID are required to obtain a USPS payment authorization. Please configure them within the USPS settings.', 'usps', 'shiptastic-integration-for-usps' ) );
+		}
+
+		$role = array(
+			'CRID'          => $crid,
+			'MID'           => $mid,
+			'manifestMID'   => Package::get_manifest_mid(),
+			'accountType'   => Package::get_account_type(),
+			'accountNumber' => Package::get_account_number(),
+		);
+
+		$request = array(
+			'roles' => array(
+				array_merge( array( 'roleName' => 'PAYER' ), $role ),
+				array_merge( array( 'roleName' => 'LABEL_OWNER' ), $role ),
+			),
+		);
+
+		$response = $this->post( 'payments/v3/payment-authorization', apply_filters( 'woocommerce_shiptastic_usps_payment_authorization_request', $request, $this ) );
+
+		if ( $response->is_error() ) {
+			return $response->get_error();
+		}
+
+		$body  = $response->get_body();
+		$token = isset( $body['paymentAuthorizationToken'] ) ? $body['paymentAuthorizationToken'] : '';
+
+		if ( empty( $token ) ) {
+			return new ShipmentError( 'usps_payment', _x( 'USPS did not return a payment authorization token.', 'usps', 'shiptastic-integration-for-usps' ) );
+		}
+
+		/**
+		 * The token is valid for several hours; cache it conservatively and refetch on an authentication failure.
+		 */
+		set_transient( self::PAYMENT_TOKEN_TRANSIENT . ( $this->is_sandbox() ? '_sandbox' : '' ), $token, HOUR_IN_SECONDS );
+
+		return $token;
+	}
+
+	protected function invalidate_payment_token() {
+		delete_transient( self::PAYMENT_TOKEN_TRANSIENT );
+		delete_transient( self::PAYMENT_TOKEN_TRANSIENT . '_sandbox' );
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Labels
+	 * ------------------------------------------------------------------- */
+
+	/**
+	 * Create the label for a Shipment label object: imports the shipment, stores the returned tracking number and the
+	 * rendered label (PDF) on the label.
+	 *
+	 * @param Simple $label
+	 *
+	 * @return true|ShipmentError
+	 */
+	public function get_label( $label ) {
+		$shipment = $label->get_shipment();
+
+		if ( ! $shipment ) {
+			return new ShipmentError( 'usps_shipment', _x( 'Invalid shipment.', 'usps', 'shiptastic-integration-for-usps' ) );
+		}
+
+		$payment_token = $this->get_payment_token();
+
+		if ( is_a( $payment_token, '\Vendidero\Shiptastic\ShipmentError' ) ) {
+			return $payment_token;
+		}
+
+		$is_return     = 'return' === $label->get_type();
+		$is_intl       = $shipment->is_shipping_international();
+		$request       = $is_intl ? $this->build_international_request( $label ) : $this->build_domestic_request( $label );
+		$endpoint      = $is_intl ? 'international-labels/v3/international-label' : 'labels/v3/label';
+		$filter_suffix = $is_intl ? 'international' : 'domestic';
+
+		/**
+		 * Allow adjusting the label request before it is sent to USPS.
+		 *
+		 * @param array  $request The request body.
+		 * @param Simple $label   The label object.
+		 */
+		$request = apply_filters( "woocommerce_shiptastic_usps_{$filter_suffix}_label_request", $request, $label );
+
+		$response = $this->post(
+			$endpoint,
+			$request,
+			array(
+				'X-Payment-Authorization-Token' => $payment_token,
+				'Accept'                        => 'multipart/form-data',
+			)
+		);
+
+		/**
+		 * The cached payment token may have expired; refetch once and retry.
+		 */
+		if ( $response->is_error() && in_array( $response->get_code(), array( 401, 403 ), true ) ) {
+			$payment_token = $this->get_payment_token( true );
+
+			if ( ! is_a( $payment_token, '\Vendidero\Shiptastic\ShipmentError' ) ) {
+				$response = $this->post(
+					$endpoint,
+					$request,
+					array(
+						'X-Payment-Authorization-Token' => $payment_token,
+						'Accept'                        => 'multipart/form-data',
+					)
+				);
+			}
+		}
+
+		if ( $response->is_error() ) {
+			return $response->get_error();
+		}
+
+		$parsed = $this->parse_label_response( $response );
+
+		if ( is_a( $parsed, '\Vendidero\Shiptastic\ShipmentError' ) ) {
+			return $parsed;
+		}
+
+		$error    = new ShipmentError();
+		$metadata = $parsed['metadata'];
+
+		if ( ! empty( $metadata['trackingNumber'] ) ) {
+			$label->set_number( wc_clean( $metadata['trackingNumber'] ) );
+		}
+
+		$label->save();
+
+		if ( '' !== $parsed['image'] ) {
+			if ( ! $label->upload_label_file( $parsed['image'] ) ) {
+				$error->add_soft_error( 'upload', _x( 'Error while uploading the USPS label.', 'usps', 'shiptastic-integration-for-usps' ) );
+			}
+		} else {
+			$error->add( 'label', _x( 'The USPS API did not return a label.', 'usps', 'shiptastic-integration-for-usps' ) );
+		}
+
+		$label->save();
+
+		return $error->has_errors() ? $error : true;
+	}
+
+	/**
+	 * Build the request body for a domestic (US → US) label.
+	 *
+	 * @param Simple $label
+	 *
+	 * @return array
+	 */
+	protected function build_domestic_request( $label ) {
+		$shipment  = $label->get_shipment();
+		$is_return = 'return' === $label->get_type();
+		$provider  = $shipment->get_shipping_provider_instance();
+
+		// For returns, the merchant (sender) is the recipient and the customer is the sender.
+		$to_address   = $is_return ? $this->get_sender_address( $shipment ) : $this->get_recipient_address( $shipment );
+		$from_address = $is_return ? $this->get_recipient_address( $shipment ) : $this->get_sender_address( $shipment );
+
+		$printer = ( $provider && is_callable( array( $provider, 'get_printer_params' ) ) ) ? $provider->get_printer_params( $label->get_page_format() ) : array();
+		$printer = wp_parse_args(
+			$printer,
+			array(
+				'imageType' => 'PDF',
+				'labelType' => '4X6LABEL',
+			)
+		);
+
+		$package = array(
+			'mailClass'                    => $label->get_product_id() ? $label->get_product_id() : 'USPS_GROUND_ADVANTAGE',
+			'rateIndicator'                => $this->get_rate_indicator( $label ),
+			'processingCategory'           => apply_filters( 'woocommerce_shiptastic_usps_processing_category', 'MACHINABLE', $label ),
+			'destinationEntryFacilityType' => 'NONE',
+			'weightUOM'                    => 'lb',
+			'weight'                       => Package::to_lb( $label->get_weight() ),
+			'dimensionsUOM'                => 'in',
+			'length'                       => Package::to_in( $label->get_length() ),
+			'width'                        => Package::to_in( $label->get_width() ),
+			'height'                       => Package::to_in( $label->get_height() ),
+			'mailingDate'                  => $label->get_shipping_date() ? $label->get_shipping_date() : gmdate( 'Y-m-d' ),
+		);
+
+		$package = array_merge( $package, $this->get_services_payload( $label ) );
+
+		return array(
+			'imageInfo'          => array(
+				'imageType'       => $printer['imageType'],
+				'labelType'       => $printer['labelType'],
+				'receiptOption'   => 'NONE',
+				'suppressPostage' => false,
+				'returnLabel'     => $is_return,
+			),
+			'toAddress'          => $to_address,
+			'fromAddress'        => $from_address,
+			'packageDescription' => $this->clean_request( $package ),
+		);
+	}
+
+	/**
+	 * Build the request body for an international (US → abroad) label, including the customs form.
+	 *
+	 * @param Simple $label
+	 *
+	 * @return array
+	 */
+	protected function build_international_request( $label ) {
+		$shipment = $label->get_shipment();
+		$provider = $shipment->get_shipping_provider_instance();
+
+		$printer = ( $provider && is_callable( array( $provider, 'get_printer_params' ) ) ) ? $provider->get_printer_params( $label->get_page_format() ) : array();
+		$printer = wp_parse_args(
+			$printer,
+			array(
+				'imageType' => 'PDF',
+				'labelType' => '4X6LABEL',
+			)
+		);
+
+		$package = array(
+			'mailClass'          => $label->get_product_id() ? $label->get_product_id() : 'PRIORITY_MAIL_INTERNATIONAL',
+			'rateIndicator'      => $this->get_rate_indicator( $label ),
+			'processingCategory' => apply_filters( 'woocommerce_shiptastic_usps_processing_category', 'MACHINABLE', $label ),
+			'weightUOM'          => 'lb',
+			'weight'             => Package::to_lb( $label->get_weight() ),
+			'dimensionsUOM'      => 'in',
+			'length'             => Package::to_in( $label->get_length() ),
+			'width'              => Package::to_in( $label->get_width() ),
+			'height'             => Package::to_in( $label->get_height() ),
+			'mailingDate'        => $label->get_shipping_date() ? $label->get_shipping_date() : gmdate( 'Y-m-d' ),
+		);
+
+		$package = array_merge( $package, $this->get_services_payload( $label ) );
+
+		// International shipments need a non-delivery instruction (what USPS does if it cannot deliver).
+		$package['packageOptions'] = wp_parse_args(
+			isset( $package['packageOptions'] ) ? $package['packageOptions'] : array(),
+			array( 'nonDeliveryOption' => apply_filters( 'woocommerce_shiptastic_usps_non_delivery_option', 'RETURN', $label ) )
+		);
+
+		$sender_address = $this->get_sender_address( $shipment, true );
+
+		return array(
+			'imageInfo'          => array(
+				'imageType'     => $printer['imageType'],
+				'labelType'     => $printer['labelType'],
+				'receiptOption' => 'NONE',
+			),
+			'toAddress'          => $this->get_recipient_address( $shipment, true ),
+			'fromAddress'        => $sender_address,
+			'senderAddress'      => $sender_address,
+			'packageDescription' => $this->clean_request( $package ),
+			'customsForm'        => $this->build_customs_form( $shipment ),
+		);
+	}
+
+	/**
+	 * Translate the additional services selected on a label into the USPS packageDescription fields (extraServices and
+	 * packageOptions.packageValue for insured value).
+	 *
+	 * @param Simple $label
+	 *
+	 * @return array
+	 */
+	protected function get_services_payload( $label ) {
+		$payload  = array();
+		$provider = $label->get_shipment() ? $label->get_shipment()->get_shipping_provider_instance() : false;
+
+		if ( ! $provider || ! is_callable( array( $provider, 'get_service_code_map' ) ) ) {
+			return $payload;
+		}
+
+		$extra_services = array();
+
+		foreach ( $provider->get_service_code_map() as $service_id => $cfg ) {
+			if ( ! $label->has_service( $service_id ) ) {
+				continue;
+			}
+
+			if ( ! empty( $cfg['code'] ) ) {
+				$extra_services[] = (int) $cfg['code'];
+			}
+
+			// Insured value travels in packageOptions.packageValue.
+			if ( ! empty( $cfg['amount'] ) ) {
+				$amount = $label->get_service_prop( $service_id, 'amount' );
+
+				if ( '' !== (string) $amount ) {
+					$payload['packageOptions'] = array( 'packageValue' => (float) wc_format_decimal( $amount ) );
+				}
+			}
+		}
+
+		if ( ! empty( $extra_services ) ) {
+			$payload['extraServices'] = array_values( array_unique( $extra_services ) );
+		}
+
+		return $payload;
+	}
+
+	/**
+	 * @param Simple $label
+	 *
+	 * @return string The USPS rateIndicator (e.g. SP for single piece). Filterable per label.
+	 */
+	protected function get_rate_indicator( $label ) {
+		return apply_filters( 'woocommerce_shiptastic_usps_rate_indicator', 'SP', $label );
+	}
+
+	/**
+	 * @param \Vendidero\Shiptastic\Shipment $shipment
+	 * @param bool                           $international Whether to use the international address shape (country code).
+	 *
+	 * @return array
+	 */
+	protected function get_recipient_address( $shipment, $international = false ) {
+		$address = array(
+			'firm'             => $shipment->get_company(),
+			'firstName'        => $shipment->get_first_name(),
+			'lastName'         => $shipment->get_last_name(),
+			'streetAddress'    => $shipment->get_address_1(),
+			'secondaryAddress' => $shipment->get_address_2(),
+			'city'             => $shipment->get_city(),
+			'phone'            => $shipment->get_phone(),
+		);
+
+		if ( $international ) {
+			$address['province']             = $shipment->get_state();
+			$address['postalCode']           = $shipment->get_postcode();
+			$address['country']              = $this->get_country_name( $shipment->get_country() );
+			$address['countryISOAlpha2Code'] = $shipment->get_country();
+		} else {
+			$address['state']   = $shipment->get_state();
+			$address['ZIPCode'] = $shipment->get_postcode();
+		}
+
+		return $this->clean_request( $address );
+	}
+
+	/**
+	 * @param \Vendidero\Shiptastic\Shipment $shipment
+	 * @param bool                           $international
+	 *
+	 * @return array
+	 */
+	protected function get_sender_address( $shipment, $international = false ) {
+		$address = array(
+			'firm'             => $shipment->get_sender_company(),
+			'firstName'        => $shipment->get_sender_first_name(),
+			'lastName'         => $shipment->get_sender_last_name(),
+			'streetAddress'    => $shipment->get_sender_address_1(),
+			'secondaryAddress' => $shipment->get_sender_address_2(),
+			'city'             => $shipment->get_sender_city(),
+			'phone'            => $shipment->get_sender_phone(),
+		);
+
+		if ( $international ) {
+			$address['province']             = $shipment->get_sender_state();
+			$address['postalCode']           = $shipment->get_sender_postcode();
+			$address['country']              = $this->get_country_name( $shipment->get_sender_country() );
+			$address['countryISOAlpha2Code'] = $shipment->get_sender_country();
+		} else {
+			$address['state']   = $shipment->get_sender_state();
+			$address['ZIPCode'] = $shipment->get_sender_postcode();
+		}
+
+		return $this->clean_request( $address );
+	}
+
+	/**
+	 * @param string $country_code ISO 3166-1 alpha-2 country code.
+	 *
+	 * @return string The full English country name expected by the USPS international "country" field (the ISO code
+	 *                travels separately in countryISOAlpha2Code). Falls back to the code when no name is available.
+	 */
+	protected function get_country_name( $country_code ) {
+		if ( empty( $country_code ) ) {
+			return '';
+		}
+
+		$name = '';
+
+		// league/iso3166 gives the English short name regardless of the store locale (WooCommerce's own country list is
+		// translated, which USPS does not accept).
+		if ( class_exists( '\League\ISO3166\ISO3166' ) ) {
+			try {
+				$data = ( new \League\ISO3166\ISO3166() )->alpha2( $country_code );
+				$name = isset( $data['name'] ) ? $data['name'] : '';
+			} catch ( \Exception $e ) {
+				$name = '';
+			}
+		}
+
+		if ( '' === $name ) {
+			$name = $country_code;
+		}
+
+		/**
+		 * Filter the country name sent in the USPS international "country" field (the ISO code travels separately in
+		 * countryISOAlpha2Code).
+		 *
+		 * @param string $name         The resolved country name.
+		 * @param string $country_code The ISO 3166-1 alpha-2 code.
+		 */
+		return apply_filters( 'woocommerce_shiptastic_usps_country_name', $name, $country_code );
+	}
+
+	/**
+	 * Build the customs form (contents) for an international shipment from its items.
+	 *
+	 * @param \Vendidero\Shiptastic\Shipment $shipment
+	 *
+	 * @return array
+	 */
+	protected function build_customs_form( $shipment ) {
+		$base_country = Package::get_base_country();
+		$contents     = array();
+
+		foreach ( $shipment->get_items() as $item ) {
+			$qty      = max( 1, (int) $item->get_quantity() );
+			$per_unit = (float) $item->get_total() / $qty;
+			$name     = $item->get_customs_description() ? $item->get_customs_description() : $item->get_name();
+
+			$contents[] = $this->clean_request(
+				array(
+					'itemDescription' => mb_substr( (string) $name, 0, 60 ),
+					'itemQuantity'    => $qty,
+					'itemValue'       => (float) number_format( $per_unit, 2, '.', '' ),
+					'weightUOM'       => 'lb',
+					'itemWeight'      => $item->get_weight() ? Package::to_lb( $item->get_weight() ) : 0,
+					'HSTariffNumber'  => $item->get_hs_code(),
+					'countryofOrigin' => $item->get_manufacture_country() ? $item->get_manufacture_country() : $base_country,
+				)
+			);
+		}
+
+		return array(
+			/**
+			 * The customs content type. A webshop ships merchandise (sold goods).
+			 *
+			 * @param string                         $type     MERCHANDISE|GIFT|DOCUMENTS|SAMPLE|RETURN|OTHER.
+			 * @param \Vendidero\Shiptastic\Shipment $shipment The shipment.
+			 */
+			'customsContentType' => apply_filters( 'woocommerce_shiptastic_usps_customs_content_type', 'MERCHANDISE', $shipment ),
+			'contents'           => $contents,
+		);
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Cancel / refund
+	 * ------------------------------------------------------------------- */
+
+	/**
+	 * Cancel (refund) the shipment behind a label.
+	 *
+	 * @param Simple $label
+	 *
+	 * @return true|ShipmentError
+	 */
+	public function cancel_label( $label ) {
+		if ( ! $label->get_number() ) {
+			return true;
+		}
+
+		$shipment = $label->get_shipment();
+		$is_intl  = $shipment ? $shipment->is_shipping_international() : false;
+		$endpoint = ( $is_intl ? 'international-labels/v3/international-label/' : 'labels/v3/label/' ) . rawurlencode( $label->get_number() );
+
+		$response = $this->delete( $endpoint );
+
+		if ( $response->is_error() && 404 !== $response->get_code() ) {
+			return $response->get_error();
+		}
+
+		return true;
+	}
+
+	/**
+	 * Lightweight connectivity/credentials check: authenticate and obtain a payment authorization token.
+	 *
+	 * @return true|ShipmentError
+	 */
+	public function test_connection() {
+		$auth = $this->get_auth_api();
+
+		if ( ! $auth->is_connected() ) {
+			return new ShipmentError( 'usps_auth', _x( 'Please enter your USPS API consumer key and secret.', 'usps', 'shiptastic-integration-for-usps' ) );
+		}
+
+		$response = $auth->auth();
+
+		if ( $response->is_error() ) {
+			return $response->get_error();
+		}
+
+		$payment_token = $this->get_payment_token( true );
+
+		if ( is_a( $payment_token, '\Vendidero\Shiptastic\ShipmentError' ) ) {
+			return $payment_token;
+		}
+
+		return true;
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Helpers
+	 * ------------------------------------------------------------------- */
+
+	/**
+	 * Recursively remove empty (but not zero/false) values from a request array so USPS does not reject blank fields.
+	 *
+	 * @param array $request
+	 *
+	 * @return array
+	 */
+	protected function clean_request( $request ) {
+		foreach ( $request as $key => $value ) {
+			if ( is_array( $value ) ) {
+				$request[ $key ] = $this->clean_request( $value );
+
+				if ( empty( $request[ $key ] ) ) {
+					unset( $request[ $key ] );
+				}
+			} elseif ( '' === $value || null === $value ) {
+				unset( $request[ $key ] );
+			}
+		}
+
+		return $request;
+	}
+
+	/**
+	 * Parse a USPS label response. The label endpoints answer with multipart/form-data: a JSON "labelMetadata" part and
+	 * a binary (PDF/TIFF) "labelImage" part.
+	 *
+	 * @param Response $response
+	 *
+	 * @return array|ShipmentError array( 'metadata' => array, 'image' => binary ).
+	 */
+	protected function parse_label_response( $response ) {
+		$content_type = $this->get_response_content_type( $response );
+		$raw          = $response->get_body_raw();
+
+		// Some error responses or single-part answers come back as plain JSON.
+		if ( false === stripos( $content_type, 'multipart/' ) ) {
+			$body = json_decode( $raw, true );
+
+			if ( is_array( $body ) && isset( $body['trackingNumber'] ) ) {
+				$image = '';
+				if ( ! empty( $body['labelImage'] ) ) {
+					$image = base64_decode( $body['labelImage'] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+				}
+				return array(
+					'metadata' => $body,
+					'image'    => $image,
+				);
+			}
+
+			return new ShipmentError( 'usps_label_parse', _x( 'Unexpected USPS label response.', 'usps', 'shiptastic-integration-for-usps' ) );
+		}
+
+		if ( ! preg_match( '/boundary="?([^";]+)"?/i', $content_type, $matches ) ) {
+			return new ShipmentError( 'usps_label_parse', _x( 'Could not read the USPS label response.', 'usps', 'shiptastic-integration-for-usps' ) );
+		}
+
+		$boundary = $matches[1];
+		$parts    = explode( '--' . $boundary, $raw );
+		$result   = array(
+			'metadata' => array(),
+			'image'    => '',
+		);
+
+		foreach ( $parts as $part ) {
+			$part = ltrim( $part, "\r\n" );
+
+			if ( '' === $part || '--' === substr( $part, 0, 2 ) ) {
+				continue;
+			}
+
+			$segments = preg_split( "/\r\n\r\n/", $part, 2 );
+
+			if ( count( $segments ) < 2 ) {
+				continue;
+			}
+
+			list( $part_headers, $part_body ) = $segments;
+			$part_body                        = rtrim( $part_body, "\r\n" );
+
+			if ( false !== stripos( $part_headers, 'application/json' ) ) {
+				$result['metadata'] = json_decode( $part_body, true );
+			} else {
+				// The image part may be base64-encoded (Content-Transfer-Encoding: base64) or raw binary.
+				if ( false !== stripos( $part_headers, 'base64' ) ) {
+					$part_body = base64_decode( $part_body ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+				}
+
+				$result['image'] = $part_body;
+			}
+		}
+
+		return $result;
+	}
+
+	/**
+	 * @param Response $response
+	 *
+	 * @return string The response Content-Type header (case-insensitive lookup).
+	 */
+	protected function get_response_content_type( $response ) {
+		foreach ( $response->get_headers() as $key => $value ) {
+			if ( 'content-type' === strtolower( $key ) ) {
+				return is_array( $value ) ? (string) reset( $value ) : (string) $value;
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * USPS error responses are JSON with an "error" object: { "error": { "code", "message", "errors": [ { "detail" } ] } }.
+	 *
+	 * @param Response $response
+	 *
+	 * @return Response
+	 */
+	protected function parse_error( $response ) {
+		$error = new ShipmentError();
+		$body  = $response->get_body();
+		$code  = $response->get_code();
+
+		if ( isset( $body['error'] ) && is_array( $body['error'] ) ) {
+			$api_error = $body['error'];
+			$messages  = array();
+
+			if ( ! empty( $api_error['message'] ) ) {
+				$messages[] = $api_error['message'];
+			}
+
+			if ( ! empty( $api_error['errors'] ) && is_array( $api_error['errors'] ) ) {
+				foreach ( $api_error['errors'] as $detail ) {
+					if ( ! empty( $detail['detail'] ) ) {
+						$messages[] = $detail['detail'];
+					} elseif ( ! empty( $detail['title'] ) ) {
+						$messages[] = $detail['title'];
+					}
+				}
+			}
+
+			foreach ( array_unique( $messages ) as $message ) {
+				$error->add( isset( $api_error['code'] ) ? $api_error['code'] : $code, wp_kses_post( $message ) );
+			}
+		} elseif ( isset( $body['message'] ) ) {
+			$error->add( $code, wp_kses_post( $body['message'] ) );
+		} elseif ( isset( $body['error_description'] ) ) {
+			// OAuth-style error.
+			$error->add( $code, wp_kses_post( $body['error_description'] ) );
+		}
+
+		if ( ! $error->has_errors() ) {
+			$error->add( $code, _x( 'There was an unknown error calling the USPS API.', 'usps', 'shiptastic-integration-for-usps' ) );
+		}
+
+		$response->set_error( $error );
+
+		return $response;
+	}
+}

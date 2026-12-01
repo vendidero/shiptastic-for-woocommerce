@@ -2,6 +2,11 @@ name: Deploy to wordpress.org
 
 # Pushes an existing GitHub release (created by the "Release (GitHub)" workflow) to wordpress.org SVN.
 #
+# Plugins maintained within the monorepo (plugins/{plugin}) are deployed by passing the plugin input (e.g. ups): their
+# GitHub releases are created within the plugin repository (extra.shiptastic-plugin.repository) by the "Release Plugin"
+# workflow, the wordpress.org slug is read from extra.shiptastic-plugin.wporg-slug (see bin/plugin-info.php). Leave the
+# plugin input empty to deploy Shiptastic itself.
+#
 # Modes:
 #   release      - sync the release zip to trunk, copy trunk to tags/<version>, sync .wordpress-org/ to assets/
 #   tag-only     - only create tags/<version> from the release zip (e.g. backports), optionally bump the
@@ -13,7 +18,11 @@ name: Deploy to wordpress.org
 #
 # Leave the tag empty (release/tag-only mode) to deploy the latest GitHub release. The run fails in case that
 # release has already been deployed (tags/<version> exists in SVN). In assets-only mode an empty tag means the branch
-# the workflow is run from ("Use workflow from", usually master).
+# the workflow is run from ("Use workflow from", usually master) - for plugins plugins/{plugin}/.wordpress-org (and
+# readme.txt) of that branch are used.
+#
+# A new plugin needs to be submitted (and approved) via https://wordpress.org/plugins/developers/add/ before its first
+# deployment - upload the zip attached to its GitHub release.
 #
 # The SVN password is supplied per run (never stored in GitHub). It is read from the event payload and
 # masked before use. Workflow inputs are NOT secrets: they are kept with the run's event payload. Use a
@@ -24,6 +33,11 @@ name: Deploy to wordpress.org
 on:
   workflow_dispatch:
     inputs:
+      plugin:
+        description: 'Plugin to deploy (directory within plugins/, e.g. ups) - leave empty to deploy Shiptastic'
+        required: false
+        default: ''
+        type: string
       tag:
         description: 'Release tag, e.g. v5.1.8 - leave empty to deploy the latest GitHub release if not deployed yet (assets-only mode: tag or branch to take assets/readme from, empty = the branch selected above)'
         required: false
@@ -60,7 +74,7 @@ on:
 
 # Never reference the password input here or anywhere else in this file via ${{ }} expressions -
 # expressions are expanded into the logged step scripts before masking takes effect.
-run-name: Deploy ${{ inputs.tag || (inputs.mode == 'assets-only' && github.ref_name) || 'latest release' }} to wordpress.org (${{ inputs.mode }}${{ inputs.dry_run && ', dry run' || '' }})
+run-name: Deploy ${{ inputs.plugin && format('{0} ', inputs.plugin) || '' }}${{ inputs.tag || (inputs.mode == 'assets-only' && github.ref_name) || 'latest release' }} to wordpress.org (${{ inputs.mode }}${{ inputs.dry_run && ', dry run' || '' }})
 
 concurrency:
   group: wporg-deploy
@@ -70,10 +84,11 @@ permissions:
   contents: read
 
 env:
-  PLUGIN_SLUG: shiptastic-for-woocommerce
-  SVN_URL: https://plugins.svn.wordpress.org/shiptastic-for-woocommerce
   SVN_DIR: ${{ github.workspace }}/svn
   DIST_DIR: ${{ github.workspace }}/dist
+  # Checkout of the release (or branch) providing .wordpress-org/ and readme.txt.
+  SOURCE_ROOT: ${{ github.workspace }}/source
+  PLUGIN: ${{ inputs.plugin }}
   TAG: ${{ inputs.tag }}
   MODE: ${{ inputs.mode }}
   UPDATE_STABLE_TAG: ${{ inputs.update_stable_tag }}
@@ -82,11 +97,64 @@ env:
   SVN_USERNAME: ${{ vars.SVN_USERNAME }}
 
 jobs:
+  resolve:
+    name: Resolve plugin
+    runs-on: ubuntu-latest
+    outputs:
+      slug: ${{ steps.resolve.outputs.slug }}
+      repository: ${{ steps.resolve.outputs.repository }}
+      main_file: ${{ steps.resolve.outputs.main_file }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            /bin/plugin-info.php
+            /plugins/*/composer.json
+          sparse-checkout-cone-mode: false
+
+      - name: Resolve slug and repository
+        id: resolve
+        run: |
+          if [ -z "$PLUGIN" ]; then
+            {
+              echo "slug=shiptastic-for-woocommerce"
+              echo "repository=${GITHUB_REPOSITORY}"
+              echo "main_file=shiptastic-for-woocommerce.php"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! [[ "$PLUGIN" =~ ^[a-z0-9_-]+$ ]] || ! php bin/plugin-info.php "$PLUGIN" > /dev/null; then
+            echo "::error::Unknown plugin $PLUGIN."
+            exit 1
+          fi
+
+          SLUG=$(php bin/plugin-info.php "$PLUGIN" wporg-slug)
+
+          if [ -z "$SLUG" ]; then
+            echo "::error::$PLUGIN is not available on wordpress.org (missing extra.shiptastic-plugin.wporg-slug within plugins/$PLUGIN/composer.json)."
+            exit 1
+          fi
+
+          {
+            echo "slug=$SLUG"
+            echo "repository=$(php bin/plugin-info.php "$PLUGIN" repository)"
+            echo "main_file=$(php bin/plugin-info.php "$PLUGIN" main-file)"
+          } >> "$GITHUB_OUTPUT"
+
   deploy:
+    needs: resolve
     runs-on: ubuntu-latest
     environment:
       name: wordpress-org
-      url: https://wordpress.org/plugins/shiptastic-for-woocommerce/
+      url: https://wordpress.org/plugins/${{ needs.resolve.outputs.slug }}/
+    env:
+      PLUGIN_SLUG: ${{ needs.resolve.outputs.slug }}
+      PLUGIN_MAIN_FILE: ${{ needs.resolve.outputs.main_file }}
+      SVN_URL: https://plugins.svn.wordpress.org/${{ needs.resolve.outputs.slug }}
+      # Repository containing the GitHub release: the monorepo (Shiptastic) or the plugin repository.
+      RELEASE_REPOSITORY: ${{ needs.resolve.outputs.repository }}
     steps:
       # Must stay the first step: masks the password for all following log output.
       - name: Mask SVN password
@@ -117,15 +185,24 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # Repository (and sub directory) providing .wordpress-org/ and readme.txt: the release repository by default.
+          SOURCE_REPOSITORY="$RELEASE_REPOSITORY"
+          SOURCE_SUBDIR=""
+
           if [ -z "$TAG" ]; then
             if [ "$MODE" = "assets-only" ]; then
               TAG="$GITHUB_REF_NAME"
               echo "TAG=${TAG}" >> "$GITHUB_ENV"
-              echo "No tag provided, using assets/readme from ${TAG}."
-              echo "### Using assets/readme from ${TAG}" >> "$GITHUB_STEP_SUMMARY"
+              # Use the monorepo branch the workflow is run from - for plugins the plugin directory within the monorepo.
+              SOURCE_REPOSITORY="$GITHUB_REPOSITORY"
+              if [ -n "$PLUGIN" ]; then
+                SOURCE_SUBDIR="/plugins/${PLUGIN}"
+              fi
+              echo "No tag provided, using assets/readme from ${TAG}${SOURCE_SUBDIR}."
+              echo "### Using assets/readme from ${TAG}${SOURCE_SUBDIR}" >> "$GITHUB_STEP_SUMMARY"
             else
               # Latest published release (drafts and pre-releases are ignored).
-              TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq '.tagName' 2> /dev/null || true)
+              TAG=$(gh release view --repo "$RELEASE_REPOSITORY" --json tagName --jq '.tagName' 2> /dev/null || true)
 
               if [ -z "$TAG" ]; then
                 echo "::error::No tag provided and no GitHub release found."
@@ -139,10 +216,18 @@ jobs:
                 exit 1
               fi
 
-              echo "No tag provided, using the latest GitHub release ${TAG}."
-              echo "### Using latest GitHub release ${TAG}" >> "$GITHUB_STEP_SUMMARY"
+              echo "No tag provided, using the latest GitHub release ${TAG} of ${RELEASE_REPOSITORY}."
+              echo "### Using latest GitHub release ${TAG} of ${RELEASE_REPOSITORY}" >> "$GITHUB_STEP_SUMMARY"
             fi
           fi
+
+          {
+            echo "SOURCE_REPOSITORY=${SOURCE_REPOSITORY}"
+            echo "SOURCE_SUBDIR=${SOURCE_SUBDIR}"
+            echo "SOURCE_DIR=${SOURCE_ROOT}${SOURCE_SUBDIR}"
+            # The release zip is named after the release repository and contains a directory of the same name.
+            echo "ZIP_NAME=${RELEASE_REPOSITORY#*/}"
+          } >> "$GITHUB_ENV"
 
           if [ "$MODE" = "assets-only" ]; then
             if ! printf '%s' "$TAG" | grep -Eq '^[A-Za-z0-9._/-]+$'; then
@@ -159,13 +244,16 @@ jobs:
             echo "TAG=v${VERSION}" >> "$GITHUB_ENV"
           fi
 
+      # Plugin repositories available on wordpress.org are public - the default token is sufficient to read them.
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          repository: ${{ env.SOURCE_REPOSITORY }}
           ref: ${{ env.TAG }}
+          path: source
           sparse-checkout: |
-            /.wordpress-org/
-            /readme.txt
+            ${{ env.SOURCE_SUBDIR }}/.wordpress-org/
+            ${{ env.SOURCE_SUBDIR }}/readme.txt
           sparse-checkout-cone-mode: false
 
       - name: Download release zip
@@ -173,11 +261,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "${PLUGIN_SLUG}.zip" --dir "$RUNNER_TEMP"
+          gh release download "$TAG" --repo "$RELEASE_REPOSITORY" --pattern "${ZIP_NAME}.zip" --dir "$RUNNER_TEMP"
           mkdir -p "$DIST_DIR"
-          unzip -q "${RUNNER_TEMP}/${PLUGIN_SLUG}.zip" -d "$DIST_DIR"
+          unzip -q "${RUNNER_TEMP}/${ZIP_NAME}.zip" -d "$DIST_DIR"
 
-          ZIP_VERSION=$(grep -i "^ \* Version:" "${DIST_DIR}/${PLUGIN_SLUG}/${PLUGIN_SLUG}.php" | awk '{print $NF}' | tr -d '\r')
+          ZIP_VERSION=$(grep -i "^ \* Version:" "${DIST_DIR}/${ZIP_NAME}/${PLUGIN_MAIN_FILE}" | awk '{print $NF}' | tr -d '\r')
           if [ "$ZIP_VERSION" != "$VERSION" ]; then
             echo "::error::Release zip contains version \"${ZIP_VERSION}\", expected \"${VERSION}\"."
             exit 1
@@ -208,11 +296,11 @@ jobs:
           }
 
           sync_assets() {
-            if [ ! -d "${GITHUB_WORKSPACE}/.wordpress-org" ]; then
+            if [ ! -d "${SOURCE_DIR}/.wordpress-org" ]; then
               echo "No .wordpress-org directory found, skipping assets."
               return
             fi
-            rsync -rc --delete "${GITHUB_WORKSPACE}/.wordpress-org/" assets/
+            rsync -rc --delete "${SOURCE_DIR}/.wordpress-org/" assets/
             svn_sync assets
 
             set_mime() {
@@ -232,7 +320,7 @@ jobs:
 
           case "$MODE" in
             release)
-              rsync -rc --delete "${DIST_DIR}/${PLUGIN_SLUG}/" trunk/
+              rsync -rc --delete "${DIST_DIR}/${ZIP_NAME}/" trunk/
               svn_sync trunk
               svn cp --quiet trunk "tags/${VERSION}"
               sync_assets
@@ -240,7 +328,7 @@ jobs:
               ;;
             tag-only)
               mkdir "tags/${VERSION}"
-              rsync -rc "${DIST_DIR}/${PLUGIN_SLUG}/" "tags/${VERSION}/"
+              rsync -rc "${DIST_DIR}/${ZIP_NAME}/" "tags/${VERSION}/"
               svn add --force --no-ignore --quiet "tags/${VERSION}"
               if [ "$UPDATE_STABLE_TAG" = "true" ]; then
                 perl -i -pe "s/^Stable tag: .*/Stable tag: ${VERSION}/i" trunk/readme.txt
@@ -252,15 +340,15 @@ jobs:
               COMMIT_MSG="Update assets."
               if [ "$SYNC_README" = "true" ]; then
                 STABLE=$(current_stable_tag)
-                NEW_STABLE=$(grep -i "^Stable tag:" "${GITHUB_WORKSPACE}/readme.txt" | awk '{print $NF}' | tr -d '\r')
+                NEW_STABLE=$(grep -i "^Stable tag:" "${SOURCE_DIR}/readme.txt" | awk '{print $NF}' | tr -d '\r')
                 if [ "$STABLE" != "$NEW_STABLE" ]; then
                   echo "::error::readme.txt of ${TAG} has Stable tag \"${NEW_STABLE}\" but SVN has \"${STABLE}\". Deploy a release instead."
                   exit 1
                 fi
-                cp "${GITHUB_WORKSPACE}/readme.txt" trunk/readme.txt
+                cp "${SOURCE_DIR}/readme.txt" trunk/readme.txt
                 if [ "$STABLE" != "trunk" ] && svn info "${SVN_URL}/tags/${STABLE}" > /dev/null 2>&1; then
                   svn update --quiet --set-depth files "tags/${STABLE}"
-                  cp "${GITHUB_WORKSPACE}/readme.txt" "tags/${STABLE}/readme.txt"
+                  cp "${SOURCE_DIR}/readme.txt" "tags/${STABLE}/readme.txt"
                 fi
                 COMMIT_MSG="Update readme and assets."
               fi

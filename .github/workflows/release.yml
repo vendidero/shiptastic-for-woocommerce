@@ -5,6 +5,10 @@ name: Release (GitHub)
 # with the distributable zip attached.
 # Does NOT touch wordpress.org - use the "Deploy to wordpress.org" workflow afterwards.
 #
+# Afterwards, the plugins maintained within the monorepo (plugins/*) whose current version has not been released yet
+# are released to their own repositories (see release-plugin.yml) - disable via the release_plugins input. Plugins are
+# NOT deployed to wordpress.org automatically, use the "Deploy to wordpress.org" workflow (plugin input) afterwards.
+#
 # Leave the version empty to release the current version (plugin header of the branch), in case that version
 # has not been released yet. Use force to replace an existing release/tag of the version - the existing release
 # and tag are only deleted after the new build succeeded.
@@ -26,6 +30,11 @@ on:
         description: 'Replace an existing GitHub release/tag of this version'
         required: false
         default: false
+        type: boolean
+      release_plugins:
+        description: 'Release the plugins (plugins/*) whose current version has not been released yet'
+        required: false
+        default: true
         type: boolean
 
 run-name: Release ${{ inputs.version || 'current version' }} from ${{ inputs.branch }}${{ inputs.force && ' (force)' || '' }}
@@ -208,3 +217,14 @@ jobs:
             echo
             echo "Push it to wordpress.org via the **Deploy to wordpress.org** workflow (tag \`v${VERSION}\`)."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  release_plugins:
+    name: Release plugins
+    needs: release
+    if: inputs.release_plugins
+    uses: ./.github/workflows/release-plugin.yml
+    with:
+      plugin: ''
+    # A called workflow only receives secrets passed by the caller - this includes the secrets of the
+    # "release" environment used by the called jobs (SHIPTASTIC_PLUGINS_RELEASE_TOKEN).
+    secrets: inherit

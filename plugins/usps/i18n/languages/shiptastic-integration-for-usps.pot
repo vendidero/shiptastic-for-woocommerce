@@ -1,0 +1,305 @@
+# Copyright (C) 2026 vendidero
+# This file is distributed under the GPLv3.
+msgid ""
+msgstr ""
+"Project-Id-Version: Shiptastic integration for USPS 1.0.0\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/shiptastic-integration-for-usps\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"POT-Creation-Date: 2026-12-01T09:44:56+00:00\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"X-Generator: WP-CLI 2.12.0\n"
+
+#. Plugin Name of the plugin
+#: shiptastic-integration-for-usps.php
+msgid "Shiptastic integration for USPS"
+msgstr ""
+
+#. Plugin URI of the plugin
+#: shiptastic-integration-for-usps.php
+msgid "https://vendidero.com/doc/shiptastic/integrate-with-usps"
+msgstr ""
+
+#. Description of the plugin
+#: shiptastic-integration-for-usps.php
+msgid "Seamlessly integrate USPS with Shiptastic and create labels from within your admin dashboard."
+msgstr ""
+
+#. Author of the plugin
+#: shiptastic-integration-for-usps.php
+msgid "vendidero"
+msgstr ""
+
+#. Author URI of the plugin
+#: shiptastic-integration-for-usps.php
+msgid "https://vendidero.com"
+msgstr ""
+
+#: src/Api/Api.php:33
+msgctxt "usps"
+msgid "USPS API"
+msgstr ""
+
+#: src/Api/Api.php:73
+msgctxt "usps"
+msgid "A CRID and MID are required to obtain a USPS payment authorization. Please configure them within the USPS settings."
+msgstr ""
+
+#: src/Api/Api.php:101
+msgctxt "usps"
+msgid "USPS did not return a payment authorization token."
+msgstr ""
+
+#: src/Api/Api.php:133
+msgctxt "usps"
+msgid "Invalid shipment."
+msgstr ""
+
+#: src/Api/Api.php:204
+msgctxt "usps"
+msgid "Error while uploading the USPS label."
+msgstr ""
+
+#: src/Api/Api.php:207
+msgctxt "usps"
+msgid "The USPS API did not return a label."
+msgstr ""
+
+#: src/Api/Api.php:557
+msgctxt "usps"
+msgid "Please enter your USPS API consumer key and secret."
+msgstr ""
+
+#: src/Api/Api.php:629
+msgctxt "usps"
+msgid "Unexpected USPS label response."
+msgstr ""
+
+#: src/Api/Api.php:633
+msgctxt "usps"
+msgid "Could not read the USPS label response."
+msgstr ""
+
+#: src/Api/Api.php:730
+msgctxt "usps"
+msgid "There was an unknown error calling the USPS API."
+msgstr ""
+
+#: src/Api/OAuth.php:59
+msgctxt "usps"
+msgid "Error while authenticating with USPS."
+msgstr ""
+
+#: src/ShippingProvider/Services/Insurance.php:21
+#: src/ShippingProvider/USPS.php:174
+msgctxt "usps"
+msgid "Insurance"
+msgstr ""
+
+#: src/ShippingProvider/Services/Insurance.php:53
+msgctxt "usps"
+msgid "Insured value"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:14
+msgctxt "usps"
+msgid "USPS"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:22
+msgctxt "usps"
+msgid "Create USPS labels and return labels conveniently."
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:56
+msgctxt "usps"
+msgid "Reference"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:57
+msgctxt "usps"
+msgid "Shipment {shipment_number}"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:69
+msgctxt "usps"
+msgid "4\" × 6\" label (PDF)"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:70
+msgctxt "usps"
+msgid "4\" × 6\" label (TIFF)"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:103
+msgctxt "usps"
+msgid "USPS Ground Advantage"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:104
+msgctxt "usps"
+msgid "Priority Mail"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:105
+msgctxt "usps"
+msgid "Priority Mail Express"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:106
+msgctxt "usps"
+msgid "First-Class Package Service"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:107
+msgctxt "usps"
+msgid "Parcel Select"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:108
+msgctxt "usps"
+msgid "Media Mail"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:109
+msgctxt "usps"
+msgid "Library Mail"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:125
+msgctxt "usps"
+msgid "Priority Mail Express International"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:126
+msgctxt "usps"
+msgid "Priority Mail International"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:127
+msgctxt "usps"
+msgid "First-Class Package International Service"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:143
+msgctxt "usps"
+msgid "USPS Ground Advantage Return"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:144
+msgctxt "usps"
+msgid "Priority Mail Return Service"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:145
+msgctxt "usps"
+msgid "First-Class Package Return Service"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:179
+msgctxt "usps"
+msgid "Signature confirmation"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:183
+msgctxt "usps"
+msgid "Adult signature required"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:187
+msgctxt "usps"
+msgid "Return receipt"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:247
+msgctxt "usps"
+msgid "Sandbox"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:248
+msgctxt "usps"
+msgid "Use the USPS test environment (apis-tem.usps.com)."
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:249
+msgctxt "usps"
+msgid "Enable while testing. Labels created in the test environment are not valid for shipping."
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:256
+msgctxt "usps"
+msgid "Consumer key"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:258
+msgctxt "usps"
+msgid "Your USPS app consumer key. Create an app at developer.usps.com and request access to the Payments, Domestic Labels and International Labels APIs."
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:265
+msgctxt "usps"
+msgid "Consumer secret"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:273
+msgctxt "usps"
+msgid "CRID"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:275
+msgctxt "usps"
+msgid "Your Customer Registration ID from the Business Customer Gateway."
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:281
+msgctxt "usps"
+msgid "MID"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:283
+msgctxt "usps"
+msgid "Your Mailer ID from the Business Customer Gateway."
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:289
+msgctxt "usps"
+msgid "Manifest MID"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:291
+msgctxt "usps"
+msgid "Optional. The Mailer ID used to manifest the shipment in the payment authorization. Leave empty to use the MID above."
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:297
+msgctxt "usps"
+msgid "Account type"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:303
+msgctxt "usps"
+msgid "Enterprise Payment System (EPS)"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:304
+msgctxt "usps"
+msgid "Permit"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:308
+msgctxt "usps"
+msgid "Account number"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:310
+msgctxt "usps"
+msgid "Your EPS account number (or permit number) used to pay for the labels."
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:333
+msgctxt "help-url"
+msgid "https://vendidero.com/doc/shiptastic/integrate-with-usps"
+msgstr ""

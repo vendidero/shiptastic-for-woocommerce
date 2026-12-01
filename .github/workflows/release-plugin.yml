@@ -1,0 +1,453 @@
+---
+name: Release Plugin
+# Publishes a plugin maintained within the monorepo (plugins/{plugin}, e.g. plugins/ups) to its own repository as a
+# standalone plugin and creates a GitHub release there, including the compiled /build directory (in case the plugin
+# contains assets, see plugins/{plugin}/webpack.config.js) and - in case a plugin requires runtime packages, e.g. the
+# Jetpack autoloader - the /vendor directory. The standalone plugin keeps its own text domain and translation files.
+#
+# The distributable plugin zip ({repository name}.zip, files excluded via .distignore) is attached to the release. Plugins
+# available on wordpress.org (extra.shiptastic-plugin.wporg-slug) are deployed from that zip afterwards via the
+# "Deploy to wordpress.org" workflow (plugin input) - this workflow does NOT touch wordpress.org.
+#
+# Repository, branch, Package file, main plugin file, text domain and wordpress.org slug are declared within
+# plugins/{plugin}/composer.json (extra.shiptastic-plugin), see bin/plugin-info.php.
+#
+# Can be triggered manually (plugin-only release) or is called by the main release workflow (Release (GitHub))
+# to release all plugins whose version has been bumped.
+#
+# In case no plugin is passed, all plugins that need an update are released: plugins whose current version (Package.php)
+# is newer than their latest release. Combined with the force option, plugins whose current version has already been
+# released are rebuilt too (a release is kept in case its sources did not change). The version input is not
+# supported while releasing all plugins - bump the plugin versions (bin/bump-plugin-version.sh) beforehand.
+#
+# The force option rebuilds an already released version: the existing release (and tag) within the plugin repository
+# is deleted and a new one is created from the current sources. The force option is ignored in case the sources did not
+# change since the existing release.
+#
+# Requires the "release" environment (Settings > Environments) containing the SHIPTASTIC_PLUGINS_RELEASE_TOKEN
+# secret: a token with contents (read & write) access to the plugin repositories. The default GITHUB_TOKEN cannot
+# push to other repositories. The job below reads the secret from its own environment. When called by the main
+# release workflow, the caller must use `secrets: inherit` - otherwise called workflows receive no secrets at all.
+on:
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: 'Plugin to release (directory within plugins/, e.g. ups). Leave empty to release all plugins whose current version has not been released yet.'
+        required: false
+        default: ''
+      versionName:
+        description: 'Plugin version (falls back to the current version in case it has not been released yet (or force is set), otherwise to the next version available)'
+        required: false
+      force:
+        description: 'Force: rebuild a version that has already been released (deletes the existing release and tag and creates a new one)'
+        required: false
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      plugin:
+        description: 'Plugin to release (directory within plugins/). Leave empty to release all plugins whose current version has not been released yet.'
+        required: false
+        type: string
+        default: ''
+      version:
+        description: 'Version to release (must already be set in the plugin Package.php). Single plugin only.'
+        required: false
+        type: string
+        default: ''
+      force:
+        description: 'Rebuild the version in case it has already been released (deletes the existing release and tag)'
+        required: false
+        type: boolean
+        default: false
+run-name: Release ${{ inputs.plugin || 'all plugins that need an update' }}${{ inputs.versionName && format(' {0}', inputs.versionName) || '' }}${{ inputs.force && ' (force)' || '' }}
+permissions:
+  contents: write
+jobs:
+  resolve_plugins:
+    name: Resolve plugins
+    runs-on: ubuntu-latest
+    # Reads SHIPTASTIC_PLUGINS_RELEASE_TOKEN from the "release" environment to look up the latest plugin releases.
+    environment: release
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Resolve the plugin(s) to release
+        id: resolve
+        env:
+          GH_TOKEN: ${{ secrets.SHIPTASTIC_PLUGINS_RELEASE_TOKEN }}
+          PLUGIN: ${{ inputs.plugin }}
+          CALLED_VERSION: ${{ inputs.version }}
+          REQUESTED_VERSION: ${{ inputs.versionName }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          if [ -n "$PLUGIN" ]; then
+            if ! [[ "$PLUGIN" =~ ^[a-z0-9_-]+$ ]] || ! php bin/plugin-info.php "$PLUGIN" > /dev/null; then
+              echo "::error::Unknown plugin $PLUGIN."
+              exit 1
+            fi
+
+            if [ -n "$CALLED_VERSION" ] && ! [[ "$CALLED_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Invalid version $CALLED_VERSION."
+              exit 1
+            fi
+
+            echo "matrix=[{\"plugin\":\"$PLUGIN\",\"version\":\"$CALLED_VERSION\"}]" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # No plugin passed: release all plugins whose current version is newer than their latest release.
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::SHIPTASTIC_PLUGINS_RELEASE_TOKEN is not available. Add it as a secret to the \"release\" environment (Settings > Environments > release) of this repository."
+            exit 1
+          fi
+
+          if [ -n "$CALLED_VERSION" ] || [ -n "$REQUESTED_VERSION" ]; then
+            echo "::error::A version can only be passed while releasing a single plugin. Bump the plugin versions (bin/bump-plugin-version.sh) beforehand or pass the plugin to release."
+            exit 1
+          fi
+
+          MATRIX="["
+
+          for PLUGIN in $(php bin/plugin-info.php --list); do
+            PACKAGE_FILE="plugins/$PLUGIN/$(php bin/plugin-info.php "$PLUGIN" package-file)"
+            REPOSITORY=$(php bin/plugin-info.php "$PLUGIN" repository)
+
+            if [ ! -f "$PACKAGE_FILE" ]; then
+              echo "Skipping $PLUGIN -> $PACKAGE_FILE not found"
+              continue
+            fi
+
+            # Plugins without a (reachable) repository are not published yet - pass the plugin explicitly to release it.
+            if ! gh api "repos/$REPOSITORY" > /dev/null 2>&1; then
+              echo "::warning::$PLUGIN: repository $REPOSITORY not found (or not accessible via the release token) - skipping."
+              continue
+            fi
+
+            CURRENT=$(perl -ne 'print $1 while /^\s*const\sVERSION\s=\s'\''(\d+\.\d+\.\d+)/sg' "$PACKAGE_FILE")
+            LAST_TAG=$(gh release view --repo "$REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+            LAST_VERSION=$(sed 's/[^0-9.]//g' <<< "$LAST_TAG")
+            if [ -z "$LAST_VERSION" ]; then
+              LAST_VERSION="0.0.0"
+            fi
+
+            NEWEST=$(printf "%s\n%s" "$CURRENT" "$LAST_VERSION" | sort -V -r | head -1)
+
+            if [ -n "$CURRENT" ] && [ "$CURRENT" == "$LAST_VERSION" ] && [ "$FORCE" == "true" ]; then
+              echo "$PLUGIN: $CURRENT (latest release $LAST_VERSION) -> force rebuild"
+            elif [ -n "$CURRENT" ] && [ "$CURRENT" != "$LAST_VERSION" ] && [ "$NEWEST" == "$CURRENT" ]; then
+              echo "$PLUGIN: $CURRENT (latest release $LAST_VERSION) -> releasing"
+            else
+              echo "$PLUGIN: $CURRENT (latest release $LAST_VERSION) -> unchanged, skipping"
+              continue
+            fi
+
+            [ "$MATRIX" != "[" ] && MATRIX="$MATRIX,"
+            MATRIX="$MATRIX{\"plugin\":\"$PLUGIN\",\"version\":\"$CURRENT\"}"
+          done
+
+          MATRIX="$MATRIX]"
+
+          if [ "$MATRIX" == "[]" ]; then
+            echo "::notice::No plugin needs an update: the current versions of all plugins have already been released."
+          fi
+
+          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+  release_plugin:
+    name: Create release for ${{ matrix.plugin }}
+    needs: resolve_plugins
+    if: needs.resolve_plugins.outputs.matrix != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.resolve_plugins.outputs.matrix) }}
+    runs-on: ubuntu-latest
+    environment: release
+    env:
+      GH_TOKEN: ${{ secrets.SHIPTASTIC_PLUGINS_RELEASE_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Initialize mandatory git config
+        run: |
+          git config --global user.name "GitHub Actions"
+          git config --global user.email noreply@github.com
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '7.4'
+          tools: composer
+      - name: Resolve plugin
+        env:
+          PLUGIN: ${{ matrix.plugin }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::SHIPTASTIC_PLUGINS_RELEASE_TOKEN is not available. Add it as a secret to the \"release\" environment (Settings > Environments > release) of this repository."
+            exit 1
+          fi
+
+          if ! [[ "$PLUGIN" =~ ^[a-z0-9_-]+$ ]] || ! php bin/plugin-info.php "$PLUGIN" > /dev/null; then
+            echo "::error::Unknown plugin $PLUGIN."
+            exit 1
+          fi
+
+          {
+            echo "PLUGIN=$PLUGIN"
+            echo "PLUGIN_DIR=plugins/$PLUGIN"
+            echo "PLUGIN_PACKAGE_FILE=plugins/$PLUGIN/$(php bin/plugin-info.php "$PLUGIN" package-file)"
+            echo "PLUGIN_REPO=$(php bin/plugin-info.php "$PLUGIN" repository)"
+            echo "PLUGIN_REPO_BRANCH=$(php bin/plugin-info.php "$PLUGIN" branch)"
+            echo "PLUGIN_NEEDS_VENDOR=$(php bin/plugin-info.php "$PLUGIN" needs-vendor)"
+            echo "PLUGIN_NEEDS_BUILD=$(php bin/plugin-info.php "$PLUGIN" needs-build)"
+            echo "PLUGIN_MAIN_FILE=$(php bin/plugin-info.php "$PLUGIN" main-file)"
+            echo "PLUGIN_WPORG_SLUG=$(php bin/plugin-info.php "$PLUGIN" wporg-slug)"
+            REPOSITORY=$(php bin/plugin-info.php "$PLUGIN" repository)
+            echo "PLUGIN_ZIP_NAME=${REPOSITORY#*/}"
+          } >> "$GITHUB_ENV"
+      - name: Get latest plugin release
+        id: last_release
+        run: |
+          LAST_TAG=$(gh release view --repo "$PLUGIN_REPO" --json tagName --jq .tagName 2>/dev/null || true)
+          LAST_VERSION=$(sed 's/[^0-9.]//g' <<< "$LAST_TAG")
+          if [ -z "$LAST_VERSION" ]; then
+            LAST_VERSION="0.0.0"
+          fi
+          echo "Latest $PLUGIN version -> $LAST_VERSION"
+          echo "version=$LAST_VERSION" >> "$GITHUB_OUTPUT"
+      - name: Set version
+        id: set_version
+        env:
+          # Set in case the version has already been bumped within the monorepo: called by the main release workflow
+          # or while releasing all plugins that need an update.
+          CALLED_VERSION: ${{ matrix.version }}
+          REQUESTED_VERSION: ${{ inputs.versionName }}
+          LAST_VERSION: ${{ steps.last_release.outputs.version }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          chmod +x bin/bump-plugin-version.sh
+
+          if [ -n "$CALLED_VERSION" ]; then
+            # The version has already been bumped within the monorepo.
+            CURRENT=$(perl -ne 'print $1 while /^\s*const\sVERSION\s=\s'\''(\d+\.\d+\.\d+)/sg' "$PLUGIN_PACKAGE_FILE")
+
+            if [ "$CURRENT" != "$CALLED_VERSION" ]; then
+              echo "::error::Requested version $CALLED_VERSION does not match the $PLUGIN version $CURRENT."
+              exit 1
+            fi
+
+            VERSION="$CALLED_VERSION"
+          else
+            if [ -z "$REQUESTED_VERSION" ]; then
+              CURRENT=$(perl -ne 'print $1 while /^\s*const\sVERSION\s=\s'\''(\d+\.\d+\.\d+)/sg' "$PLUGIN_PACKAGE_FILE")
+
+              if [ -n "$CURRENT" ] && { [ "$FORCE" == "true" ] || ! { gh release view "v$CURRENT" --repo "$PLUGIN_REPO" > /dev/null 2>&1 || gh api "repos/$PLUGIN_REPO/git/refs/tags/v$CURRENT" > /dev/null 2>&1; }; }; then
+                # The current version has not been released yet (or is rebuilt by force).
+                REQUESTED_VERSION="$CURRENT"
+              else
+                LATEST=$(printf "%s\n%s" "$CURRENT" "$LAST_VERSION" | sort -V -r | head -1)
+                REQUESTED_VERSION=$(echo "$LATEST" | awk -F. -v OFS=. '{$NF += 1 ; print}')
+              fi
+            fi
+
+            VERSION=$(bin/bump-plugin-version.sh -p "$PLUGIN" -s -v "$REQUESTED_VERSION")
+
+            git add "$PLUGIN_DIR"
+            # Only check staged changes - git diff-index HEAD would also report files touched by chmod (ctime) as changed.
+            if ! git diff --cached --quiet; then
+              git commit -m "$PLUGIN version bump $VERSION" --no-verify
+              git push origin "HEAD:${{ github.ref_name }}"
+            fi
+          fi
+
+          echo "Next $PLUGIN release version will be -> $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Make sure the version has not been released yet
+        id: existing_release
+        env:
+          VERSION: ${{ steps.set_version.outputs.version }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          # A tag may exist without a release (e.g. a previously failed run).
+          if gh release view "v$VERSION" --repo "$PLUGIN_REPO" > /dev/null 2>&1 || gh api "repos/$PLUGIN_REPO/git/refs/tags/v$VERSION" > /dev/null 2>&1; then
+            if [ "$FORCE" == "true" ]; then
+              echo "::warning::$PLUGIN version $VERSION has already been released - force rebuild: the existing release and tag will be replaced in case the sources changed."
+              echo "exists=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::error::$PLUGIN version $VERSION has already been released. Use the force option to rebuild it."
+              exit 1
+            fi
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Checkout plugin repository
+        run: |
+          git clone "https://x-access-token:${GH_TOKEN}@github.com/${PLUGIN_REPO}.git" plugin-release
+          cd plugin-release
+          if git ls-remote --exit-code --heads origin "$PLUGIN_REPO_BRANCH" > /dev/null; then
+            git checkout "$PLUGIN_REPO_BRANCH"
+          else
+            # Empty repository (first release)
+            git checkout -B "$PLUGIN_REPO_BRANCH"
+          fi
+      - name: Sync sources to plugin repository
+        env:
+          VERSION: ${{ steps.set_version.outputs.version }}
+        run: |
+          rsync -a --delete --exclude='.git' --exclude='/tests' --exclude='/build' --exclude='/vendor' --exclude='/node_modules' "$PLUGIN_DIR/" plugin-release/
+          cd plugin-release
+          git add -A
+          if [ -z "$(git rev-parse --verify -q HEAD)" ] || ! git diff --cached --quiet; then
+            git commit -m "Sync $PLUGIN $VERSION from ${GITHUB_REPOSITORY}@${GITHUB_SHA}" --no-verify
+          fi
+          git push origin "$PLUGIN_REPO_BRANCH"
+      - name: Check for changes since the existing release (force)
+        id: changes
+        if: steps.existing_release.outputs.exists == 'true'
+        env:
+          VERSION: ${{ steps.set_version.outputs.version }}
+        run: |
+          cd plugin-release
+          git fetch --tags --force origin > /dev/null 2>&1 || true
+
+          if ! git rev-parse --verify -q "refs/tags/v$VERSION^{commit}" > /dev/null; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Releases consist of the synced sources plus (optionally) a single commit adding /build, /vendor and the
+          # composer.json version - compare the synced sources of the release (the tag's parent) with the current sources.
+          if git log -1 --format=%s "v$VERSION" | grep -Eq '^Adding /(build and /vendor directories|vendor directory) to release'; then
+            HAS_CHANGES=$(git diff --quiet "v$VERSION^" HEAD && echo no || echo yes)
+          else
+            HAS_CHANGES=$(git diff --quiet "v$VERSION" HEAD -- . ':(exclude)build' ':(exclude)vendor' ':(exclude)composer.json' && echo no || echo yes)
+          fi
+
+          if [ "$HAS_CHANGES" == "no" ]; then
+            echo "::notice::$PLUGIN version $VERSION: no changes found since the existing release - ignoring the force option, the release is kept."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "$PLUGIN version $VERSION: changes found since the existing release -> rebuilding."
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      # Assets (SASS, minified scripts) are built for plugins containing assets only, see bin/plugin-info.php needs-build.
+      - name: Use Node.js
+        if: steps.changes.outputs.skip != 'true' && env.PLUGIN_NEEDS_BUILD == 'yes'
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - name: Build assets
+        if: steps.changes.outputs.skip != 'true' && env.PLUGIN_NEEDS_BUILD == 'yes'
+        run: |
+          npm ci
+          npm run build
+
+          if [ ! -d "$PLUGIN_DIR/build" ]; then
+            echo "::error::Build for $PLUGIN missing."
+            exit 1
+          fi
+      - name: Create release branch
+        if: steps.changes.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.set_version.outputs.version }}
+        run: |
+          # Set the composer.json version for the release only (the monorepo keeps dev-main).
+          bin/bump-plugin-version.sh -p "$PLUGIN" -s -c -v "$VERSION"
+
+          rsync -a --delete --exclude='.git' --exclude='/tests' --exclude='/vendor' --exclude='/node_modules' "$PLUGIN_DIR/" plugin-release/
+          cd plugin-release
+          git checkout -b "release/v$VERSION"
+
+          # Ship runtime packages within /vendor (only in case the plugin requires any, see bin/plugin-info.php needs-vendor).
+          # The standalone plugin's main file loads vendor/autoload_packages.php.
+          if [ "$PLUGIN_NEEDS_VENDOR" == "yes" ]; then
+            composer install --no-dev --no-interaction --prefer-dist
+            composer dump-autoload
+            git add vendor/. --force
+          fi
+
+          if [ -d build ]; then
+            git add build/. --force
+          fi
+
+          git add -A
+          git diff --cached --quiet || git commit -m "Adding /build and /vendor directories to release $VERSION" --no-verify
+          # A remote release branch with the same name can only be a leftover of a previously failed run, overwrite it.
+          git push --force origin "release/v$VERSION"
+      - name: Build distributable zip
+        if: steps.changes.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.set_version.outputs.version }}
+        run: |
+          # Built outside the workspace from the release branch contents (incl. /build and /vendor). The zip contains
+          # a single directory named after the plugin, e.g. shiptastic-integration-for-ups/.
+          mkdir -p "${RUNNER_TEMP}/dist/${PLUGIN_ZIP_NAME}"
+          rsync -r --delete --delete-excluded --exclude-from="${GITHUB_WORKSPACE}/.distignore" plugin-release/ "${RUNNER_TEMP}/dist/${PLUGIN_ZIP_NAME}/"
+          (cd "${RUNNER_TEMP}/dist" && zip -qr "${RUNNER_TEMP}/${PLUGIN_ZIP_NAME}.zip" "${PLUGIN_ZIP_NAME}")
+          unzip -l "${RUNNER_TEMP}/${PLUGIN_ZIP_NAME}.zip" | tail -1
+
+          ZIP_VERSION=$(grep -i "^ \* Version:" "${RUNNER_TEMP}/dist/${PLUGIN_ZIP_NAME}/${PLUGIN_MAIN_FILE}" | awk '{print $NF}' | tr -d '\r')
+          if [ "$ZIP_VERSION" != "$VERSION" ]; then
+            echo "::error::$PLUGIN_MAIN_FILE contains version \"${ZIP_VERSION}\", expected \"${VERSION}\"."
+            exit 1
+          fi
+
+          if [ -n "$PLUGIN_WPORG_SLUG" ]; then
+            README_STABLE=$(grep -i "^Stable tag:" "${RUNNER_TEMP}/dist/${PLUGIN_ZIP_NAME}/readme.txt" | awk '{print $NF}' | tr -d '\r')
+            if [ "$README_STABLE" != "$VERSION" ] && [ "$README_STABLE" != "trunk" ]; then
+              echo "::warning::Stable tag in readme.txt is \"${README_STABLE}\", not \"${VERSION}\"."
+            fi
+          fi
+      # Guards backwards compatibility: fails in case any shipped file (incl. vendor/) contains syntax unsupported by PHP 7.4.
+      - name: Lint shipped PHP files (PHP 7.4)
+        if: steps.changes.outputs.skip != 'true'
+        run: |
+          php -v | head -1
+          if find "${RUNNER_TEMP}/dist/${PLUGIN_ZIP_NAME}" -name '*.php' -print0 | xargs -0 -n 100 -P 4 php -l 2>&1 | grep -v '^No syntax errors'; then
+            echo "::error::PHP 7.4 syntax errors found in shipped files."
+            exit 1
+          fi
+      - name: Delete existing release (force)
+        if: steps.existing_release.outputs.exists == 'true' && steps.changes.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.set_version.outputs.version }}
+        run: |
+          # Deleted as late as possible (after the build succeeded) to keep the window without a release short.
+          gh release delete "v$VERSION" --repo "$PLUGIN_REPO" --cleanup-tag --yes || true
+          # The tag may exist without a release.
+          if gh api "repos/$PLUGIN_REPO/git/refs/tags/v$VERSION" > /dev/null 2>&1; then
+            gh api -X DELETE "repos/$PLUGIN_REPO/git/refs/tags/v$VERSION"
+          fi
+      - name: Create release
+        if: steps.changes.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.set_version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" "${RUNNER_TEMP}/${PLUGIN_ZIP_NAME}.zip" \
+            --repo "$PLUGIN_REPO" \
+            --target "release/v$VERSION" \
+            --title "$VERSION" \
+            --notes "Release of $PLUGIN_REPO version $VERSION (built from ${GITHUB_REPOSITORY}@${GITHUB_SHA}). See readme.txt for details."
+
+          {
+            echo "### Released $PLUGIN_REPO v$VERSION on GitHub"
+            if [ -n "$PLUGIN_WPORG_SLUG" ]; then
+              echo
+              echo "Push it to wordpress.org via the **Deploy to wordpress.org** workflow (plugin \`$PLUGIN\`, tag \`v$VERSION\`)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove release branch
+        if: always()
+        env:
+          VERSION: ${{ steps.set_version.outputs.version }}
+        run: |
+          if [ -d plugin-release ] && [ -n "$VERSION" ]; then
+            cd plugin-release
+            git push origin --delete "release/v$VERSION" || true
+          fi

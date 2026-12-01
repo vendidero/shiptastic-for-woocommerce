@@ -3,6 +3,39 @@ name: CI
 on: [push]
 
 jobs:
+  # Plugins maintained within the monorepo (plugins/*): metadata/autoloading check and coding standards (each plugin
+  # uses its own ruleset, e.g. plugins/ups/phpcs.xml).
+  plugins:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '7.4'
+          tools: composer
+          coverage: none
+
+      - name: Composer install
+        run: composer install --no-interaction --prefer-dist
+        env:
+          COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ secrets.GITHUB_TOKEN }}"}}'
+
+      - name: Check plugins
+        run: php bin/plugin-info.php --check
+
+      - name: phpcs
+        run: |
+          STATUS=0
+          for PLUGIN in $(php bin/plugin-info.php --list); do
+            echo "::group::plugins/$PLUGIN"
+            (cd "plugins/$PLUGIN" && ../../vendor/bin/phpcs -s -p -n) || STATUS=1
+            echo "::endgroup::"
+          done
+          exit $STATUS
+
   run:
     runs-on: ${{ matrix.operating-system }}
     services:
