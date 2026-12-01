@@ -167,6 +167,10 @@ jobs:
         include: ${{ fromJSON(needs.resolve_plugins.outputs.matrix) }}
     runs-on: ubuntu-latest
     environment: release
+    # Never release the same plugin twice in parallel (e.g. a manual run while the main release workflow runs).
+    concurrency:
+      group: release-plugin-${{ matrix.plugin }}
+      cancel-in-progress: false
     env:
       GH_TOKEN: ${{ secrets.SHIPTASTIC_PLUGINS_RELEASE_TOKEN }}
     steps:
@@ -178,11 +182,27 @@ jobs:
         run: |
           git config --global user.name "GitHub Actions"
           git config --global user.email noreply@github.com
+      # Build with the lowest supported PHP version (matches config.platform.php in composer.json) so that
+      # composer scripts and autoloader generation run under the same version the dependencies are resolved for.
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
           php-version: '7.4'
-          tools: composer
+          tools: composer, wp-cli
+          coverage: none
+      # setup-php only warns in case a tool could not be installed - make sure WP-CLI (needed to generate the
+      # i18n JSON files) is available, otherwise install the official build (checksum verified).
+      - name: Setup WP-CLI
+        run: |
+          if ! command -v wp > /dev/null; then
+            echo "::warning::WP-CLI not available after setup-php, installing the official build."
+            curl -sSfL -o "${RUNNER_TEMP}/wp-cli.phar" https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+            EXPECTED=$(curl -sSfL https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar.sha512 | awk '{print $1}')
+            echo "${EXPECTED}  ${RUNNER_TEMP}/wp-cli.phar" | sha512sum -c -
+            chmod +x "${RUNNER_TEMP}/wp-cli.phar"
+            sudo mv "${RUNNER_TEMP}/wp-cli.phar" /usr/local/bin/wp
+          fi
+          wp --info
       - name: Resolve plugin
         env:
           PLUGIN: ${{ matrix.plugin }}
@@ -367,9 +387,15 @@ jobs:
           # Ship runtime packages within /vendor (only in case the plugin requires any, see bin/plugin-info.php needs-vendor).
           # The standalone plugin's main file loads vendor/autoload_packages.php.
           if [ "$PLUGIN_NEEDS_VENDOR" == "yes" ]; then
-            composer install --no-dev --no-interaction --prefer-dist
+            COMPOSER_AUTH="{\"github-oauth\": {\"github.com\": \"${{ secrets.GITHUB_TOKEN }}\"}}" composer install --no-dev --no-interaction --prefer-dist
             composer dump-autoload
             git add vendor/. --force
+          fi
+
+          # JS translations of bundled PO files (translations of wordpress.org plugins are usually provided via language packs).
+          if ls i18n/languages/*.po > /dev/null 2>&1; then
+            wp i18n make-json --no-purge i18n/languages
+            git add --force i18n/languages/.
           fi
 
           if [ -d build ]; then
