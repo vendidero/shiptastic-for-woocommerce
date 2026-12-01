@@ -52,13 +52,8 @@ jobs:
       matrix:
         operating-system: [ubuntu-latest]
         php: ['7.4', '8.0', '8.2', '8.3', '8.4']
-        woo: ['latest', '6.4.1']
-        exclude:
-          # WooCommerce 6.4.1 predates PHP 8.3 support
-          - php: '8.3'
-            woo: '6.4.1'
-          - php: '8.4'
-            woo: '6.4.1'
+        # Legacy WooCommerce versions (e.g. 6.4.1) are not tested: the Action Scheduler version bundled with Shiptastic does not support them.
+        woo: ['latest']
     name: PHP ${{ matrix.php }} test for Woo ${{ matrix.woo }}
     steps:
       - name: Checkout
