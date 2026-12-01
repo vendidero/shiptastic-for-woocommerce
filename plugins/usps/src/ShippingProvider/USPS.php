@@ -278,7 +278,7 @@ class USPS extends Auto {
 			array(
 				'title'             => _x( 'Consumer key', 'usps', 'shiptastic-integration-for-usps' ),
 				'type'              => 'text',
-				'desc'              => '<div class="wc-shiptastic-additional-desc">' . _x( 'Your USPS app consumer key. Create an app at developer.usps.com and request access to the Payments, Domestic Labels, International Labels and Tracking APIs.', 'usps', 'shiptastic-integration-for-usps' ) . '</div>',
+				'desc'              => '<div class="wc-shiptastic-additional-desc">' . _x( 'Your USPS app consumer key. Create an app at developer.usps.com and request access to the Payments, Domestic Labels, International Labels, SCAN Form, Carrier Pickup and Tracking APIs.', 'usps', 'shiptastic-integration-for-usps' ) . '</div>',
 				'id'                => 'api_client_id',
 				'default'           => '',
 				'value'             => $this->get_setting( 'api_client_id', '' ),
@@ -346,6 +346,124 @@ class USPS extends Auto {
 
 	protected function get_secret_setting_keys() {
 		return array_merge( parent::get_secret_setting_keys(), array( 'api_client_secret' ) );
+	}
+
+	/**
+	 * End-of-day manifests via SCAN Forms (PS Form 5630).
+	 *
+	 * @return bool
+	 */
+	public function supports_manifests() {
+		return true;
+	}
+
+	/**
+	 * Carrier Pickups (free pickup of the parcels at the sender address).
+	 *
+	 * @return bool
+	 */
+	public function supports_pickups() {
+		return true;
+	}
+
+	/**
+	 * USPS picks up parcels Monday to Saturday.
+	 *
+	 * @return int[]
+	 */
+	public function get_pickup_weekdays() {
+		return array( 1, 2, 3, 4, 5, 6 );
+	}
+
+	public function get_pickup_location_options() {
+		return array(
+			'FRONT_DOOR'    => _x( 'Front door', 'usps', 'shiptastic-integration-for-usps' ),
+			'BACK_DOOR'     => _x( 'Back door', 'usps', 'shiptastic-integration-for-usps' ),
+			'SIDE_DOOR'     => _x( 'Side door', 'usps', 'shiptastic-integration-for-usps' ),
+			'KNOCK_ON_DOOR' => _x( 'Knock on door/ring bell', 'usps', 'shiptastic-integration-for-usps' ),
+			'MAIL_ROOM'     => _x( 'Mail room', 'usps', 'shiptastic-integration-for-usps' ),
+			'OFFICE'        => _x( 'Office', 'usps', 'shiptastic-integration-for-usps' ),
+			'RECEPTION'     => _x( 'Reception', 'usps', 'shiptastic-integration-for-usps' ),
+			'PORCH'         => _x( 'Porch', 'usps', 'shiptastic-integration-for-usps' ),
+			'MAILBOX'       => _x( 'In/at mailbox', 'usps', 'shiptastic-integration-for-usps' ),
+			'OTHER'         => _x( 'Other (see instructions)', 'usps', 'shiptastic-integration-for-usps' ),
+		);
+	}
+
+	/**
+	 * @param \Vendidero\Shiptastic\Shipment $shipment
+	 *
+	 * @return bool Whether the shipment may be added to a SCAN Form: Smart (Parcel) Locker labels are not supported.
+	 */
+	protected function supports_scan_form_shipment( $shipment ) {
+		if ( $shipment->has_pickup_location() && ( $location = $shipment->get_pickup_location() ) && 'locker' === $location->get_type() ) {
+			return false;
+		}
+
+		return '' !== (string) $shipment->get_tracking_id();
+	}
+
+	/**
+	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 *
+	 * @return true|\Vendidero\Shiptastic\ShipmentError
+	 */
+	public function create_manifest( $dispatch ) {
+		$tracking_numbers = array();
+
+		foreach ( $dispatch->get_shipments() as $shipment ) {
+			if ( $this->supports_scan_form_shipment( $shipment ) ) {
+				$tracking_numbers[] = $shipment->get_tracking_id();
+			}
+		}
+
+		if ( empty( $tracking_numbers ) ) {
+			return new \Vendidero\Shiptastic\ShipmentError( 'usps_scan_form', _x( 'None of the shipments may be added to a SCAN Form.', 'usps', 'shiptastic-integration-for-usps' ) );
+		}
+
+		$result = Package::get_api()->create_scan_form( $dispatch, $tracking_numbers );
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		$dispatch->set_manifest_number( $result['manifest_number'] );
+
+		if ( ! empty( $result['file'] ) ) {
+			$dispatch->upload_manifest_file( $result['file'], 'pdf' );
+		}
+
+		return true;
+	}
+
+	/**
+	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 *
+	 * @return true|\Vendidero\Shiptastic\ShipmentError
+	 */
+	public function schedule_pickup( $dispatch ) {
+		$result = Package::get_api()->schedule_pickup( $dispatch );
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		$dispatch->set_pickup_confirmation( $result['confirmation_number'] );
+		$dispatch->set_pickup_data( array( 'etag' => $result['etag'] ) );
+
+		if ( ! empty( $result['pickup_date'] ) ) {
+			$dispatch->set_pickup_date( new \WC_DateTime( $result['pickup_date'] . ' 00:00:00', wp_timezone() ) );
+		}
+
+		return true;
+	}
+
+	public function update_pickup( $dispatch ) {
+		return Package::get_api()->update_pickup( $dispatch );
+	}
+
+	public function cancel_pickup( $dispatch ) {
+		return Package::get_api()->cancel_pickup( $dispatch );
 	}
 
 	/**

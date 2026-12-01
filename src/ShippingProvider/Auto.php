@@ -487,6 +487,288 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 		return $settings;
 	}
 
+	/**
+	 * Whether the provider supports creating a manifest (e.g. an end-of-day close-out document such as the USPS SCAN
+	 * Form) for a dispatch.
+	 *
+	 * @return bool
+	 */
+	public function supports_manifests() {
+		return false;
+	}
+
+	/**
+	 * Whether the provider supports scheduling a pickup (carrier collection) for a dispatch.
+	 *
+	 * @return bool
+	 */
+	public function supports_pickups() {
+		return false;
+	}
+
+	public function supports_dispatches() {
+		return $this->supports_manifests() || $this->supports_pickups();
+	}
+
+	protected function get_dispatch_title() {
+		if ( $this->supports_manifests() && $this->supports_pickups() ) {
+			return _x( 'Pickups & Manifests', 'shipments', 'shiptastic-for-woocommerce' );
+		} elseif ( $this->supports_pickups() ) {
+			return _x( 'Pickups', 'shipments', 'shiptastic-for-woocommerce' );
+		}
+
+		return _x( 'Manifests', 'shipments', 'shiptastic-for-woocommerce' );
+	}
+
+	/**
+	 * Whether a shipment may be added to a dispatch (e.g. has a label of the provider which supports manifests).
+	 *
+	 * @param \Vendidero\Shiptastic\Shipment $shipment
+	 *
+	 * @return bool
+	 */
+	public function supports_dispatch_shipment( $shipment ) {
+		return 'simple' === $shipment->get_type() && $shipment->get_shipping_provider() === $this->get_name() && $shipment->has_label();
+	}
+
+	/**
+	 * Create the manifest for a dispatch, e.g. set the manifest number and store the manifest file
+	 * (Dispatch::upload_manifest_file()).
+	 *
+	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 *
+	 * @return true|\Vendidero\Shiptastic\ShipmentError
+	 */
+	public function create_manifest( $dispatch ) {
+		return new \Vendidero\Shiptastic\ShipmentError( 'not_supported', _x( 'Manifests are not supported by this shipping provider.', 'shipments', 'shiptastic-for-woocommerce' ) );
+	}
+
+	/**
+	 * Schedule a pickup for a dispatch (Dispatch::get_pickup_date(), get_pickup_location(), get_pickup_instructions())
+	 * and store the confirmation (Dispatch::set_pickup_confirmation()).
+	 *
+	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 *
+	 * @return true|\Vendidero\Shiptastic\ShipmentError
+	 */
+	public function schedule_pickup( $dispatch ) {
+		return new \Vendidero\Shiptastic\ShipmentError( 'not_supported', _x( 'Pickups are not supported by this shipping provider.', 'shipments', 'shiptastic-for-woocommerce' ) );
+	}
+
+	/**
+	 * Update a scheduled pickup, e.g. after shipments have been added to the dispatch.
+	 *
+	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 *
+	 * @return true|\Vendidero\Shiptastic\ShipmentError
+	 */
+	public function update_pickup( $dispatch ) {
+		return true;
+	}
+
+	/**
+	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 *
+	 * @return true|\Vendidero\Shiptastic\ShipmentError
+	 */
+	public function cancel_pickup( $dispatch ) {
+		return new \Vendidero\Shiptastic\ShipmentError( 'not_supported', _x( 'Pickups are not supported by this shipping provider.', 'shipments', 'shiptastic-for-woocommerce' ) );
+	}
+
+	/**
+	 * Weekdays (ISO-8601, 1 = Monday) the provider picks up shipments.
+	 *
+	 * @return int[]
+	 */
+	public function get_pickup_weekdays() {
+		return array( 1, 2, 3, 4, 5 );
+	}
+
+	/**
+	 * Whether a pickup may still be scheduled for the current day.
+	 *
+	 * @return bool
+	 */
+	protected function supports_same_day_pickup() {
+		return false;
+	}
+
+	/**
+	 * Next available pickup dates (site timezone, start of day).
+	 *
+	 * @param int $count
+	 *
+	 * @return \WC_DateTime[]
+	 */
+	public function get_pickup_dates( $count = 7 ) {
+		$dates = array();
+		$date  = new \WC_DateTime( 'now', wp_timezone() );
+		$date->setTime( 0, 0, 0 );
+
+		if ( ! $this->supports_same_day_pickup() ) {
+			$date->modify( '+1 day' );
+		}
+
+		$weekdays = $this->get_pickup_weekdays();
+		$found    = 0;
+
+		for ( $i = 0; $i < 30 && $found < $count; $i++ ) {
+			if ( in_array( (int) $date->format( 'N' ), $weekdays, true ) ) {
+				$dates[] = clone $date;
+				++$found;
+			}
+
+			$date->modify( '+1 day' );
+		}
+
+		return apply_filters( "{$this->get_general_hook_prefix()}pickup_dates", $dates, $this );
+	}
+
+	/**
+	 * Options describing where the parcels are located for the pickup (e.g. FRONT_DOOR => Front door).
+	 *
+	 * @return array
+	 */
+	public function get_pickup_location_options() {
+		return array();
+	}
+
+	public function get_dispatch_pickup_location() {
+		return $this->get_setting( 'dispatch_pickup_location', '' );
+	}
+
+	public function get_dispatch_pickup_instructions() {
+		return $this->get_setting( 'dispatch_pickup_instructions', '' );
+	}
+
+	/**
+	 * Whether to close dispatches automatically at the end of the day (create the manifest and/or schedule a pickup
+	 * for the shipments with labels which have not been dispatched yet).
+	 *
+	 * @return bool
+	 */
+	public function enable_dispatch_automation() {
+		return $this->supports_dispatches() && wc_string_to_bool( $this->get_setting( 'dispatch_automation', 'no' ) );
+	}
+
+	/**
+	 * @return string Local time (H:i) to close the day automatically.
+	 */
+	public function get_dispatch_automation_time() {
+		$time = $this->get_setting( 'dispatch_automation_time', '17:00' );
+
+		return preg_match( '/^\d{2}:\d{2}$/', (string) $time ) ? $time : '17:00';
+	}
+
+	public function enable_dispatch_automation_pickup() {
+		return $this->supports_pickups() && wc_string_to_bool( $this->get_setting( 'dispatch_automation_pickup', 'yes' ) );
+	}
+
+	public function enable_dispatch_label_field() {
+		return wc_string_to_bool( $this->get_setting( 'dispatch_label_pickup', 'yes' ) );
+	}
+
+	protected function get_dispatch_settings() {
+		$settings = array(
+			array(
+				'title' => $this->get_dispatch_title(),
+				'type'  => 'title',
+				'id'    => 'shipping_provider_dispatch_options',
+				'desc'  => sprintf( _x( 'Dispatches bundle the shipments handed over to %1$s on a certain day. Close a dispatch to create the manifest and/or schedule a pickup via WooCommerce > Shipments > Dispatches.', 'shipments', 'shiptastic-for-woocommerce' ), $this->get_title() ),
+			),
+		);
+
+		if ( $this->supports_pickups() ) {
+			if ( $options = $this->get_pickup_location_options() ) {
+				$option_keys = array_keys( $options );
+				$settings[]  = array(
+					'title'   => _x( 'Parcel location', 'shipments', 'shiptastic-for-woocommerce' ),
+					'desc'    => _x( 'Where the driver will find the parcels.', 'shipments', 'shiptastic-for-woocommerce' ),
+					'type'    => 'select',
+					'id'      => 'dispatch_pickup_location',
+					'options' => $options,
+					'default' => $option_keys[0],
+					'value'   => $this->get_setting( 'dispatch_pickup_location', $option_keys[0] ),
+					'class'   => 'wc-enhanced-select',
+				);
+			}
+
+			$settings = array_merge(
+				$settings,
+				array(
+					array(
+						'title'             => _x( 'Instructions', 'shipments', 'shiptastic-for-woocommerce' ),
+						'desc_tip'          => _x( 'Additional instructions for the driver.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'type'              => 'text',
+						'id'                => 'dispatch_pickup_instructions',
+						'default'           => '',
+						'value'             => $this->get_setting( 'dispatch_pickup_instructions', '' ),
+						'custom_attributes' => array( 'maxlength' => 100 ),
+					),
+					array(
+						'title'   => _x( 'Label creation', 'shipments', 'shiptastic-for-woocommerce' ),
+						'desc'    => _x( 'Offer adding shipments to a pickup while creating labels.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'id'      => 'dispatch_label_pickup',
+						'type'    => 'shiptastic_toggle',
+						'default' => 'yes',
+						'value'   => wc_bool_to_string( $this->enable_dispatch_label_field() ),
+					),
+					array(
+						'title'             => _x( 'Default', 'shipments', 'shiptastic-for-woocommerce' ),
+						'desc'              => _x( 'Add shipments to a pickup by default while creating labels.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'id'                => 'dispatch_label_pickup_default',
+						'type'              => 'shiptastic_toggle',
+						'default'           => 'no',
+						'value'             => wc_bool_to_string( $this->get_setting( 'dispatch_label_pickup_default', 'no' ) ),
+						'custom_attributes' => array( 'data-show_if_dispatch_label_pickup' => '' ),
+					),
+				)
+			);
+		}
+
+		$settings = array_merge(
+			$settings,
+			array(
+				array(
+					'title'   => _x( 'Close automatically', 'shipments', 'shiptastic-for-woocommerce' ),
+					'desc'    => _x( 'Close the day automatically and dispatch all shipments with labels which have not been dispatched yet.', 'shipments', 'shiptastic-for-woocommerce' ),
+					'id'      => 'dispatch_automation',
+					'type'    => 'shiptastic_toggle',
+					'default' => 'no',
+					'value'   => wc_bool_to_string( $this->enable_dispatch_automation() ),
+				),
+				array(
+					'title'             => _x( 'Time', 'shipments', 'shiptastic-for-woocommerce' ),
+					'desc_tip'          => _x( 'The day is closed within an hour after this time (store timezone).', 'shipments', 'shiptastic-for-woocommerce' ),
+					'id'                => 'dispatch_automation_time',
+					'type'              => 'time',
+					'default'           => '17:00',
+					'value'             => $this->get_dispatch_automation_time(),
+					'custom_attributes' => array( 'data-show_if_dispatch_automation' => '' ),
+				),
+			)
+		);
+
+		if ( $this->supports_pickups() ) {
+			$settings[] = array(
+				'title'             => _x( 'Schedule pickup', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc'              => _x( 'Schedule a pickup for the next available day while closing the day automatically (in case no pickup has been scheduled yet).', 'shipments', 'shiptastic-for-woocommerce' ),
+				'id'                => 'dispatch_automation_pickup',
+				'type'              => 'shiptastic_toggle',
+				'default'           => 'yes',
+				'value'             => wc_bool_to_string( $this->enable_dispatch_automation_pickup() ),
+				'custom_attributes' => array( 'data-show_if_dispatch_automation' => '' ),
+			);
+		}
+
+		$settings[] = array(
+			'type' => 'sectionend',
+			'id'   => 'shipping_provider_dispatch_options',
+		);
+
+		return $settings;
+	}
+
 	protected function get_pickup_locations_settings() {
 		$settings = array(
 			array(
@@ -1313,6 +1595,15 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 			);
 		}
 
+		if ( $this->supports_dispatches() ) {
+			$sections = array_merge(
+				$sections,
+				array(
+					'dispatch' => $this->get_dispatch_title(),
+				)
+			);
+		}
+
 		$sections = array_replace_recursive( $sections, parent::get_setting_sections() );
 
 		return $sections;
@@ -1330,9 +1621,42 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 
 		if ( ! is_wp_error( $label_fields ) ) {
 			$label_fields = array_merge( $label_fields, $this->get_label_service_fields( $shipment ) );
+
+			if ( 'simple' === $shipment->get_type() && $this->supports_pickups() && $this->enable_dispatch_label_field() ) {
+				$label_fields = array_merge( $label_fields, $this->get_dispatch_label_fields( $shipment ) );
+			}
 		}
 
 		return $label_fields;
+	}
+
+	/**
+	 * Label form field to add the shipment to the (next) scheduled pickup.
+	 *
+	 * @param \Vendidero\Shiptastic\Shipment $shipment
+	 *
+	 * @return array
+	 */
+	protected function get_dispatch_label_fields( $shipment ) {
+		$dispatch = \Vendidero\Shiptastic\Dispatches\Helper::get_open_dispatch( $this, false );
+
+		if ( $dispatch && $dispatch->has_pickup() && $dispatch->get_pickup_date() ) {
+			$desc = sprintf( _x( 'Add to the pickup scheduled for %s.', 'shipments', 'shiptastic-for-woocommerce' ), wc_format_datetime( $dispatch->get_pickup_date() ) );
+		} else {
+			$dates = $this->get_pickup_dates();
+			$desc  = empty( $dates ) ? _x( 'Schedule a pickup for this shipment.', 'shipments', 'shiptastic-for-woocommerce' ) : sprintf( _x( 'Schedule a pickup on %s (or add to an existing one).', 'shipments', 'shiptastic-for-woocommerce' ), wc_format_datetime( $dates[0] ) );
+		}
+
+		return array(
+			array(
+				'id'          => 'dispatch_pickup',
+				'label'       => _x( 'Pickup', 'shipments', 'shiptastic-for-woocommerce' ),
+				'description' => $desc,
+				'desc_tip'    => false,
+				'value'       => wc_bool_to_string( $this->get_setting( 'dispatch_label_pickup_default', 'no' ) ),
+				'type'        => 'checkbox',
+			),
+		);
 	}
 
 	public function get_label_service_fields( $shipment ) {

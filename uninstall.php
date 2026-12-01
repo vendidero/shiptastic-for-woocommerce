@@ -33,6 +33,8 @@ if ( defined( 'WC_SHIPTASTIC_REMOVE_ALL_DATA' ) && true === WC_SHIPTASTIC_REMOVE
 		"{$wpdb->prefix}woocommerce_stc_shipping_providermeta",
 		"{$wpdb->prefix}woocommerce_stc_shipping_provider",
 		"{$wpdb->prefix}woocommerce_stc_packagingmeta",
+		"{$wpdb->prefix}woocommerce_stc_dispatches",
+		"{$wpdb->prefix}woocommerce_stc_dispatchmeta",
 		"{$wpdb->prefix}woocommerce_stc_packaging",
 		"{$wpdb->prefix}woocommerce_stc_shipment_labelmeta",
 		"{$wpdb->prefix}woocommerce_stc_shipment_labels",

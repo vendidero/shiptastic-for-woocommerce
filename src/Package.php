@@ -1283,6 +1283,8 @@ class Package {
 			'stc_fulfillment_runs'         => 'woocommerce_stc_fulfillment_runs',
 			'stc_fulfillment_run_items'    => 'woocommerce_stc_fulfillment_run_items',
 			'stc_fulfillment_run_steps'    => 'woocommerce_stc_fulfillment_run_steps',
+			'stc_dispatches'               => 'woocommerce_stc_dispatches',
+			'stc_dispatchmeta'             => 'woocommerce_stc_dispatchmeta',
 		);
 
 		foreach ( $tables as $name => $table ) {
@@ -1311,6 +1313,7 @@ class Package {
 		$stores['shipment-label']       = 'Vendidero\Shiptastic\DataStores\Label';
 		$stores['packaging']            = 'Vendidero\Shiptastic\DataStores\Packaging';
 		$stores['warehouse']            = 'Vendidero\Shiptastic\DataStores\Warehouse';
+		$stores['dispatch']             = 'Vendidero\Shiptastic\DataStores\Dispatch';
 		$stores['shipment-item']        = 'Vendidero\Shiptastic\DataStores\ShipmentItem';
 		$stores['shipping-provider']    = 'Vendidero\Shiptastic\DataStores\ShippingProvider';
 		$stores['shipment-attachment']  = 'Vendidero\Shiptastic\DataStores\ShipmentAttachment';

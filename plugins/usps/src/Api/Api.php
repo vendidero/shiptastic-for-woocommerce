@@ -865,6 +865,315 @@ class Api extends REST {
 		return $estimated;
 	}
 
+	/* ---------------------------------------------------------------------
+	 * Dispatches: SCAN Forms (manifests) and Carrier Pickups
+	 * ------------------------------------------------------------------- */
+
+	/**
+	 * Create a SCAN Form (PS Form 5630) linking the labels of a dispatch via the USPS SCAN Form API 3.0. USPS scans
+	 * the form at acceptance which creates an acceptance event for each label. Requires the "scan-forms" scope.
+	 *
+	 * @see https://developers.usps.com/scanv3
+	 *
+	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 * @param string[] $tracking_numbers
+	 *
+	 * @return array|ShipmentError manifest_number, file (PDF)
+	 */
+	public function create_scan_form( $dispatch, $tracking_numbers ) {
+		$sender   = $this->get_dispatch_sender_address( $dispatch );
+		$date     = $dispatch->get_date_dispatch() ? $dispatch->get_date_dispatch() : new \WC_DateTime( 'now', wp_timezone() );
+		$postcode = preg_replace( '/[^0-9]/', '', (string) $sender['postcode'] );
+		$request  = array(
+			'imageInfo'                    => array(
+				'imageType' => 'PDF',
+				'labelType' => '8.5X11LABEL',
+			),
+			'mailingDate'                  => $date->date_i18n( 'Y-m-d' ),
+			// Labels created on previous days (e.g. created in advance) are moved to the mailing date of the form.
+			'overwriteMailingDate'         => true,
+			'entryFacilityZIPCode'         => substr( $postcode, 0, 5 ),
+			'destinationEntryFacilityType' => 'NONE',
+			'shipment'                     => array(
+				'trackingNumbers' => array_values( $tracking_numbers ),
+			),
+			'fromAddress'                  => $this->clean_request(
+				array(
+					'firstName'        => $sender['first_name'],
+					'lastName'         => $sender['last_name'],
+					'firm'             => $sender['company'],
+					'streetAddress'    => $sender['address_1'],
+					'secondaryAddress' => $sender['address_2'],
+					'city'             => $sender['city'],
+					'state'            => $this->get_domestic_state( $sender['country'], $sender['state'] ),
+					'ZIPCode'          => substr( $postcode, 0, 5 ),
+					'ZIPPlus4'         => strlen( $postcode ) >= 9 ? substr( $postcode, 5, 4 ) : '',
+				)
+			),
+		);
+
+		/**
+		 * Tie the SCAN Form to the items of the pickup.
+		 */
+		if ( $dispatch->has_pickup() && $dispatch->get_pickup_confirmation() ) {
+			$request['pickupConfirmationNumber'] = $dispatch->get_pickup_confirmation();
+		}
+
+		$response = $this->post( 'scan-forms/v3/scan-form', apply_filters( 'woocommerce_shiptastic_usps_scan_form_request', $request, $dispatch, $this ), array( 'Accept' => 'multipart/form-data' ) );
+
+		if ( $response->is_error() ) {
+			return $response->get_error();
+		}
+
+		$parsed = $this->parse_label_response( $response, 'manifestNumber' );
+
+		if ( is_a( $parsed, '\Vendidero\Shiptastic\ShipmentError' ) ) {
+			return $parsed;
+		}
+
+		$file = (string) $parsed['image'];
+
+		/**
+		 * The SCAN Form image is always Base64 encoded (regardless of the Content-Transfer-Encoding header).
+		 */
+		if ( '' !== $file && 0 !== strpos( ltrim( $file ), '%PDF' ) ) {
+			$decoded = base64_decode( preg_replace( '/\s+/', '', $file ), true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+
+			if ( false !== $decoded ) {
+				$file = $decoded;
+			}
+		}
+
+		return array(
+			'manifest_number' => isset( $parsed['metadata']['manifestNumber'] ) ? wc_clean( $parsed['metadata']['manifestNumber'] ) : '',
+			'file'            => $file,
+		);
+	}
+
+	/**
+	 * Schedule a Carrier Pickup via the USPS Carrier Pickup API 3.0. Pickups are available Monday to Saturday.
+	 *
+	 * @see https://developers.usps.com/carrierpickupv3
+	 *
+	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 *
+	 * @return array|ShipmentError confirmation_number, pickup_date, etag
+	 */
+	public function schedule_pickup( $dispatch ) {
+		$response = $this->post( 'pickup/v3/carrier-pickup', apply_filters( 'woocommerce_shiptastic_usps_carrier_pickup_request', $this->get_pickup_request( $dispatch ), $dispatch, $this ) );
+
+		if ( $response->is_error() ) {
+			return $response->get_error();
+		}
+
+		$body = (array) $response->get_body();
+
+		if ( empty( $body['confirmationNumber'] ) ) {
+			return new ShipmentError( 'usps_pickup', _x( 'USPS did not return a pickup confirmation number.', 'usps', 'shiptastic-integration-for-usps' ) );
+		}
+
+		return array(
+			'confirmation_number' => wc_clean( $body['confirmationNumber'] ),
+			'pickup_date'         => isset( $body['pickupDate'] ) ? wc_clean( $body['pickupDate'] ) : '',
+			'etag'                => $this->get_response_header( $response, 'etag' ),
+		);
+	}
+
+	/**
+	 * Update a scheduled pickup (e.g. the packages after shipments have been added). Updates require the current ETag
+	 * (If-Match header, valid for an hour) which is retrieved first.
+	 *
+	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 *
+	 * @return true|ShipmentError
+	 */
+	public function update_pickup( $dispatch ) {
+		$confirmation = rawurlencode( $dispatch->get_pickup_confirmation() );
+		$current      = $this->get( "pickup/v3/carrier-pickup/{$confirmation}" );
+
+		if ( $current->is_error() ) {
+			return $current->get_error();
+		}
+
+		$body = (array) $current->get_body();
+		$etag = $this->get_response_header( $current, 'etag' );
+
+		$body['carrierPickupRequest'] = $this->get_pickup_request( $dispatch, isset( $body['pickupDate'] ) ? $body['pickupDate'] : '' );
+
+		$response = $this->put( "pickup/v3/carrier-pickup/{$confirmation}", $body, array_filter( array( 'If-Match' => $etag ) ) );
+
+		if ( $response->is_error() ) {
+			return $response->get_error();
+		}
+
+		return true;
+	}
+
+	/**
+	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 *
+	 * @return true|ShipmentError
+	 */
+	public function cancel_pickup( $dispatch ) {
+		$response = $this->delete( 'pickup/v3/carrier-pickup/' . rawurlencode( $dispatch->get_pickup_confirmation() ) );
+
+		if ( $response->is_error() && 404 !== $response->get_code() ) {
+			return $response->get_error();
+		}
+
+		return true;
+	}
+
+	/**
+	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 * @param string $pickup_date Y-m-d, defaults to the pickup date of the dispatch.
+	 *
+	 * @return array SchedulePickupRequest
+	 */
+	protected function get_pickup_request( $dispatch, $pickup_date = '' ) {
+		$sender   = $this->get_dispatch_sender_address( $dispatch );
+		$postcode = preg_replace( '/[^0-9]/', '', (string) $sender['postcode'] );
+		$packages = array();
+		$weight   = 0.0;
+
+		foreach ( $dispatch->get_shipments() as $shipment ) {
+			$label = $shipment->get_label();
+			$type  = $this->get_pickup_package_type( $shipment, $label );
+
+			if ( ! isset( $packages[ $type ] ) ) {
+				$packages[ $type ] = array(
+					'packageType'     => $type,
+					'packageCount'    => 0,
+					'trackingNumbers' => array(),
+				);
+			}
+
+			++$packages[ $type ]['packageCount'];
+
+			if ( $shipment->get_tracking_id() ) {
+				$packages[ $type ]['trackingNumbers'][] = $shipment->get_tracking_id();
+			}
+
+			$weight += $label ? (float) $label->get_weight() : (float) wc_get_weight( (float) $shipment->get_total_weight(), 'kg', $shipment->get_weight_unit() );
+		}
+
+		$location     = $dispatch->get_pickup_location() ? $dispatch->get_pickup_location() : 'FRONT_DOOR';
+		$instructions = $dispatch->get_pickup_instructions();
+
+		// Special instructions are required for the OTHER package location.
+		if ( 'OTHER' === $location && empty( $instructions ) ) {
+			$instructions = _x( 'Please see the parcels at the pickup address.', 'usps', 'shiptastic-integration-for-usps' );
+		}
+
+		if ( empty( $pickup_date ) ) {
+			$pickup_date = $dispatch->get_pickup_date() ? $dispatch->get_pickup_date()->date_i18n( 'Y-m-d' ) : '';
+		}
+
+		$contact = array();
+
+		if ( ! empty( $sender['email'] ) ) {
+			$contact[] = array( 'email' => $sender['email'] );
+		}
+
+		return array(
+			'pickupDate'      => $pickup_date,
+			'pickupAddress'   => $this->clean_request(
+				array(
+					'firstName' => $sender['first_name'],
+					'lastName'  => $sender['last_name'] ? $sender['last_name'] : $sender['company'],
+					'firm'      => $sender['company'],
+					'address'   => array(
+						'streetAddress'    => $sender['address_1'],
+						'secondaryAddress' => $sender['address_2'],
+						'city'             => $sender['city'],
+						'state'            => $this->get_domestic_state( $sender['country'], $sender['state'] ),
+						'ZIPCode'          => substr( $postcode, 0, 5 ),
+						'ZIPPlus4'         => strlen( $postcode ) >= 9 ? substr( $postcode, 5, 4 ) : '',
+					),
+					'contact'   => $contact,
+				)
+			),
+			'packages'        => array_values( array_map( array( $this, 'clean_request' ), $packages ) ),
+			// The estimated total weight in pounds.
+			'estimatedWeight' => max( 1, (int) ceil( Package::to_lb( $weight ) ) ),
+			'pickupLocation'  => $this->clean_request(
+				array(
+					'packageLocation'     => $location,
+					'specialInstructions' => $instructions,
+				)
+			),
+		);
+	}
+
+	/**
+	 * Map the label's mail class to the Carrier Pickup package type.
+	 *
+	 * @param \Vendidero\Shiptastic\Shipment $shipment
+	 * @param \Vendidero\Shiptastic\Labels\Label|false $label
+	 *
+	 * @return string
+	 */
+	protected function get_pickup_package_type( $shipment, $label ) {
+		$mail_class = $label ? strtoupper( (string) $label->get_product_id() ) : '';
+		$type       = 'OTHER';
+
+		if ( false !== strpos( $mail_class, 'INTERNATIONAL' ) ) {
+			$type = 'INTERNATIONAL';
+		} elseif ( false !== strpos( $mail_class, 'RETURN' ) ) {
+			$type = 'RETURNS';
+		} elseif ( 0 === strpos( $mail_class, 'PRIORITY_MAIL_EXPRESS' ) ) {
+			$type = 'PRIORITY_MAIL_EXPRESS';
+		} elseif ( 0 === strpos( $mail_class, 'PRIORITY_MAIL' ) ) {
+			$type = 'PRIORITY_MAIL';
+		} elseif ( 0 === strpos( $mail_class, 'USPS_GROUND_ADVANTAGE' ) ) {
+			$type = 'USPS_GROUND_ADVANTAGE';
+		} elseif ( 0 === strpos( $mail_class, 'FIRST-CLASS' ) ) {
+			$type = 'FIRST-CLASS_PACKAGE_SERVICE';
+		}
+
+		return apply_filters( 'woocommerce_shiptastic_usps_pickup_package_type', $type, $shipment, $label );
+	}
+
+	/**
+	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 *
+	 * @return array
+	 */
+	protected function get_dispatch_sender_address( $dispatch ) {
+		return wp_parse_args(
+			(array) $dispatch->get_sender_address(),
+			array(
+				'first_name' => '',
+				'last_name'  => '',
+				'company'    => '',
+				'address_1'  => '',
+				'address_2'  => '',
+				'city'       => '',
+				'state'      => '',
+				'postcode'   => '',
+				'country'    => 'US',
+				'email'      => '',
+				'phone'      => '',
+			)
+		);
+	}
+
+	/**
+	 * @param Response $response
+	 * @param string $name Case-insensitive header name.
+	 *
+	 * @return string
+	 */
+	protected function get_response_header( $response, $name ) {
+		foreach ( (array) $response->get_headers() as $key => $value ) {
+			if ( strtolower( $key ) === strtolower( $name ) ) {
+				return is_array( $value ) ? (string) reset( $value ) : (string) $value;
+			}
+		}
+
+		return '';
+	}
+
 	/**
 	 * Lightweight connectivity/credentials check: authenticate and obtain a payment authorization token.
 	 *
@@ -927,7 +1236,7 @@ class Api extends REST {
 	 *
 	 * @return array|ShipmentError array( 'metadata' => array, 'image' => binary ).
 	 */
-	protected function parse_label_response( $response ) {
+	protected function parse_label_response( $response, $metadata_key = 'trackingNumber' ) {
 		$content_type = $this->get_response_content_type( $response );
 		$raw          = $response->get_body_raw();
 
@@ -935,7 +1244,7 @@ class Api extends REST {
 		if ( false === stripos( $content_type, 'multipart/' ) ) {
 			$body = json_decode( $raw, true );
 
-			if ( is_array( $body ) && isset( $body['trackingNumber'] ) ) {
+			if ( is_array( $body ) && isset( $body[ $metadata_key ] ) ) {
 				$image = '';
 				if ( ! empty( $body['labelImage'] ) ) {
 					$image = base64_decode( $body['labelImage'] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
