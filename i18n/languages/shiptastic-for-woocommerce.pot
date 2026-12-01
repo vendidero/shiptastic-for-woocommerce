@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-01T13:01:48+00:00\n"
+"POT-Creation-Date: 2026-12-01T13:08:03+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 
@@ -378,12 +378,13 @@ msgstr ""
 #: includes/admin/views/fulfillment/partials/document-uploads.php:41
 #: includes/admin/views/fulfillment/shipments.php:13
 #: includes/admin/views/fulfillment/workflow-editor.php:71
+#: src/Dispatches/Table.php:173
 msgctxt "shipments"
 msgid "Close"
 msgstr ""
 
 #: includes/admin/views/fulfillment/order.php:24
-#: includes/wc-stc-shipment-functions.php:1607
+#: includes/wc-stc-shipment-functions.php:1725
 #: src/Admin/ReturnTable.php:24
 #: src/Admin/Table.php:721
 msgctxt "shipments"
@@ -392,11 +393,12 @@ msgstr ""
 
 #: includes/admin/views/fulfillment/order.php:25
 #: includes/admin/views/html-order-shipment-content.php:57
-#: includes/wc-stc-shipment-functions.php:1608
+#: includes/wc-stc-shipment-functions.php:1726
 #: src/Admin/ReturnTable.php:25
 #: src/Admin/Table.php:722
-#: src/ShippingProvider/Auto.php:600
-#: src/ShippingProvider/Auto.php:633
+#: src/Dispatches/Table.php:30
+#: src/ShippingProvider/Auto.php:967
+#: src/ShippingProvider/Auto.php:1000
 msgctxt "shipments"
 msgid "Status"
 msgstr ""
@@ -433,7 +435,7 @@ msgid "Select a state…"
 msgstr ""
 
 #: includes/admin/views/fulfillment/order.php:66
-#: includes/wc-stc-shipment-functions.php:1153
+#: includes/wc-stc-shipment-functions.php:1271
 #: src/BulkFulfillments/App.php:548
 msgctxt "shipments"
 msgid "Email"
@@ -497,6 +499,7 @@ msgid "Recreate"
 msgstr ""
 
 #: includes/admin/views/fulfillment/partials/shipment-fields.php:26
+#: src/Dispatches/Table.php:29
 #: src/Tracking/CsvImport.php:29
 #: src/Warehouse/ShipmentReport.php:140
 msgctxt "shipments"
@@ -601,6 +604,7 @@ msgstr ""
 #: src/Admin/Admin.php:2243
 #: src/Admin/Admin.php:2330
 #: src/Admin/Admin.php:2402
+#: src/Dispatches/Table.php:31
 #: templates/myaccount/order-shipments.php:20
 msgctxt "shipments"
 msgid "Shipments"
@@ -782,7 +786,7 @@ msgstr ""
 #: src/Admin/Tabs/General.php:16
 #: src/Admin/Tabs/General.php:25
 #: src/ShippingMethod/ShippingMethod.php:355
-#: src/ShippingProvider/Auto.php:1273
+#: src/ShippingProvider/Auto.php:1640
 #: src/ShippingProvider/Simple.php:1336
 msgctxt "shipments"
 msgid "General"
@@ -1045,7 +1049,7 @@ msgstr ""
 
 #. translators: 1: list of backordered items 2: "Add item" button label
 #: includes/admin/views/html-order-shipment-content.php:180
-#: src/Ajax.php:1215
+#: src/Ajax.php:1266
 msgctxt "shipments"
 msgid "Add item"
 msgstr ""
@@ -1207,7 +1211,7 @@ msgstr ""
 #: src/Admin/Tabs/General.php:27
 #: src/Admin/Tabs/General.php:93
 #: src/Admin/WarehouseSettings.php:392
-#: src/ShippingProvider/Auto.php:625
+#: src/ShippingProvider/Auto.php:992
 #: templates/myaccount/order-shipments.php:41
 msgctxt "shipments"
 msgid "Returns"
@@ -1334,6 +1338,7 @@ msgid "Move the \"%s\" provider down"
 msgstr ""
 
 #: includes/admin/views/html-settings-provider-list.php:37
+#: src/ShippingProvider/Auto.php:717
 msgctxt "shipments"
 msgid "Default"
 msgstr ""
@@ -1410,9 +1415,9 @@ msgid "Create"
 msgstr ""
 
 #: includes/admin/views/label/html-shipment-label.php:25
-#: includes/wc-stc-shipment-functions.php:2001
+#: includes/wc-stc-shipment-functions.php:2119
 #: src/Admin/Table.php:928
-#: src/Ajax.php:746
+#: src/Ajax.php:797
 #: templates/shipment/shipment-return-instructions.php:28
 msgctxt "shipments"
 msgid "Download label"
@@ -1844,8 +1849,8 @@ msgid "Text to appear below the main email content."
 msgstr ""
 
 #: includes/emails/class-wc-stc-email-customer-shipment.php:374
-#: includes/wc-stc-shipment-functions.php:1545
-#: includes/wc-stc-shipment-functions.php:1573
+#: includes/wc-stc-shipment-functions.php:1663
+#: includes/wc-stc-shipment-functions.php:1691
 #: templates/shipment/shipment-details-address.php:27
 msgctxt "shipments"
 msgid "N/A"
@@ -1960,8 +1965,8 @@ msgid "International Shipments"
 msgstr ""
 
 #: includes/wc-stc-shipment-functions.php:164
-#: includes/wc-stc-shipment-functions.php:1606
-#: includes/wc-stc-shipment-functions.php:2434
+#: includes/wc-stc-shipment-functions.php:1724
+#: includes/wc-stc-shipment-functions.php:2552
 msgctxt "shipments"
 msgid "Shipment"
 msgstr ""
@@ -2114,54 +2119,84 @@ msgctxt "shipments-shipping-provider"
 msgid "Unknown"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1131
+#: includes/wc-stc-shipment-functions.php:1109
+msgctxt "shipments-file-format"
+msgid "PDF"
+msgstr ""
+
+#: includes/wc-stc-shipment-functions.php:1114
+msgctxt "shipments-file-format"
+msgid "ZPL (thermal printer)"
+msgstr ""
+
+#: includes/wc-stc-shipment-functions.php:1119
+msgctxt "shipments-file-format"
+msgid "EPL (thermal printer)"
+msgstr ""
+
+#: includes/wc-stc-shipment-functions.php:1124
+msgctxt "shipments-file-format"
+msgid "PNG image"
+msgstr ""
+
+#: includes/wc-stc-shipment-functions.php:1129
+msgctxt "shipments-file-format"
+msgid "GIF image"
+msgstr ""
+
+#: includes/wc-stc-shipment-functions.php:1134
+msgctxt "shipments-file-format"
+msgid "JPEG image"
+msgstr ""
+
+#: includes/wc-stc-shipment-functions.php:1249
 #, php-format
 msgctxt "shipments"
 msgid "Error while uploading file: %1$s"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1140
+#: includes/wc-stc-shipment-functions.php:1258
 msgctxt "shipments"
 msgid "First Name"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1141
+#: includes/wc-stc-shipment-functions.php:1259
 msgctxt "shipments"
 msgid "Last Name"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1142
+#: includes/wc-stc-shipment-functions.php:1260
 msgctxt "shipments"
 msgid "Full Name"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1143
+#: includes/wc-stc-shipment-functions.php:1261
 #: src/BulkFulfillments/OrderDetails.php:57
 msgctxt "shipments"
 msgid "Company"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1144
+#: includes/wc-stc-shipment-functions.php:1262
 msgctxt "shipments"
 msgid "Address 1"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1145
+#: includes/wc-stc-shipment-functions.php:1263
 msgctxt "shipments"
 msgid "Address 2"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1146
+#: includes/wc-stc-shipment-functions.php:1264
 msgctxt "shipments"
 msgid "Street"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1147
+#: includes/wc-stc-shipment-functions.php:1265
 msgctxt "shipments"
 msgid "House Number"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1148
+#: includes/wc-stc-shipment-functions.php:1266
 #: src/PickupDelivery.php:333
 #: build/checkout-pickup-location-select.js:1
 #: build/checkout-pickup-location-select-style.js:194
@@ -2170,44 +2205,44 @@ msgctxt "shipments"
 msgid "Postcode"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1149
+#: includes/wc-stc-shipment-functions.php:1267
 #: src/BulkFulfillments/OrderDetails.php:60
 msgctxt "shipments"
 msgid "City"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1150
+#: includes/wc-stc-shipment-functions.php:1268
 msgctxt "shipments"
 msgid "Country"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1151
+#: includes/wc-stc-shipment-functions.php:1269
 msgctxt "shipments"
 msgid "State"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1152
+#: includes/wc-stc-shipment-functions.php:1270
 #: src/BulkFulfillments/OrderDetails.php:67
 msgctxt "shipments"
 msgid "Phone"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1154
+#: includes/wc-stc-shipment-functions.php:1272
 msgctxt "shipments"
 msgid "Customs Reference Number"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1155
+#: includes/wc-stc-shipment-functions.php:1273
 msgctxt "shipments"
 msgid "VAT ID (EU)"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1156
+#: includes/wc-stc-shipment-functions.php:1274
 msgctxt "shipments"
 msgid "UK VAT ID (HMRC)"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1251
+#: includes/wc-stc-shipment-functions.php:1369
 #: src/Labels/ReturnLabel.php:140
 #: src/Shipment.php:1818
 #: src/Shipment.php:1827
@@ -2218,107 +2253,108 @@ msgctxt "full name"
 msgid "%1$s %2$s"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1609
-#: src/ShippingProvider/Auto.php:1274
+#: includes/wc-stc-shipment-functions.php:1727
+#: src/ShippingProvider/Auto.php:1641
 #: templates/shipment/shipment-details-tracking.php:22
 msgctxt "shipments"
 msgid "Tracking"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1610
+#: includes/wc-stc-shipment-functions.php:1728
 #: src/Admin/Admin.php:1767
 #: src/Admin/Admin.php:2089
 #: src/Admin/ReturnTable.php:31
 #: src/Admin/Table.php:729
 #: src/Admin/WarehouseSettings.php:164
+#: src/Dispatches/Table.php:34
 #: src/ShippingMethod/ShippingMethod.php:1703
 msgctxt "shipments"
 msgid "Actions"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:1994
+#: includes/wc-stc-shipment-functions.php:2112
 msgctxt "shipments"
 msgid "View"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:2179
+#: includes/wc-stc-shipment-functions.php:2297
 msgctxt "shipments-attachment-type-name"
 msgid "Return Slip"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:2179
+#: includes/wc-stc-shipment-functions.php:2297
 msgctxt "shipments-attachment-type-name"
 msgid "Packing Slip"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:2180
+#: includes/wc-stc-shipment-functions.php:2298
 msgctxt "shipments-attachment-type-name-plural"
 msgid "Return Slips"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:2180
+#: includes/wc-stc-shipment-functions.php:2298
 msgctxt "shipments-attachment-type-name-plural"
 msgid "Packing Slips"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:2186
+#: includes/wc-stc-shipment-functions.php:2304
 msgctxt "shipments-attachment-type-name"
 msgid "Commercial Invoice"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:2187
+#: includes/wc-stc-shipment-functions.php:2305
 msgctxt "shipments-attachment-type-name-plural"
 msgid "Commercial Invoices"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:2196
+#: includes/wc-stc-shipment-functions.php:2314
 msgctxt "shipments-attachment-type-name"
 msgid "ABD (Export Declaration)"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:2197
+#: includes/wc-stc-shipment-functions.php:2315
 msgctxt "shipments-attachment-type-name-plural"
 msgid "ABD (Export Declarations)"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:2256
-#: includes/wc-stc-shipment-functions.php:2281
+#: includes/wc-stc-shipment-functions.php:2374
+#: includes/wc-stc-shipment-functions.php:2399
 #, php-format
 msgctxt "shipments"
 msgid "The shipment does not support attachments of type %s."
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:2334
+#: includes/wc-stc-shipment-functions.php:2452
 #, php-format
 msgctxt "shipments-attachment"
 msgid "Download %s"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:2342
+#: includes/wc-stc-shipment-functions.php:2460
 #, php-format
 msgctxt "shipments-attachment"
 msgid "Refresh %s"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:2354
+#: includes/wc-stc-shipment-functions.php:2472
 #, php-format
 msgctxt "shipments-attachment"
 msgid "Delete %s"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:2365
+#: includes/wc-stc-shipment-functions.php:2483
 #, php-format
 msgctxt "shipments-attachment"
 msgid "Upload %s"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:2376
+#: includes/wc-stc-shipment-functions.php:2494
 #, php-format
 msgctxt "shipments-attachment"
 msgid "Create %s"
 msgstr ""
 
-#: includes/wc-stc-shipment-functions.php:2459
+#: includes/wc-stc-shipment-functions.php:2577
 msgctxt "shipments"
 msgid "Shipping Provider"
 msgstr ""
@@ -2388,6 +2424,97 @@ msgctxt "shipments"
 msgid "Dropship"
 msgstr ""
 
+#: src/AddressValidation/Helper.php:246
+msgctxt "shipments-address-validation"
+msgid "There is no address suggestion available for this shipment."
+msgstr ""
+
+#: src/AddressValidation/Helper.php:250
+msgctxt "shipments-address-validation"
+msgid "The shipment cannot be edited anymore."
+msgstr ""
+
+#: src/AddressValidation/Helper.php:279
+#, php-format
+msgctxt "shipments-address-validation"
+msgid "Updated the %1$s address based on the suggestion of the %2$s address check."
+msgstr ""
+
+#: src/AddressValidation/Helper.php:279
+msgctxt "shipments-address-type"
+msgid "shipping"
+msgstr ""
+
+#: src/AddressValidation/Helper.php:279
+msgctxt "shipments-address-type"
+msgid "billing"
+msgstr ""
+
+#: src/AddressValidation/Helper.php:334
+#, php-format
+msgctxt "shipments-address-validation"
+msgid "The address has been verified by %s."
+msgstr ""
+
+#: src/AddressValidation/Helper.php:337
+#, php-format
+msgctxt "shipments-address-validation"
+msgid "%s suggests a corrected address."
+msgstr ""
+
+#: src/AddressValidation/Helper.php:340
+#, php-format
+msgctxt "shipments-address-validation"
+msgid "The address is incomplete according to %s."
+msgstr ""
+
+#: src/AddressValidation/Helper.php:343
+#, php-format
+msgctxt "shipments-address-validation"
+msgid "The address could not be found by %s."
+msgstr ""
+
+#: src/AddressValidation/Helper.php:346
+#, php-format
+msgctxt "shipments-address-validation"
+msgid "The address could not be checked by %s."
+msgstr ""
+
+#: src/AddressValidation/Helper.php:361
+msgctxt "shipments-address-validation"
+msgid "Suggested address:"
+msgstr ""
+
+#: src/AddressValidation/Helper.php:365
+msgctxt "shipments-address-validation"
+msgid "Apply suggestion"
+msgstr ""
+
+#: src/AddressValidation/Result.php:97
+msgctxt "shipments-address-validation"
+msgid "Valid"
+msgstr ""
+
+#: src/AddressValidation/Result.php:98
+msgctxt "shipments-address-validation"
+msgid "Corrected"
+msgstr ""
+
+#: src/AddressValidation/Result.php:99
+msgctxt "shipments-address-validation"
+msgid "Incomplete"
+msgstr ""
+
+#: src/AddressValidation/Result.php:100
+msgctxt "shipments-address-validation"
+msgid "Invalid"
+msgstr ""
+
+#: src/AddressValidation/Result.php:101
+msgctxt "shipments-address-validation"
+msgid "Not verified"
+msgstr ""
+
 #: src/Admin/Admin.php:233
 msgctxt "shipments"
 msgid "Shiptastic debug mode"
@@ -2401,7 +2528,8 @@ msgstr ""
 #: src/Admin/Admin.php:234
 #: src/Admin/Tabs/General.php:353
 #: src/Admin/Tabs/Packaging.php:84
-#: src/ShippingProvider/Auto.php:498
+#: src/ShippingProvider/Auto.php:780
+#: src/ShippingProvider/Auto.php:865
 msgctxt "shipments"
 msgid "Enable"
 msgstr ""
@@ -2956,37 +3084,37 @@ msgctxt "shipments"
 msgid "Generating %1$s..."
 msgstr ""
 
-#: src/Admin/BulkDownload.php:102
+#: src/Admin/BulkDownload.php:103
 #: src/Admin/Table.php:1223
 #, php-format
 msgctxt "shipments"
 msgid "Download %1$s"
 msgstr ""
 
-#: src/Admin/BulkDownload.php:112
+#: src/Admin/BulkDownload.php:113
 #, php-format
 msgctxt "shipments"
 msgid "There were no %1$s available for the shipments chosen."
 msgstr ""
 
-#: src/Admin/BulkDownload.php:114
+#: src/Admin/BulkDownload.php:115
 #, php-format
 msgctxt "shipments"
 msgid "Successfully generated %1$s. %2$s"
 msgstr ""
 
-#: src/Admin/BulkDownload.php:122
+#: src/Admin/BulkDownload.php:123
 #, php-format
 msgctxt "shipments"
 msgid "%1$s partially generated. %2$s"
 msgstr ""
 
-#: src/Admin/BulkDownload.php:144
+#: src/Admin/BulkDownload.php:145
 msgctxt "shipments"
 msgid "Please make sure to install the PHP zip package. Ask your webhoster for further information."
 msgstr ""
 
-#: src/Admin/BulkDownload.php:164
+#: src/Admin/BulkDownload.php:165
 msgctxt "shipments"
 msgid "Error while reading or creating ZIP file."
 msgstr ""
@@ -3284,7 +3412,7 @@ msgstr ""
 
 #. translators: %s order number
 #: src/Admin/Table.php:698
-#: src/Ajax.php:1567
+#: src/Ajax.php:1618
 #: src/Warehouse/ShipmentReport.php:74
 #, php-format
 msgctxt "shipments"
@@ -3390,7 +3518,7 @@ msgstr ""
 
 #: src/Admin/Tabs/General.php:26
 #: src/Admin/Tabs/General.php:73
-#: src/ShippingProvider/Auto.php:1303
+#: src/ShippingProvider/Auto.php:1670
 msgctxt "shipments"
 msgid "Automation"
 msgstr ""
@@ -4549,174 +4677,179 @@ msgctxt "shipments"
 msgid "Your settings have been saved."
 msgstr ""
 
-#: src/Ajax.php:172
+#: src/Ajax.php:173
 msgctxt "shipments"
 msgid "Notification successfully sent to customer."
 msgstr ""
 
-#: src/Ajax.php:181
+#: src/Ajax.php:182
 msgctxt "shipments"
 msgid "There was an error while sending the notification."
 msgstr ""
 
-#: src/Ajax.php:220
+#: src/Ajax.php:221
 msgctxt "shipments"
 msgid "Return request confirmed successfully."
 msgstr ""
 
-#: src/Ajax.php:234
+#: src/Ajax.php:235
 msgctxt "shipments"
 msgid "There was an error while confirming the request."
 msgstr ""
 
-#: src/Ajax.php:288
+#: src/Ajax.php:289
 #: src/Rest/ShipmentsController.php:1118
 msgctxt "shipments"
 msgid "There was an error creating the label."
 msgstr ""
 
-#: src/Ajax.php:350
+#: src/Ajax.php:327
+msgctxt "shipments"
+msgid "This shipment does not exist."
+msgstr ""
+
+#: src/Ajax.php:401
 #, php-format
 msgctxt "shipments"
 msgid "There was an error uploading the %1$s: %2$s"
 msgstr ""
 
-#: src/Ajax.php:403
-#: src/Ajax.php:427
-#: src/Ajax.php:471
-#: src/Ajax.php:513
+#: src/Ajax.php:454
+#: src/Ajax.php:478
+#: src/Ajax.php:522
+#: src/Ajax.php:564
 msgctxt "shipments"
 msgid "There was an error creating the attachment."
 msgstr ""
 
-#: src/Ajax.php:547
+#: src/Ajax.php:598
 msgctxt "shipments"
 msgid "There was an error deleting the attachment."
 msgstr ""
 
-#: src/Ajax.php:591
+#: src/Ajax.php:642
 msgctxt "shipments"
 msgid "There was an error deleting the label."
 msgstr ""
 
-#: src/Ajax.php:632
+#: src/Ajax.php:683
 msgctxt "shipments"
 msgid "There was an error processing the label."
 msgstr ""
 
-#: src/Ajax.php:758
+#: src/Ajax.php:809
 msgctxt "shipments"
 msgid "There was an error while trying to save the shipping service provider status."
 msgstr ""
 
-#: src/Ajax.php:796
+#: src/Ajax.php:847
 msgctxt "shipments"
 msgid "There was an error while trying to delete the shipping service provider."
 msgstr ""
 
-#: src/Ajax.php:870
+#: src/Ajax.php:921
 msgctxt "shipments"
 msgid "Installed successfully"
 msgstr ""
 
-#: src/Ajax.php:874
+#: src/Ajax.php:925
 #, php-format
 msgctxt "shipments"
 msgid "There was an error while automatically installing %1$s. %2$s"
 msgstr ""
 
-#: src/Ajax.php:893
+#: src/Ajax.php:944
 msgctxt "shipments-returns-page-slug"
 msgid "returns"
 msgstr ""
 
-#: src/Ajax.php:893
+#: src/Ajax.php:944
 msgctxt "shipments-returns-page-slug"
 msgid "Returns"
 msgstr ""
 
-#: src/Ajax.php:898
+#: src/Ajax.php:949
 msgctxt "shipments"
 msgid "Page created successfully"
 msgstr ""
 
-#: src/Ajax.php:944
+#: src/Ajax.php:995
 msgctxt "shipments"
 msgid "There was an error while bulk processing shipments."
 msgstr ""
 
-#: src/Ajax.php:1066
-#: src/Ajax.php:1312
-#: src/Ajax.php:1389
-#: src/Ajax.php:1428
-#: src/Ajax.php:1661
-#: src/Ajax.php:1707
-#: src/Ajax.php:1786
-#: src/Ajax.php:1819
-#: src/Ajax.php:1878
-#: src/Ajax.php:1948
-#: src/Ajax.php:1988
-#: src/Ajax.php:2056
-#: src/Ajax.php:2100
+#: src/Ajax.php:1117
+#: src/Ajax.php:1363
+#: src/Ajax.php:1440
+#: src/Ajax.php:1479
+#: src/Ajax.php:1712
+#: src/Ajax.php:1758
+#: src/Ajax.php:1837
+#: src/Ajax.php:1870
+#: src/Ajax.php:1929
+#: src/Ajax.php:1999
+#: src/Ajax.php:2039
+#: src/Ajax.php:2107
+#: src/Ajax.php:2151
 msgctxt "shipments"
 msgid "There was an error processing the shipment"
 msgstr ""
 
-#: src/Ajax.php:1119
+#: src/Ajax.php:1170
 msgctxt "shipments"
 msgid "There was an error while adding the shipment"
 msgstr ""
 
-#: src/Ajax.php:1140
+#: src/Ajax.php:1191
 msgctxt "shipments"
 msgid "This order contains enough shipments already."
 msgstr ""
 
 #. translators: 1: list of backordered items 2: "Add item" button label
-#: src/Ajax.php:1215
+#: src/Ajax.php:1266
 #, php-format
 msgctxt "shipments"
 msgid "Not added due to backorder: %1$s. You may add these items manually by increasing the quantity within a shipment or via \"%2$s\"."
 msgstr ""
 
-#: src/Ajax.php:1229
+#: src/Ajax.php:1280
 msgctxt "shipments"
 msgid "There was an error processing the decline."
 msgstr ""
 
-#: src/Ajax.php:1263
+#: src/Ajax.php:1314
 msgctxt "shipments"
 msgid "There was an error processing the refund."
 msgstr ""
 
-#: src/Ajax.php:1331
+#: src/Ajax.php:1382
 msgctxt "shipments"
 msgid "This order contains enough returns already."
 msgstr ""
 
-#: src/Ajax.php:1618
+#: src/Ajax.php:1669
 msgctxt "shipments"
 msgid "Status:"
 msgstr ""
 
-#: src/Ajax.php:1623
+#: src/Ajax.php:1674
 msgctxt "shipments"
 msgid "Customer payment page &rarr;"
 msgstr ""
 
-#: src/Ajax.php:2227
+#: src/Ajax.php:2278
 #: src/FormHandler.php:225
 msgctxt "shipments"
 msgid "You are not allowed to add returns to that order."
 msgstr ""
 
-#: src/Ajax.php:2233
+#: src/Ajax.php:2284
 #: src/FormHandler.php:230
 msgctxt "shipments"
 msgid "Sorry, but this order does not support returns any longer."
 msgstr ""
 
-#: src/Ajax.php:2243
+#: src/Ajax.php:2294
 #: src/FormHandler.php:239
 #: src/FormHandler.php:262
 #: src/Order.php:920
@@ -4724,12 +4857,12 @@ msgctxt "shipments"
 msgid "Please choose one or more items from the list."
 msgstr ""
 
-#: src/Ajax.php:2264
+#: src/Ajax.php:2315
 msgctxt "shipments"
 msgid "Your return is free of charge."
 msgstr ""
 
-#: src/Ajax.php:2264
+#: src/Ajax.php:2315
 #: templates/emails/email-return-shipment-costs.php:22
 #: templates/emails/plain/email-return-shipment-costs.php:19
 #, php-format
@@ -6098,17 +6231,17 @@ msgid "Last name"
 msgstr ""
 
 #: src/BulkFulfillments/OrderDetails.php:58
-#: src/Rest/ShipmentsController.php:1576
-#: src/Rest/ShipmentsController.php:1780
-#: src/Rest/ShipmentsController.php:1852
+#: src/Rest/ShipmentsController.php:1577
+#: src/Rest/ShipmentsController.php:1781
+#: src/Rest/ShipmentsController.php:1853
 msgctxt "shipments"
 msgid "Address line 1"
 msgstr ""
 
 #: src/BulkFulfillments/OrderDetails.php:59
-#: src/Rest/ShipmentsController.php:1581
-#: src/Rest/ShipmentsController.php:1785
-#: src/Rest/ShipmentsController.php:1857
+#: src/Rest/ShipmentsController.php:1582
+#: src/Rest/ShipmentsController.php:1786
+#: src/Rest/ShipmentsController.php:1858
 msgctxt "shipments"
 msgid "Address line 2"
 msgstr ""
@@ -6415,6 +6548,11 @@ msgctxt "shipments"
 msgid "%s return instructions"
 msgstr ""
 
+#: src/DataStores/Dispatch.php:166
+msgctxt "shipments"
+msgid "Invalid dispatch."
+msgstr ""
+
 #: src/DataStores/FulfillmentWorkflow.php:124
 #: src/Rest/FulfillmentController.php:611
 msgctxt "shipments"
@@ -6450,6 +6588,222 @@ msgstr ""
 #: src/Rest/WarehousesController.php:113
 msgctxt "shipments"
 msgid "Invalid warehouse."
+msgstr ""
+
+#: src/Dispatches/Dispatch.php:71
+msgctxt "shipments-dispatch-status"
+msgid "Open"
+msgstr ""
+
+#: src/Dispatches/Dispatch.php:72
+msgctxt "shipments-dispatch-status"
+msgid "Closed"
+msgstr ""
+
+#: src/Dispatches/Dispatch.php:73
+msgctxt "shipments-dispatch-status"
+msgid "Cancelled"
+msgstr ""
+
+#: src/Dispatches/Helper.php:224
+#: src/Dispatches/Helper.php:357
+#: src/Dispatches/Helper.php:395
+msgctxt "shipments"
+msgid "The shipping provider of this dispatch is not available."
+msgstr ""
+
+#: src/Dispatches/Helper.php:228
+msgctxt "shipments"
+msgid "Shipments cannot be added to a closed dispatch."
+msgstr ""
+
+#: src/Dispatches/Helper.php:297
+msgctxt "shipments"
+msgid "The shipping provider does not support pickups."
+msgstr ""
+
+#: src/Dispatches/Helper.php:321
+msgctxt "shipments"
+msgid "There is no pickup date available."
+msgstr ""
+
+#: src/Dispatches/Helper.php:399
+msgctxt "shipments"
+msgid "This dispatch has been closed already."
+msgstr ""
+
+#: src/Dispatches/Helper.php:403
+msgctxt "shipments"
+msgid "There are no shipments to dispatch."
+msgstr ""
+
+#: src/Dispatches/Helper.php:425
+#, php-format
+msgctxt "shipments"
+msgid "The pickup could not be scheduled: %s"
+msgstr ""
+
+#: src/Dispatches/Helper.php:458
+msgctxt "shipments"
+msgid "The shipping provider does not support dispatches."
+msgstr ""
+
+#: src/Dispatches/Helper.php:465
+#, php-format
+msgctxt "shipments"
+msgid "There are no %s shipments to dispatch."
+msgstr ""
+
+#: src/Dispatches/Helper.php:603
+#: src/Dispatches/Helper.php:837
+msgctxt "shipments"
+msgid "Dispatches"
+msgstr ""
+
+#: src/Dispatches/Helper.php:701
+#, php-format
+msgctxt "shipments"
+msgid "Dispatch #%1$d with %2$d shipment(s) has been closed."
+msgstr ""
+
+#: src/Dispatches/Helper.php:709
+#, php-format
+msgctxt "shipments"
+msgid "Dispatch #%d has been closed."
+msgstr ""
+
+#: src/Dispatches/Helper.php:729
+#, php-format
+msgctxt "shipments"
+msgid "The pickup has been scheduled (confirmation %s)."
+msgstr ""
+
+#: src/Dispatches/Helper.php:740
+msgctxt "shipments"
+msgid "The pickup has been cancelled."
+msgstr ""
+
+#: src/Dispatches/Helper.php:749
+msgctxt "shipments"
+msgid "The shipment has been removed from the dispatch."
+msgstr ""
+
+#: src/Dispatches/Helper.php:773
+msgctxt "shipments"
+msgid "The manifest does not exist."
+msgstr ""
+
+#: src/Dispatches/Helper.php:778
+msgctxt "shipments"
+msgid "Add to dispatch"
+msgstr ""
+
+#: src/Dispatches/Helper.php:821
+#, php-format
+msgctxt "shipments"
+msgid "Added %1$d shipment(s) to %2$s dispatch #%3$d. <a href=\"%4$s\">View dispatches</a>"
+msgstr ""
+
+#: src/Dispatches/Helper.php:826
+msgctxt "shipments"
+msgid "None of the selected shipments could be added to a dispatch. Only shipments with labels which have not been dispatched yet can be added."
+msgstr ""
+
+#: src/Dispatches/Helper.php:859
+#, php-format
+msgctxt "shipments"
+msgid "%s: close the day"
+msgstr ""
+
+#: src/Dispatches/Helper.php:861
+#, php-format
+msgctxt "shipments"
+msgid "%d shipment with a label is ready to be dispatched."
+msgid_plural "%d shipments with labels are ready to be dispatched."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/Dispatches/Helper.php:863
+#, php-format
+msgctxt "shipments"
+msgid "A pickup is scheduled for %1$s (confirmation %2$s)."
+msgstr ""
+
+#: src/Dispatches/Helper.php:874
+msgctxt "shipments"
+msgid "Schedule a pickup on"
+msgstr ""
+
+#: src/Dispatches/Helper.php:887
+msgctxt "shipments"
+msgid "Instructions for the driver"
+msgstr ""
+
+#: src/Dispatches/Helper.php:891
+msgctxt "shipments"
+msgid "Close day & create manifest"
+msgstr ""
+
+#: src/Dispatches/Helper.php:891
+msgctxt "shipments"
+msgid "Close day"
+msgstr ""
+
+#: src/Dispatches/Table.php:28
+msgctxt "shipments"
+msgid "Dispatch"
+msgstr ""
+
+#: src/Dispatches/Table.php:32
+#: src/ShippingProvider/Auto.php:1760
+msgctxt "shipments"
+msgid "Pickup"
+msgstr ""
+
+#: src/Dispatches/Table.php:33
+msgctxt "shipments"
+msgid "Manifest"
+msgstr ""
+
+#: src/Dispatches/Table.php:63
+msgctxt "shipments"
+msgid "No dispatches found. Dispatches are created when closing the day, adding shipments to a dispatch (bulk action) or scheduling a pickup while creating labels."
+msgstr ""
+
+#: src/Dispatches/Table.php:88
+msgctxt "shipments"
+msgid "Download"
+msgstr ""
+
+#: src/Dispatches/Table.php:127
+msgctxt "shipments"
+msgid "Remove from dispatch"
+msgstr ""
+
+#: src/Dispatches/Table.php:146
+msgctxt "shipments-pickup-status"
+msgid "Scheduled"
+msgstr ""
+
+#: src/Dispatches/Table.php:146
+msgctxt "shipments-pickup-status"
+msgid "Cancelled"
+msgstr ""
+
+#: src/Dispatches/Table.php:173
+msgctxt "shipments"
+msgid "Close & create manifest"
+msgstr ""
+
+#: src/Dispatches/Table.php:178
+msgctxt "shipments"
+msgid "Cancel pickup"
+msgstr ""
+
+#: src/Dispatches/Table.php:180
+#: src/ShippingProvider/Auto.php:754
+msgctxt "shipments"
+msgid "Schedule pickup"
 msgstr ""
 
 #: src/Emails.php:37
@@ -6623,13 +6977,13 @@ msgctxt "shipments"
 msgid "Letter C4"
 msgstr ""
 
-#: src/Labels/Label.php:643
+#: src/Labels/Label.php:695
 msgctxt "shipments"
 msgid "This label misses the API implementation"
 msgstr ""
 
-#: src/Labels/Label.php:682
-#: src/Labels/Label.php:689
+#: src/Labels/Label.php:744
+#: src/Labels/Label.php:751
 msgctxt "shipments"
 msgid "Error while downloading the PDF file."
 msgstr ""
@@ -6680,82 +7034,82 @@ msgctxt "shipments"
 msgid "Sorry, this order is invalid and cannot be returned."
 msgstr ""
 
-#: src/Package.php:714
+#: src/Package.php:716
 msgctxt "shipments"
 msgid "Delivered at Place (DAP)"
 msgstr ""
 
-#: src/Package.php:715
+#: src/Package.php:717
 msgctxt "shipments"
 msgid "Delivered at Place Unloaded (DPU)"
 msgstr ""
 
-#: src/Package.php:716
+#: src/Package.php:718
 msgctxt "shipments"
 msgid "Delivered Duty Paid (DDP)"
 msgstr ""
 
-#: src/Package.php:717
+#: src/Package.php:719
 msgctxt "shipments"
 msgid "Delivered Duty Unpaid (DDU)"
 msgstr ""
 
-#: src/Package.php:718
+#: src/Package.php:720
 msgctxt "shipments"
 msgid "ExWorks (EXW)"
 msgstr ""
 
-#: src/Package.php:719
+#: src/Package.php:721
 msgctxt "shipments"
 msgid "Free Carrier (FCA)"
 msgstr ""
 
-#: src/Package.php:720
+#: src/Package.php:722
 msgctxt "shipments"
 msgid "Carriage Paid To (CPT)"
 msgstr ""
 
-#: src/Package.php:721
+#: src/Package.php:723
 msgctxt "shipments"
 msgid "Carriage and Insurance Paid To (CIP)"
 msgstr ""
 
-#: src/Package.php:722
+#: src/Package.php:724
 msgctxt "shipments"
 msgid "Free Alongside Ship (FAS)"
 msgstr ""
 
-#: src/Package.php:723
+#: src/Package.php:725
 msgctxt "shipments"
 msgid "Free on Board (FOB)"
 msgstr ""
 
-#: src/Package.php:724
+#: src/Package.php:726
 msgctxt "shipments"
 msgid "Cost and Freight (CFR)"
 msgstr ""
 
-#: src/Package.php:725
+#: src/Package.php:727
 msgctxt "shipments"
 msgid "Cost, Insurance and Freight (CIF)"
 msgstr ""
 
-#: src/Package.php:726
+#: src/Package.php:728
 msgctxt "shipments"
 msgid "Delivered at Frontier (DAF)"
 msgstr ""
 
-#: src/Package.php:727
+#: src/Package.php:729
 msgctxt "shipments"
 msgid "Delivered at Terminal (DAT)"
 msgstr ""
 
-#: src/Package.php:728
+#: src/Package.php:730
 msgctxt "shipments"
 msgid "Delivery ex Quay (DEQ)"
 msgstr ""
 
-#: src/Package.php:729
+#: src/Package.php:731
 msgctxt "shipments"
 msgid "Delivered ex Ship (DES)"
 msgstr ""
@@ -7276,664 +7630,664 @@ msgctxt "shipments"
 msgid "Label already exists, please delete first."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1349
+#: src/Rest/ShipmentsController.php:1350
 msgctxt "shipments"
 msgid "Offset the result set by a specific number of items."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1356
+#: src/Rest/ShipmentsController.php:1357
 msgctxt "shipments"
 msgid "Order sort attribute ascending or descending."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1364
+#: src/Rest/ShipmentsController.php:1365
 msgctxt "shipments"
 msgid "Sort collection by object attribute."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1379
+#: src/Rest/ShipmentsController.php:1380
 msgctxt "shipments"
 msgid "Limit result set to shipments belonging to a certain order id."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1385
+#: src/Rest/ShipmentsController.php:1386
 msgctxt "shipments"
 msgid "Limit result set to shipments having a certain status."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1394
+#: src/Rest/ShipmentsController.php:1395
 msgctxt "shipments"
 msgid "Limit response to shipments created after a given ISO8601 compliant date."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1400
+#: src/Rest/ShipmentsController.php:1401
 msgctxt "shipments"
 msgid "Limit response to shipments created before a given ISO8601 compliant date."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1406
+#: src/Rest/ShipmentsController.php:1407
 msgctxt "shipments"
 msgid "Limit result set to shipments of a certain type."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1414
+#: src/Rest/ShipmentsController.php:1415
 msgctxt "shipments"
 msgid "Limit result set to shipments from a warehouse (name)."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1433
+#: src/Rest/ShipmentsController.php:1434
 msgctxt "shipment"
 msgid "Single shipment."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1439
+#: src/Rest/ShipmentsController.php:1440
 msgctxt "shipments"
 msgid "Shipment ID."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1445
+#: src/Rest/ShipmentsController.php:1446
 msgctxt "shipments"
 msgid "Shipment number."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1451
+#: src/Rest/ShipmentsController.php:1452
 msgctxt "shipments"
 msgid "Shipment order id."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1456
+#: src/Rest/ShipmentsController.php:1457
 msgctxt "shipments"
 msgid "Shipment order number."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1462
+#: src/Rest/ShipmentsController.php:1463
 msgctxt "shipments"
 msgid "Shipment status."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1468
+#: src/Rest/ShipmentsController.php:1469
 msgctxt "shipments"
 msgid "Shipment tracking id."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1473
+#: src/Rest/ShipmentsController.php:1474
 msgctxt "shipments"
 msgid "Shipment tracking url."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1478
+#: src/Rest/ShipmentsController.php:1479
 msgctxt "shipments"
 msgid "Shipment tracking instruction."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1483
+#: src/Rest/ShipmentsController.php:1484
 msgctxt "shipments"
 msgid "Shipment shipping service provider."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1488
+#: src/Rest/ShipmentsController.php:1489
 msgctxt "shipments"
 msgid "The warehouse (name) the shipment ships from."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1494
+#: src/Rest/ShipmentsController.php:1495
 msgctxt "shipments"
 msgid "Shipment shipping service provider title."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1499
+#: src/Rest/ShipmentsController.php:1500
 msgctxt "shipments"
 msgid "Shipment packing slip path."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1505
+#: src/Rest/ShipmentsController.php:1506
 msgctxt "shipments"
 msgid "Shipment commercial invoice path."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1511
+#: src/Rest/ShipmentsController.php:1512
 msgctxt "shipments"
 msgid "The date the shipment was created, in the site's timezone."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1517
+#: src/Rest/ShipmentsController.php:1518
 msgctxt "shipments"
 msgid "The date the shipment was created, as GMT."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1523
+#: src/Rest/ShipmentsController.php:1524
 msgctxt "shipments"
 msgid "The date the shipment was sent, in the site's timezone."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1529
+#: src/Rest/ShipmentsController.php:1530
 msgctxt "shipments"
 msgid "The date the shipment was sent, as GMT."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1535
+#: src/Rest/ShipmentsController.php:1536
 msgctxt "shipments"
 msgid "The estimated delivery date of the shipment, in the site's timezone."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1540
+#: src/Rest/ShipmentsController.php:1541
 msgctxt "shipments"
 msgid "The estimated delivery date of the shipment, as GMT."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1545
+#: src/Rest/ShipmentsController.php:1546
 msgctxt "shipments"
 msgid "Shipment type, e.g. simple or return."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1551
+#: src/Rest/ShipmentsController.php:1552
 msgctxt "shipments"
 msgid "Return shipment is requested by customer."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1556
+#: src/Rest/ShipmentsController.php:1557
 msgctxt "shipments"
 msgid "Return sender address."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1561
-#: src/Rest/ShipmentsController.php:1765
-#: src/Rest/ShipmentsController.php:1837
+#: src/Rest/ShipmentsController.php:1562
+#: src/Rest/ShipmentsController.php:1766
+#: src/Rest/ShipmentsController.php:1838
 msgctxt "shipments"
 msgid "First name."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1566
-#: src/Rest/ShipmentsController.php:1770
-#: src/Rest/ShipmentsController.php:1842
+#: src/Rest/ShipmentsController.php:1567
+#: src/Rest/ShipmentsController.php:1771
+#: src/Rest/ShipmentsController.php:1843
 msgctxt "shipments"
 msgid "Last name."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1571
-#: src/Rest/ShipmentsController.php:1775
-#: src/Rest/ShipmentsController.php:1847
+#: src/Rest/ShipmentsController.php:1572
+#: src/Rest/ShipmentsController.php:1776
+#: src/Rest/ShipmentsController.php:1848
 msgctxt "shipments"
 msgid "Company name."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1586
-#: src/Rest/ShipmentsController.php:1790
-#: src/Rest/ShipmentsController.php:1862
+#: src/Rest/ShipmentsController.php:1587
+#: src/Rest/ShipmentsController.php:1791
+#: src/Rest/ShipmentsController.php:1863
 msgctxt "shipments"
 msgid "City name."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1591
-#: src/Rest/ShipmentsController.php:1795
-#: src/Rest/ShipmentsController.php:1867
+#: src/Rest/ShipmentsController.php:1592
+#: src/Rest/ShipmentsController.php:1796
+#: src/Rest/ShipmentsController.php:1868
 msgctxt "shipments"
 msgid "ISO code or name of the state, province or district."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1596
-#: src/Rest/ShipmentsController.php:1800
-#: src/Rest/ShipmentsController.php:1872
+#: src/Rest/ShipmentsController.php:1597
+#: src/Rest/ShipmentsController.php:1801
+#: src/Rest/ShipmentsController.php:1873
 msgctxt "shipments"
 msgid "Postal code."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1601
-#: src/Rest/ShipmentsController.php:1805
-#: src/Rest/ShipmentsController.php:1877
+#: src/Rest/ShipmentsController.php:1602
+#: src/Rest/ShipmentsController.php:1806
+#: src/Rest/ShipmentsController.php:1878
 msgctxt "shipments"
 msgid "Country code in ISO 3166-1 alpha-2 format."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1606
-#: src/Rest/ShipmentsController.php:1810
-#: src/Rest/ShipmentsController.php:1882
+#: src/Rest/ShipmentsController.php:1607
+#: src/Rest/ShipmentsController.php:1811
+#: src/Rest/ShipmentsController.php:1883
 msgctxt "shipments"
 msgid "Phone number."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1611
-#: src/Rest/ShipmentsController.php:1815
-#: src/Rest/ShipmentsController.php:1887
+#: src/Rest/ShipmentsController.php:1612
+#: src/Rest/ShipmentsController.php:1816
+#: src/Rest/ShipmentsController.php:1888
 msgctxt "shipments"
 msgid "E-Mail address."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1616
-#: src/Rest/ShipmentsController.php:1820
+#: src/Rest/ShipmentsController.php:1617
+#: src/Rest/ShipmentsController.php:1821
 msgctxt "shipments"
 msgid "Customs reference number."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1621
-#: src/Rest/ShipmentsController.php:1825
-#: src/Rest/ShipmentsController.php:1892
+#: src/Rest/ShipmentsController.php:1622
+#: src/Rest/ShipmentsController.php:1826
+#: src/Rest/ShipmentsController.php:1893
 msgctxt "shipments"
 msgid "VAT ID."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1628
+#: src/Rest/ShipmentsController.php:1629
 msgctxt "shipments"
 msgid "Shipment weight."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1633
+#: src/Rest/ShipmentsController.php:1634
 msgctxt "shipments"
 msgid "Shipment content weight."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1639
+#: src/Rest/ShipmentsController.php:1640
 msgctxt "shipments"
 msgid "Shipment content dimensions."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1645
+#: src/Rest/ShipmentsController.php:1646
 msgctxt "shipments"
 msgid "Shipment content length."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1651
+#: src/Rest/ShipmentsController.php:1652
 msgctxt "shipments"
 msgid "Shipment content width."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1657
+#: src/Rest/ShipmentsController.php:1658
 msgctxt "shipments"
 msgid "Shipment content height."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1665
+#: src/Rest/ShipmentsController.php:1666
 msgctxt "shipments"
 msgid "Shipment weight unit."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1671
+#: src/Rest/ShipmentsController.php:1672
 msgctxt "shipments"
 msgid "Shipment packaging id."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1676
+#: src/Rest/ShipmentsController.php:1677
 msgctxt "shipments"
 msgid "Shipment packaging weight."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1681
+#: src/Rest/ShipmentsController.php:1682
 msgctxt "shipments"
 msgid "Shipment total."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1686
+#: src/Rest/ShipmentsController.php:1687
 msgctxt "shipments"
 msgid "Shipment subtotal."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1691
+#: src/Rest/ShipmentsController.php:1692
 msgctxt "shipments"
 msgid "Shipment additional total."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1696
+#: src/Rest/ShipmentsController.php:1697
 msgctxt "shipments"
 msgid "Shipment version."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1701
+#: src/Rest/ShipmentsController.php:1702
 msgctxt "shipments"
 msgid "Shipment shipping method."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1706
+#: src/Rest/ShipmentsController.php:1707
 msgctxt "shipments"
 msgid "Shipment dimensions."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1711
+#: src/Rest/ShipmentsController.php:1712
 msgctxt "shipments"
 msgid "Shipment length."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1716
+#: src/Rest/ShipmentsController.php:1717
 msgctxt "shipments"
 msgid "Shipment width."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1721
+#: src/Rest/ShipmentsController.php:1722
 msgctxt "shipments"
 msgid "Shipment height."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1728
+#: src/Rest/ShipmentsController.php:1729
 msgctxt "shipments"
 msgid "Shipment package dimensions."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1734
+#: src/Rest/ShipmentsController.php:1735
 msgctxt "shipments"
 msgid "Shipment package length."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1740
+#: src/Rest/ShipmentsController.php:1741
 msgctxt "shipments"
 msgid "Shipment package width."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1746
+#: src/Rest/ShipmentsController.php:1747
 msgctxt "shipments"
 msgid "Shipment package height."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1754
+#: src/Rest/ShipmentsController.php:1755
 msgctxt "shipments"
 msgid "Shipment dimension unit."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1760
+#: src/Rest/ShipmentsController.php:1761
 msgctxt "shipments"
 msgid "Shipping address."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1832
+#: src/Rest/ShipmentsController.php:1833
 msgctxt "shipments"
 msgid "Billing address."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1899
+#: src/Rest/ShipmentsController.php:1900
 msgctxt "shipments"
 msgid "Meta data."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1906
-#: src/Rest/ShipmentsController.php:2069
-#: src/Rest/ShipmentsController.php:2268
+#: src/Rest/ShipmentsController.php:1907
+#: src/Rest/ShipmentsController.php:2070
+#: src/Rest/ShipmentsController.php:2269
 msgctxt "shipments"
 msgid "Meta ID."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1912
-#: src/Rest/ShipmentsController.php:2075
-#: src/Rest/ShipmentsController.php:2274
+#: src/Rest/ShipmentsController.php:1913
+#: src/Rest/ShipmentsController.php:2076
+#: src/Rest/ShipmentsController.php:2275
 msgctxt "shipments"
 msgid "Meta key."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1917
-#: src/Rest/ShipmentsController.php:2080
-#: src/Rest/ShipmentsController.php:2279
+#: src/Rest/ShipmentsController.php:1918
+#: src/Rest/ShipmentsController.php:2081
+#: src/Rest/ShipmentsController.php:2280
 msgctxt "shipments"
 msgid "Meta value."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1925
+#: src/Rest/ShipmentsController.php:1926
 msgctxt "shipments"
 msgid "Shipment items."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1932
+#: src/Rest/ShipmentsController.php:1933
 msgctxt "shipments"
 msgid "Item ID."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1938
+#: src/Rest/ShipmentsController.php:1939
 msgctxt "shipments"
 msgid "Item name."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1943
+#: src/Rest/ShipmentsController.php:1944
 msgctxt "shipments"
 msgid "Order Item ID."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1948
+#: src/Rest/ShipmentsController.php:1949
 msgctxt "shipments"
 msgid "Product ID."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1953
+#: src/Rest/ShipmentsController.php:1954
 msgctxt "shipments"
 msgid "Quantity."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1958
+#: src/Rest/ShipmentsController.php:1959
 msgctxt "shipments"
 msgid "Item weight."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1963
+#: src/Rest/ShipmentsController.php:1964
 msgctxt "shipments"
 msgid "Item SKU."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1968
+#: src/Rest/ShipmentsController.php:1969
 msgctxt "shipments"
 msgid "Item Global Unique ID."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1973
+#: src/Rest/ShipmentsController.php:1974
 msgctxt "shipments"
 msgid "Item total."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1978
+#: src/Rest/ShipmentsController.php:1979
 msgctxt "shipments"
 msgid "Item subtotal."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1983
+#: src/Rest/ShipmentsController.php:1984
 msgctxt "shipments"
 msgid "Item HS Code."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1988
+#: src/Rest/ShipmentsController.php:1989
 msgctxt "shipments"
 msgid "Item MID Code."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1993
+#: src/Rest/ShipmentsController.php:1994
 msgctxt "shipments"
 msgid "Item customs description."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:1998
+#: src/Rest/ShipmentsController.php:1999
 msgctxt "shipments"
 msgid "Item parent id, e.g. the return item's parent."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2003
+#: src/Rest/ShipmentsController.php:2004
 msgctxt "shipments"
 msgid "The parent item id inside the current shipment."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2008
+#: src/Rest/ShipmentsController.php:2009
 msgctxt "shipments"
 msgid "Item country of manufacture in ISO 3166-1 alpha-2 format."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2013
+#: src/Rest/ShipmentsController.php:2014
 msgctxt "shipments"
 msgid "Item dimensions."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2018
+#: src/Rest/ShipmentsController.php:2019
 msgctxt "shipments"
 msgid "Item length."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2023
+#: src/Rest/ShipmentsController.php:2024
 msgctxt "shipments"
 msgid "Item width."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2028
+#: src/Rest/ShipmentsController.php:2029
 msgctxt "shipments"
 msgid "Item height."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2035
+#: src/Rest/ShipmentsController.php:2036
 msgctxt "shipments"
 msgid "Item attributes."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2040
+#: src/Rest/ShipmentsController.php:2041
 msgctxt "shipments"
 msgid "Attribute key."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2045
+#: src/Rest/ShipmentsController.php:2046
 msgctxt "shipments"
 msgid "Attribute value."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2050
+#: src/Rest/ShipmentsController.php:2051
 msgctxt "shipments"
 msgid "Attribute label."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2055
+#: src/Rest/ShipmentsController.php:2056
 msgctxt "shipments"
 msgid "Order item meta id."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2062
+#: src/Rest/ShipmentsController.php:2063
 msgctxt "shipments"
 msgid "Shipment item meta data."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2096
+#: src/Rest/ShipmentsController.php:2097
 msgctxt "shipment"
 msgid "Shipment label."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2102
+#: src/Rest/ShipmentsController.php:2103
 msgctxt "shipments"
 msgid "Label ID."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2108
+#: src/Rest/ShipmentsController.php:2109
 msgctxt "shipments"
 msgid "The date the label was created, in the site's timezone."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2114
+#: src/Rest/ShipmentsController.php:2115
 msgctxt "shipments"
 msgid "The date the label was created, as GMT."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2120
+#: src/Rest/ShipmentsController.php:2121
 msgctxt "shipments"
 msgid "Shipment id."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2126
+#: src/Rest/ShipmentsController.php:2127
 msgctxt "shipments"
 msgid "Parent id."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2131
+#: src/Rest/ShipmentsController.php:2132
 msgctxt "shipments"
 msgid "Label product id."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2136
+#: src/Rest/ShipmentsController.php:2137
 msgctxt "shipments"
 msgid "Label print format."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2141
+#: src/Rest/ShipmentsController.php:2142
 msgctxt "shipments"
 msgid "Label number."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2146
+#: src/Rest/ShipmentsController.php:2147
 msgctxt "shipments"
 msgid "Shipping service provider."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2152
+#: src/Rest/ShipmentsController.php:2153
 msgctxt "shipments"
 msgid "Weight."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2157
+#: src/Rest/ShipmentsController.php:2158
 msgctxt "shipments"
 msgid "Net weight."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2162
+#: src/Rest/ShipmentsController.php:2163
 msgctxt "shipments"
 msgid "Created via."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2167
+#: src/Rest/ShipmentsController.php:2168
 msgctxt "shipments"
 msgid "Is trackable?"
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2173
+#: src/Rest/ShipmentsController.php:2174
 msgctxt "shipments"
 msgid "Supports third party email notification?"
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2179
+#: src/Rest/ShipmentsController.php:2180
 msgctxt "shipments"
 msgid "Additional file types"
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2188
+#: src/Rest/ShipmentsController.php:2189
 msgctxt "shipments"
 msgid "Label file data."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2198
+#: src/Rest/ShipmentsController.php:2199
 msgctxt "shipments"
 msgid "File path."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2204
+#: src/Rest/ShipmentsController.php:2205
 msgctxt "shipments"
 msgid "File name."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2210
+#: src/Rest/ShipmentsController.php:2211
 msgctxt "shipments"
 msgid "The file data (base64 encoded)."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2216
+#: src/Rest/ShipmentsController.php:2217
 msgctxt "shipments"
 msgid "File type."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2225
+#: src/Rest/ShipmentsController.php:2226
 msgctxt "shipments"
 msgid "Label type, e.g. simple or return."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2231
+#: src/Rest/ShipmentsController.php:2232
 msgctxt "shipments"
 msgid "Label dimensions."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2236
+#: src/Rest/ShipmentsController.php:2237
 msgctxt "shipments"
 msgid "Label length."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2241
+#: src/Rest/ShipmentsController.php:2242
 msgctxt "shipments"
 msgid "Label width."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2246
+#: src/Rest/ShipmentsController.php:2247
 msgctxt "shipments"
 msgid "Label height."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2253
+#: src/Rest/ShipmentsController.php:2254
 msgctxt "shipments"
 msgid "Label services."
 msgstr ""
 
-#: src/Rest/ShipmentsController.php:2261
+#: src/Rest/ShipmentsController.php:2262
 msgctxt "shipments"
 msgid "Label meta data."
 msgstr ""
@@ -8434,162 +8788,299 @@ msgctxt "shipments"
 msgid "Same as default format"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:493
-#: src/ShippingProvider/Auto.php:1311
+#: src/ShippingProvider/Auto.php:515
+msgctxt "shipments"
+msgid "Pickups & Manifests"
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:517
+msgctxt "shipments"
+msgid "Pickups"
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:520
+msgctxt "shipments"
+msgid "Manifests"
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:543
+msgctxt "shipments"
+msgid "Manifests are not supported by this shipping provider."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:555
+#: src/ShippingProvider/Auto.php:575
+msgctxt "shipments"
+msgid "Pickups are not supported by this shipping provider."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:677
+#, php-format
+msgctxt "shipments"
+msgid "Dispatches bundle the shipments handed over to %1$s on a certain day. Close a dispatch to create the manifest and/or schedule a pickup via WooCommerce > Shipments > Dispatches."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:685
+msgctxt "shipments"
+msgid "Parcel location"
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:686
+msgctxt "shipments"
+msgid "Where the driver will find the parcels."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:700
+msgctxt "shipments"
+msgid "Instructions"
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:701
+msgctxt "shipments"
+msgid "Additional instructions for the driver."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:709
+msgctxt "shipments"
+msgid "Label creation"
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:710
+msgctxt "shipments"
+msgid "Offer adding shipments to a pickup while creating labels."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:718
+msgctxt "shipments"
+msgid "Add shipments to a pickup by default while creating labels."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:733
+msgctxt "shipments"
+msgid "Close automatically"
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:734
+msgctxt "shipments"
+msgid "Close the day automatically and dispatch all shipments with labels which have not been dispatched yet."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:741
+msgctxt "shipments"
+msgid "Time"
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:742
+msgctxt "shipments"
+msgid "The day is closed within an hour after this time (store timezone)."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:755
+msgctxt "shipments"
+msgid "Schedule a pickup for the next available day while closing the day automatically (in case no pickup has been scheduled yet)."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:775
+#: src/ShippingProvider/Auto.php:1696
+msgctxt "shipments"
+msgid "Address Check"
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:781
+#, php-format
+msgctxt "shipments"
+msgid "Check shipping addresses via %s before creating labels."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:781
+msgctxt "shipments"
+msgid "The result of the address check, including a suggested (standardized) address, is shown while creating a label."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:788
+msgctxt "shipments"
+msgid "Other providers"
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:789
+#, php-format
+msgctxt "shipments"
+msgid "Check addresses of shipments sent with other shipping providers via %s too."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:860
+#: src/ShippingProvider/Auto.php:1678
 msgctxt "shipments"
 msgid "Pickup Locations"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:499
+#: src/ShippingProvider/Auto.php:866
 msgctxt "shipments"
 msgid "Allow customers to choose a pickup location within checkout."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:506
+#: src/ShippingProvider/Auto.php:873
 msgctxt "shipments"
 msgid "Limit results"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:510
+#: src/ShippingProvider/Auto.php:877
 msgctxt "shipments"
 msgid "Limit the number of pickup locations presented to the customer."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:540
+#: src/ShippingProvider/Auto.php:907
 #, php-format
 msgctxt "shipments"
 msgid "Remote Status (%s)"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:541
+#: src/ShippingProvider/Auto.php:908
 #, php-format
 msgctxt "shipments"
 msgid "Refresh shipment status via API (%s)."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:541
+#: src/ShippingProvider/Auto.php:908
 msgctxt "shipments"
 msgid "Enable this option to automatically refresh the shipment status based on the actual status returned by the API. To learn more about remote status updates, check the <a href=\"https://vendidero.com/doc/shiptastic/sync-shipment-status\">docs</a>."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:592
-#: src/ShippingProvider/Auto.php:1281
+#: src/ShippingProvider/Auto.php:959
+#: src/ShippingProvider/Auto.php:1648
 msgctxt "shipments"
 msgid "Labels"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:593
+#: src/ShippingProvider/Auto.php:960
 msgctxt "shipments"
 msgid "Automatically create labels for shipments."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:603
+#: src/ShippingProvider/Auto.php:970
 msgctxt "shipments"
 msgid "Choose a shipment status which should trigger generation of a label."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:603
+#: src/ShippingProvider/Auto.php:970
 #, php-format
 msgctxt "shipments"
 msgid "Your current default shipment status is: <em>%s</em>."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:611
+#: src/ShippingProvider/Auto.php:978
 msgctxt "shipments"
 msgid "Shipment Status"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:612
+#: src/ShippingProvider/Auto.php:979
 msgctxt "shipments"
 msgid "Mark shipment as shipped after label has been created successfully."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:626
+#: src/ShippingProvider/Auto.php:993
 msgctxt "shipments"
 msgid "Automatically create labels for returns."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:636
+#: src/ShippingProvider/Auto.php:1003
 msgctxt "shipments"
 msgid "Choose a shipment status which should trigger generation of a return label."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1043
+#: src/ShippingProvider/Auto.php:1410
 #, php-format
 msgctxt "shipments"
 msgid "Adjust %1$s printed on the %2$s label. Use the following placeholders to format the reference: %3$s"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1043
+#: src/ShippingProvider/Auto.php:1410
 #, php-format
 msgctxt "shipments"
 msgid "Please keep in mind that the formatted reference cannot exceed %1$s characters."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1059
+#: src/ShippingProvider/Auto.php:1426
 msgctxt "shipments"
 msgid "Label references"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1182
+#: src/ShippingProvider/Auto.php:1549
 msgctxt "dhl"
 msgid "Default Service"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1187
+#: src/ShippingProvider/Auto.php:1554
 #, php-format
 msgctxt "shipments"
 msgid "Select the default service for %1$s."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1240
+#: src/ShippingProvider/Auto.php:1607
 msgctxt "shipments"
 msgid "Default Incoterms"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1245
+#: src/ShippingProvider/Auto.php:1612
 msgctxt "shipments"
 msgid "Please select a default incoterms option."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1281
+#: src/ShippingProvider/Auto.php:1648
 #, php-format
 msgctxt "shipments"
 msgid "%1$s labels"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1295
+#: src/ShippingProvider/Auto.php:1662
 msgctxt "shipments"
 msgid "Printing"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1378
+#: src/ShippingProvider/Auto.php:1751
+#, php-format
+msgctxt "shipments"
+msgid "Add to the pickup scheduled for %s."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:1754
+msgctxt "shipments"
+msgid "Schedule a pickup for this shipment."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:1754
+#, php-format
+msgctxt "shipments"
+msgid "Schedule a pickup on %s (or add to an existing one)."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:1809
 #, php-format
 msgctxt "shipments"
 msgid "%s Product"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1402
+#: src/ShippingProvider/Auto.php:1833
 msgctxt "shipments"
 msgid "Print Format"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1419
+#: src/ShippingProvider/Auto.php:1850
 msgctxt "shipments"
 msgid "Export Reference Number"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1420
+#: src/ShippingProvider/Auto.php:1851
 msgctxt "shipments"
 msgid "In case of a shipment with an export declaration - provide the assigned Export Reference Number for customs purposes."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1438
+#: src/ShippingProvider/Auto.php:1869
 msgctxt "shipments"
 msgid "Incoterms"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1741
+#: src/ShippingProvider/Auto.php:2172
 msgctxt "shipments"
 msgid "Error while creating the label."
 msgstr ""
@@ -8640,7 +9131,7 @@ msgctxt "shipments"
 msgid "Conveniently create %1$s labels to your shipments."
 msgstr ""
 
-#: src/ShippingProvider/PrintFormat.php:52
+#: src/ShippingProvider/PrintFormat.php:64
 msgctxt "shipments"
 msgid "A print format needs an id."
 msgstr ""

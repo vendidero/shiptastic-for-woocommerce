@@ -546,7 +546,44 @@ class Label extends WC_Data implements ShipmentLabel {
 		return $result;
 	}
 
-	protected function get_new_filename( $file_type = '' ) {
+	/**
+	 * @param string $file_type The (additional) file type, e.g. plain, empty for the main label file.
+	 *
+	 * @return string The file format of the label file (pdf, zpl, epl, png, gif, jpg), empty in case no file exists.
+	 */
+	public function get_file_format( $file_type = '' ) {
+		if ( ! $path = $this->get_path( 'view', $file_type ) ) {
+			return '';
+		}
+
+		return wc_stc_get_label_file_format_by_path( $path );
+	}
+
+	/**
+	 * Whether the label file contains raw printer commands (e.g. ZPL) which need to be sent to a (thermal) printer as
+	 * is instead of being rendered, e.g. as PDF.
+	 *
+	 * @param string $file_type
+	 *
+	 * @return bool
+	 */
+	public function is_raw_file( $file_type = '' ) {
+		return wc_stc_is_raw_label_file_format( $this->get_file_format( $file_type ) );
+	}
+
+	/**
+	 * @param string $file_type
+	 *
+	 * @return string The mime type of the label file.
+	 */
+	public function get_file_mime_type( $file_type = '' ) {
+		$formats = wc_stc_get_label_file_formats();
+		$format  = $this->get_file_format( $file_type );
+
+		return isset( $formats[ $format ] ) ? $formats[ $format ]['mime'] : 'application/pdf';
+	}
+
+	protected function get_new_filename( $file_type = '', $file_format = 'pdf' ) {
 		$file_parts = array(
 			$this->get_shipping_provider(),
 		);
@@ -562,18 +599,33 @@ class Label extends WC_Data implements ShipmentLabel {
 		$file_parts[] = $this->get_shipment_id();
 
 		$filename_default = implode( '-', $file_parts );
-		$filename_default = $filename_default . '.pdf';
-		$filename         = apply_filters( "{$this->get_hook_prefix()}filename", $filename_default, $this, $file_type );
+		$filename_default = $filename_default . '.' . ( empty( $file_format ) ? 'pdf' : $file_format );
+		$filename         = apply_filters( "{$this->get_hook_prefix()}filename", $filename_default, $this, $file_type, $file_format );
 
 		return sanitize_file_name( $filename );
 	}
 
-	public function get_filename( $file_type = '' ) {
+	/**
+	 * @param string $file_type
+	 * @param string $file_format The format of the file, e.g. zpl. Leave empty to use the format of the existing file.
+	 *
+	 * @return string
+	 */
+	public function get_filename( $file_type = '', $file_format = '' ) {
 		if ( ! $path = $this->get_path( 'view', $file_type ) ) {
-			return $this->get_new_filename( $file_type );
+			return $this->get_new_filename( $file_type, empty( $file_format ) ? 'pdf' : $file_format );
 		}
 
-		return basename( $path );
+		$filename = basename( $path );
+
+		/**
+		 * Replace the extension in case the file format changed (e.g. a new label has been created as ZPL).
+		 */
+		if ( ! empty( $file_format ) && wc_stc_get_label_file_format_by_path( $filename ) !== $file_format ) {
+			$filename = pathinfo( $filename, PATHINFO_FILENAME ) . '.' . $file_format;
+		}
+
+		return $filename;
 	}
 
 	protected function get_file_by_path( $file ) {
@@ -646,17 +698,27 @@ class Label extends WC_Data implements ShipmentLabel {
 	}
 
 	/**
-	 * @param $stream
-	 * @param string $file_type
+	 * @param string $stream
+	 * @param string $file_type The (additional) file type, e.g. plain, empty for the main label file.
+	 * @param string $file_format The file format, e.g. pdf or zpl. Detected from the stream in case it is empty.
 	 *
 	 * @return false|string
 	 */
-	public function upload_label_file( $stream, $file_type = '' ) {
-		$filename = $this->get_filename( $file_type );
-		$path     = wc_shiptastic_upload_data( $filename, $stream );
+	public function upload_label_file( $stream, $file_type = '', $file_format = '' ) {
+		$file_format = empty( $file_format ) ? wc_stc_detect_label_file_format( $stream ) : $file_format;
+		$filename    = $this->get_filename( $file_type, $file_format );
+		$old_path    = $this->get_path( 'edit', $file_type );
+		$path        = wc_shiptastic_upload_data( $filename, $stream );
 
 		if ( ! is_wp_error( $path ) ) {
 			$this->set_path( $path, $file_type );
+
+			/**
+			 * Remove the previous file in case it has been stored with a different format/name.
+			 */
+			if ( ! empty( $old_path ) && $old_path !== $path && ( $old_file = $this->get_file_by_path( $old_path ) ) && file_exists( $old_file ) ) {
+				wp_delete_file( $old_file );
+			}
 
 			return $path;
 		} else {
@@ -689,9 +751,12 @@ class Label extends WC_Data implements ShipmentLabel {
 				throw new \Exception( esc_html_x( 'Error while downloading the PDF file.', 'shipments', 'shiptastic-for-woocommerce' ) );
 			}
 
+			$file_format = wc_stc_detect_label_file_format( (string) file_get_contents( $temp_file, false, null, 0, 1024 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+			$formats     = wc_stc_get_label_file_formats();
+
 			$file = array(
-				'name'     => $this->get_filename( $file_type ),
-				'type'     => 'application/pdf',
+				'name'     => $this->get_filename( $file_type, $file_format ),
+				'type'     => isset( $formats[ $file_format ] ) ? $formats[ $file_format ]['mime'] : 'application/pdf',
 				'tmp_name' => $temp_file,
 				'error'    => 0,
 				'size'     => filesize( $temp_file ),
@@ -705,7 +770,9 @@ class Label extends WC_Data implements ShipmentLabel {
 
 			// Move the temporary file into the uploads directory.
 			Package::set_upload_dir_filter();
+			add_filter( 'upload_mimes', '_wc_shiptastic_label_upload_mimes', 9999 );
 			$results = wp_handle_sideload( $file, $overrides );
+			remove_filter( 'upload_mimes', '_wc_shiptastic_label_upload_mimes', 9999 );
 			Package::unset_upload_dir_filter();
 
 			if ( empty( $results['error'] ) ) {

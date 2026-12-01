@@ -29,7 +29,8 @@ abstract class BulkDownload extends BulkActionHandler {
 	}
 
 	protected function get_export_filename() {
-		$filename = sanitize_file_name( "export-{$this->get_action()}." . ( 'pdf' === $this->get_file_type() ? 'pdf' : 'zip' ) );
+		$extension = in_array( $this->get_file_type(), array( 'pdf', 'zpl', 'epl' ), true ) ? $this->get_file_type() : 'zip';
+		$filename  = sanitize_file_name( "export-{$this->get_action()}.{$extension}" );
 
 		return $filename;
 	}
@@ -174,23 +175,18 @@ abstract class BulkDownload extends BulkActionHandler {
 
 		try {
 			if ( '' === $this->get_file_type() ) {
-				$this->file_type = 'pdf';
+				/**
+				 * PDF files are merged into a single PDF, raw printer files (e.g. ZPL) of the same format are
+				 * concatenated (to be sent to a thermal printer at once), mixed formats are bundled as ZIP.
+				 */
+				$formats = array_values( array_unique( array_map( 'wc_stc_get_label_file_format_by_path', $files ) ) );
 
-				if ( ! empty( $files ) ) {
-					foreach ( $files as $file ) {
-						$mime_type_info = wp_check_filetype(
-							basename( $file ),
-							array(
-								'pdf' => 'application/pdf',
-							)
-						);
-
-						if ( 'pdf' !== $mime_type_info['ext'] ) {
-							$this->file_type = 'zip';
-						}
-
-						break;
-					}
+				if ( empty( $formats ) || array( 'pdf' ) === $formats ) {
+					$this->file_type = 'pdf';
+				} elseif ( 1 === count( $formats ) && wc_stc_is_raw_label_file_format( $formats[0] ) ) {
+					$this->file_type = $formats[0];
+				} else {
+					$this->file_type = 'zip';
 				}
 			}
 
@@ -209,6 +205,24 @@ abstract class BulkDownload extends BulkActionHandler {
 					$filename = $this->get_export_filename();
 					$file     = $pdf->output( $filename, 'S' );
 					$path     = wc_shiptastic_upload_data( $filename, $file );
+
+					if ( ! is_wp_error( $path ) ) {
+						$this->update_file( $path );
+					}
+				}
+			} elseif ( wc_stc_is_raw_label_file_format( $this->get_file_type() ) ) {
+				$content = '';
+
+				foreach ( $files as $file ) {
+					if ( ! file_exists( $file ) ) {
+						continue;
+					}
+
+					$content .= rtrim( (string) file_get_contents( $file ) ) . "\n"; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+				}
+
+				if ( ! empty( $content ) ) {
+					$path = wc_shiptastic_upload_data( $this->get_export_filename(), $content );
 
 					if ( ! is_wp_error( $path ) ) {
 						$this->update_file( $path );

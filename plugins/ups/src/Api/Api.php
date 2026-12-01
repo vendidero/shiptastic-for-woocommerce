@@ -82,6 +82,31 @@ class Api extends REST {
 	 *
 	 * @return string
 	 */
+	/**
+	 * @param \Vendidero\Shiptastic\UPS\Label\Simple|\Vendidero\Shiptastic\UPS\Label\Retoure $label
+	 *
+	 * @return array
+	 */
+	protected function get_label_specification( $label ) {
+		if ( 'zpl' === $label->get_print_format() ) {
+			return array(
+				'LabelImageFormat' => array(
+					'Code' => 'ZPL',
+				),
+				'LabelStockSize'   => array(
+					'Height' => '6',
+					'Width'  => '4',
+				),
+			);
+		}
+
+		return array(
+			'LabelImageFormat' => array(
+				'Code' => 'GIF',
+			),
+		);
+	}
+
 	protected function get_weight_unit( $shipment ) {
 		$shipper_country = $shipment->get_sender_country();
 		$unit            = 'KGS';
@@ -863,11 +888,7 @@ class Api extends REST {
 						),
 					),
 				),
-				'LabelSpecification' => array(
-					'LabelImageFormat' => array(
-						'Code' => 'GIF',
-					),
-				),
+				'LabelSpecification' => $this->get_label_specification( $label ),
 			),
 		);
 
@@ -981,7 +1002,18 @@ class Api extends REST {
 
 			$label->set_number( $tracking_id );
 
-			if ( isset( $package_results['ShippingLabel']['GraphicImage'] ) ) {
+			$is_zpl = 'zpl' === $label->get_print_format();
+
+			if ( $is_zpl && isset( $package_results['ShippingLabel']['GraphicImage'] ) ) {
+				/**
+				 * Store ZPL labels as is (raw printer commands for thermal printers).
+				 */
+				$zpl = base64_decode( $package_results['ShippingLabel']['GraphicImage'] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+
+				if ( ! $label->upload_label_file( $zpl, '', 'zpl' ) ) {
+					$error->add( 'upload', _x( 'Error while uploading UPS label.', 'ups', 'shiptastic-integration-for-ups' ) );
+				}
+			} elseif ( isset( $package_results['ShippingLabel']['GraphicImage'] ) ) {
 				$gif = base64_decode( $package_results['ShippingLabel']['GraphicImage'] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
 
 				try {
@@ -1010,11 +1042,16 @@ class Api extends REST {
 				if ( ! empty( $international_form['Image'] ) && ! empty( $international_form['Image']['GraphicImage'] ) ) {
 					$format = $international_form['Image']['ImageFormat']['Code'];
 
-					if ( ! $label->get_plain_path() ) {
+					if ( ! $is_zpl && ! $label->get_plain_path() ) {
 						$label->upload_label_file( $label_pdf, 'plain' );
 					}
 
-					if ( 'PDF' === $format ) {
+					/**
+					 * International forms (PDF) cannot be merged into ZPL labels - keep them as separate documents.
+					 */
+					if ( 'PDF' === $format && $is_zpl ) {
+						$label->upload_label_file( base64_decode( $international_form['Image']['GraphicImage'] ), 'form_' . $form_code, 'pdf' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+					} elseif ( 'PDF' === $format ) {
 						$international_file = base64_decode( $international_form['Image']['GraphicImage'] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode,WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 
 						if ( $label->upload_label_file( $international_file, 'form_' . $form_code ) ) {

@@ -1093,9 +1093,125 @@ function _wc_shiptastic_keep_force_filename( $new_filename ) {
 	return isset( $GLOBALS['stc_unique_filename'] ) ? $GLOBALS['stc_unique_filename'] : $new_filename;
 }
 
+/**
+ * File formats supported for label files: PDF documents, raw printer languages for thermal printers (ZPL, EPL) and
+ * images.
+ *
+ * @return array format => array( mime, raw (whether the file contains printer commands), title )
+ */
+function wc_stc_get_label_file_formats() {
+	return apply_filters(
+		'woocommerce_shiptastic_label_file_formats',
+		array(
+			'pdf' => array(
+				'mime'  => 'application/pdf',
+				'raw'   => false,
+				'title' => _x( 'PDF', 'shipments-file-format', 'shiptastic-for-woocommerce' ),
+			),
+			'zpl' => array(
+				'mime'  => 'text/plain',
+				'raw'   => true,
+				'title' => _x( 'ZPL (thermal printer)', 'shipments-file-format', 'shiptastic-for-woocommerce' ),
+			),
+			'epl' => array(
+				'mime'  => 'text/plain',
+				'raw'   => true,
+				'title' => _x( 'EPL (thermal printer)', 'shipments-file-format', 'shiptastic-for-woocommerce' ),
+			),
+			'png' => array(
+				'mime'  => 'image/png',
+				'raw'   => false,
+				'title' => _x( 'PNG image', 'shipments-file-format', 'shiptastic-for-woocommerce' ),
+			),
+			'gif' => array(
+				'mime'  => 'image/gif',
+				'raw'   => false,
+				'title' => _x( 'GIF image', 'shipments-file-format', 'shiptastic-for-woocommerce' ),
+			),
+			'jpg' => array(
+				'mime'  => 'image/jpeg',
+				'raw'   => false,
+				'title' => _x( 'JPEG image', 'shipments-file-format', 'shiptastic-for-woocommerce' ),
+			),
+		)
+	);
+}
+
+/**
+ * @param string $format
+ *
+ * @return bool Whether the file format contains raw printer commands (e.g. ZPL) to be sent to a (thermal) printer as is.
+ */
+function wc_stc_is_raw_label_file_format( $format ) {
+	$formats = wc_stc_get_label_file_formats();
+
+	return isset( $formats[ $format ] ) && ! empty( $formats[ $format ]['raw'] );
+}
+
+/**
+ * @param string $path File path or name.
+ *
+ * @return string The label file format based on the file extension (defaults to pdf).
+ */
+function wc_stc_get_label_file_format_by_path( $path ) {
+	$ext     = strtolower( (string) pathinfo( (string) $path, PATHINFO_EXTENSION ) );
+	$ext     = 'jpeg' === $ext ? 'jpg' : $ext;
+	$formats = wc_stc_get_label_file_formats();
+
+	return array_key_exists( $ext, $formats ) ? $ext : 'pdf';
+}
+
+/**
+ * Detect the file format of label data returned by a shipping provider API.
+ *
+ * @param string $stream
+ *
+ * @return string pdf, zpl, epl, png, gif or jpg - defaults to pdf.
+ */
+function wc_stc_detect_label_file_format( $stream ) {
+	$stream = (string) $stream;
+	$start  = ltrim( substr( $stream, 0, 1024 ) );
+	$format = 'pdf';
+
+	if ( 0 === strpos( $start, '%PDF' ) ) {
+		$format = 'pdf';
+	} elseif ( 0 === strpos( $start, "\x89PNG" ) ) {
+		$format = 'png';
+	} elseif ( 0 === strpos( $start, 'GIF8' ) ) {
+		$format = 'gif';
+	} elseif ( 0 === strpos( $start, "\xFF\xD8\xFF" ) ) {
+		$format = 'jpg';
+	} elseif ( preg_match( '/(^|[\r\n])\s*[\^~](XA|DG|DY|CT|CC|JA)/', $start ) || false !== strpos( $start, '^XA' ) ) {
+		$format = 'zpl';
+	} elseif ( preg_match( '/^(\r?\n)*(N|O[A-Z]*|Q\d+|q\d+)\r?\n/', $start ) && preg_match( '/(^|\n)P\d+(,\d+)?\s*$/', rtrim( $stream ) ) ) {
+		$format = 'epl';
+	}
+
+	return apply_filters( 'woocommerce_shiptastic_detect_label_file_format', $format, $stream );
+}
+
+/**
+ * Allow uploading label file formats which are not allowed by WordPress by default (e.g. ZPL) while
+ * Shiptastic stores files within its own upload directory.
+ *
+ * @param array $mimes
+ *
+ * @return array
+ */
+function _wc_shiptastic_label_upload_mimes( $mimes ) {
+	foreach ( wc_stc_get_label_file_formats() as $format => $format_data ) {
+		if ( ! empty( $format_data['raw'] ) && ! isset( $mimes[ $format ] ) ) {
+			$mimes[ $format ] = $format_data['mime'];
+		}
+	}
+
+	return $mimes;
+}
+
 function wc_shiptastic_upload_data( $filename, $bits, $relative = true, $force_override = true ) {
 	try {
 		Package::set_upload_dir_filter();
+		add_filter( 'upload_mimes', '_wc_shiptastic_label_upload_mimes', 9999 );
 
 		if ( $force_override ) {
 			add_filter( 'wp_unique_filename', '_wc_shiptastic_keep_force_filename', 10, 1 );
@@ -1103,6 +1219,8 @@ function wc_shiptastic_upload_data( $filename, $bits, $relative = true, $force_o
 		}
 
 		$tmp = wp_upload_bits( $filename, null, $bits );
+
+		remove_filter( 'upload_mimes', '_wc_shiptastic_label_upload_mimes', 9999 );
 
 		if ( $force_override ) {
 			unset( $GLOBALS['stc_unique_filename'] );
