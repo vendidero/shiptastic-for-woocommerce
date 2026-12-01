@@ -71,6 +71,7 @@ class Bootstrap {
 		\Vendidero\Shiptastic\Admin\ReviewNotice::init();
 		$this->container->get( Caches\Helper::class )::init();
 		$this->container->get( Dispatches\Helper::class )::init();
+		$this->container->get( AddressValidation\Helper::class )::init();
 
 		if ( Package::load_blocks() ) {
 			if ( did_action( 'woocommerce_blocks_loaded' ) ) {
@@ -213,6 +214,12 @@ class Bootstrap {
 			Dispatches\Helper::class,
 			function ( $container ) {
 				return Dispatches\Helper::class;
+			}
+		);
+		$this->container->register(
+			AddressValidation\Helper::class,
+			function ( $container ) {
+				return AddressValidation\Helper::class;
 			}
 		);
 		$this->container->register(

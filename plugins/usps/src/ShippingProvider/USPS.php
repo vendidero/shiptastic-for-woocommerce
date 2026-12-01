@@ -90,9 +90,11 @@ class USPS extends Auto {
 	}
 
 	protected function register_print_formats() {
+		/**
+		 * Shiptastic stores label files as PDF - other image types offered by USPS (e.g. TIFF, ZPL) are not supported yet.
+		 */
 		$formats = array(
-			'4x6'  => _x( '4" × 6" label (PDF)', 'usps', 'shiptastic-integration-for-usps' ),
-			'tiff' => _x( '4" × 6" label (TIFF)', 'usps', 'shiptastic-integration-for-usps' ),
+			'4x6' => _x( '4" × 6" label (PDF)', 'usps', 'shiptastic-integration-for-usps' ),
 		);
 
 		foreach ( $formats as $id => $label ) {
@@ -109,12 +111,8 @@ class USPS extends Auto {
 	 */
 	public function get_printer_params( $print_format = '' ) {
 		$formats = array(
-			'4x6'  => array(
+			'4x6' => array(
 				'imageType' => 'PDF',
-				'labelType' => '4X6LABEL',
-			),
-			'tiff' => array(
-				'imageType' => 'TIFF',
 				'labelType' => '4X6LABEL',
 			),
 		);
@@ -278,7 +276,7 @@ class USPS extends Auto {
 			array(
 				'title'             => _x( 'Consumer key', 'usps', 'shiptastic-integration-for-usps' ),
 				'type'              => 'text',
-				'desc'              => '<div class="wc-shiptastic-additional-desc">' . _x( 'Your USPS app consumer key. Create an app at developer.usps.com and request access to the Payments, Domestic Labels, International Labels, SCAN Form, Carrier Pickup and Tracking APIs.', 'usps', 'shiptastic-integration-for-usps' ) . '</div>',
+				'desc'              => '<div class="wc-shiptastic-additional-desc">' . _x( 'Your USPS app consumer key. Create an app at developer.usps.com and request access to the Payments, Domestic Labels, International Labels, Addresses, Locations, SCAN Form, Carrier Pickup and Tracking APIs.', 'usps', 'shiptastic-integration-for-usps' ) . '</div>',
 				'id'                => 'api_client_id',
 				'default'           => '',
 				'value'             => $this->get_setting( 'api_client_id', '' ),
@@ -464,6 +462,343 @@ class USPS extends Auto {
 
 	public function cancel_pickup( $dispatch ) {
 		return Package::get_api()->cancel_pickup( $dispatch );
+	}
+
+	/**
+	 * Customers may choose a Post Office (Hold For Pickup) or a USPS Smart Locker (Parcel Locker) as delivery
+	 * location within the checkout.
+	 *
+	 * @return bool
+	 */
+	public function supports_pickup_locations() {
+		return true;
+	}
+
+	/**
+	 * @param array $address
+	 * @param array $query_args
+	 *
+	 * @return bool
+	 */
+	public function supports_pickup_location_delivery( $address, $query_args = array() ) {
+		if ( ! $this->enable_pickup_location_delivery() ) {
+			return false;
+		}
+
+		$query_args = $this->parse_pickup_location_query_args( $query_args );
+		$address    = $this->parse_pickup_location_address_args( $address );
+		$excluded   = \Vendidero\Shiptastic\PickupDelivery::get_excluded_gateways();
+
+		/**
+		 * Hold For Pickup supports parcels up to 70 lbs (domestic mail only).
+		 */
+		$max_weight = wc_get_weight( 70, wc_stc_get_packaging_weight_unit(), 'lbs' );
+		$supports   = $this->is_us_address( $address ) && ! in_array( $query_args['payment_gateway'], $excluded, true ) && (float) $query_args['max_weight'] <= $max_weight;
+
+		return apply_filters( 'woocommerce_shiptastic_usps_supports_pickup_location_delivery', $supports, $address, $query_args, $this );
+	}
+
+	/**
+	 * @param array $address
+	 *
+	 * @return bool Whether the address is located within the US (incl. US territories and military mail).
+	 */
+	protected function is_us_address( $address ) {
+		$country = isset( $address['country'] ) ? strtoupper( (string) $address['country'] ) : '';
+
+		/**
+		 * US territories are separate countries within WooCommerce (see Package::get_domestic_territories()).
+		 */
+		if ( is_callable( array( '\Vendidero\Shiptastic\Package', 'get_domestic_country' ) ) ) {
+			$country = \Vendidero\Shiptastic\Package::get_domestic_country( $country );
+		}
+
+		return 'US' === $country;
+	}
+
+	/**
+	 * @param array $address
+	 * @param array $query_args
+	 *
+	 * @return \Vendidero\Shiptastic\ShippingProvider\PickupLocation[]|null
+	 */
+	protected function fetch_pickup_locations( $address, $query_args = array() ) {
+		$address = $this->parse_pickup_location_address_args( $address );
+
+		if ( ! $this->is_us_address( $address ) || ! ( $api = Package::get_api() ) ) {
+			return array();
+		}
+
+		$limit     = max( 1, absint( isset( $query_args['limit'] ) ? $query_args['limit'] : $this->get_pickup_locations_max_results() ) );
+		$types     = $this->get_enabled_pickup_location_types();
+		$by_type   = array();
+		$locations = array();
+		$failed    = 0;
+
+		foreach ( $types as $type ) {
+			$result           = 'locker' === $type ? $api->find_parcel_lockers( $address, $limit ) : $api->find_hold_for_pickup_locations( $address, $limit );
+			$by_type[ $type ] = array();
+
+			if ( is_a( $result, '\Vendidero\Shiptastic\ShipmentError' ) ) {
+				++$failed;
+				continue;
+			}
+
+			foreach ( $result as $location ) {
+				if ( $pickup_location = $this->get_pickup_location_from_api_response( $location, $type ) ) {
+					$by_type[ $type ][] = $pickup_location;
+				}
+			}
+		}
+
+		/**
+		 * Return null in case all requests failed to prevent caching the (empty) result for a long time.
+		 */
+		if ( $failed > 0 && count( $types ) === $failed ) {
+			return null;
+		}
+
+		/**
+		 * Interleave Post Offices and lockers (both are sorted by distance) before applying the limit.
+		 */
+		$total = array_sum( array_map( 'count', $by_type ) );
+
+		for ( $i = 0; $i < $total; $i++ ) {
+			foreach ( array_keys( $by_type ) as $type ) {
+				if ( isset( $by_type[ $type ][ $i ] ) ) {
+					$locations[] = $by_type[ $type ][ $i ];
+				}
+			}
+		}
+
+		$locations = array_slice( $locations, 0, $limit );
+
+		return $locations;
+	}
+
+	/**
+	 * The USPS Locations API does not offer a lookup by facility ID - search the locations near the postcode stored
+	 * within the location code instead.
+	 *
+	 * @param string $location_code
+	 * @param array $address
+	 *
+	 * @return \Vendidero\Shiptastic\ShippingProvider\PickupLocation|false|null
+	 */
+	protected function fetch_single_pickup_location( $location_code, $address = array() ) {
+		$address = $this->get_address_by_pickup_location_code( $location_code, $address );
+		$code    = $this->parse_pickup_location_code( $location_code );
+
+		if ( empty( $code ) || ( empty( $address['postcode'] ) && empty( $address['city'] ) ) ) {
+			return false;
+		}
+
+		$locations = $this->fetch_pickup_locations( $address, array( 'limit' => 50 ) );
+
+		if ( is_null( $locations ) ) {
+			return null;
+		}
+
+		foreach ( $locations as $location ) {
+			if ( strtoupper( $location->get_code( 'edit' ) ) === strtoupper( $code ) ) {
+				return $location;
+			}
+		}
+
+		return false;
+	}
+
+	protected function parse_pickup_location_code( $location_code ) {
+		$location_code = parent::parse_pickup_location_code( $location_code );
+
+		return preg_replace( '/[^a-zA-Z0-9]/', '', (string) $location_code );
+	}
+
+	/**
+	 * @return string[] post_office (Hold For Pickup) and/or locker (USPS Smart Locker).
+	 */
+	public function get_enabled_pickup_location_types() {
+		$types = array();
+
+		if ( wc_string_to_bool( $this->get_setting( 'pickup_locations_post_offices', 'yes' ) ) ) {
+			$types[] = 'post_office';
+		}
+
+		if ( wc_string_to_bool( $this->get_setting( 'pickup_locations_lockers', 'yes' ) ) ) {
+			$types[] = 'locker';
+		}
+
+		return $types;
+	}
+
+	/**
+	 * @param array $location Raw location of the USPS Locations API.
+	 * @param string $type post_office or locker
+	 *
+	 * @return \Vendidero\Shiptastic\ShippingProvider\PickupLocation|false
+	 */
+	protected function get_pickup_location_from_api_response( $location, $type ) {
+		if ( 'locker' === $type ) {
+			$location = wp_parse_args(
+				$location,
+				array(
+					'facilityID'              => '',
+					'locationName'            => '',
+					'deliveryAddress'         => array(),
+					'locationAddress'         => array(),
+					'latitude'                => '',
+					'longitude'               => '',
+					'lockerOnline'            => true,
+					'lockerSizeMaximumLength' => '',
+					'lockerSizeMaximumWidth'  => '',
+					'lockerSizeMaximumHeight' => '',
+				)
+			);
+
+			if ( empty( $location['facilityID'] ) || false === wc_string_to_bool( $location['lockerOnline'] ) ) {
+				return false;
+			}
+
+			$address        = ! empty( $location['deliveryAddress'] ) ? (array) $location['deliveryAddress'] : (array) $location['locationAddress'];
+			$label          = sprintf( _x( 'USPS Smart Locker %s', 'usps', 'shiptastic-integration-for-usps' ), $location['locationName'] );
+			$code           = 'L' . $location['facilityID'];
+			$latitude       = $location['latitude'];
+			$longitude      = $location['longitude'];
+			$max_dimensions = array();
+
+			/**
+			 * Locker sizes are returned in inches - convert to the packaging dimension unit used for cart data.
+			 */
+			foreach ( array(
+				'length' => 'lockerSizeMaximumLength',
+				'width'  => 'lockerSizeMaximumWidth',
+				'height' => 'lockerSizeMaximumHeight',
+			) as $dim => $key ) {
+				if ( '' !== (string) $location[ $key ] && (float) $location[ $key ] > 0 ) {
+					$max_dimensions[ $dim ] = wc_get_dimension( (float) $location[ $key ], wc_stc_get_packaging_dimension_unit(), 'in' );
+				}
+			}
+		} else {
+			$location = wp_parse_args(
+				$location,
+				array(
+					'facilityID'       => '',
+					'facilityName'     => '',
+					'facilityAddress'  => array(),
+					'geoCoordinates'   => array(),
+					'temporaryClosure' => false,
+				)
+			);
+
+			if ( empty( $location['facilityID'] ) || wc_string_to_bool( $location['temporaryClosure'] ) ) {
+				return false;
+			}
+
+			$address        = (array) $location['facilityAddress'];
+			$label          = sprintf( _x( 'Post Office %s', 'usps', 'shiptastic-integration-for-usps' ), $location['facilityName'] );
+			$code           = 'P' . $location['facilityID'];
+			$latitude       = isset( $location['geoCoordinates']['latitude'] ) ? $location['geoCoordinates']['latitude'] : '';
+			$longitude      = isset( $location['geoCoordinates']['longitude'] ) ? $location['geoCoordinates']['longitude'] : '';
+			$max_dimensions = array();
+		}
+
+		$address = wp_parse_args(
+			$address,
+			array(
+				'streetAddress'    => '',
+				'secondaryAddress' => '',
+				'city'             => '',
+				'state'            => '',
+				'ZIPCode'          => '',
+				'ZIPPlus4'         => '',
+			)
+		);
+
+		return $this->get_pickup_location_instance(
+			array(
+				'code'                     => preg_replace( '/[^a-zA-Z0-9]/', '', $code ),
+				'type'                     => $type,
+				'label'                    => wc_clean( $label ),
+				'latitude'                 => $latitude,
+				'longitude'                => $longitude,
+				'supports_customer_number' => false,
+				'max_dimensions'           => $max_dimensions,
+				'max_weight'               => wc_get_weight( 70, wc_stc_get_packaging_weight_unit(), 'lbs' ),
+				'address'                  => array(
+					'address_1' => wc_clean( $address['streetAddress'] ),
+					'address_2' => wc_clean( (string) $address['secondaryAddress'] ),
+					'postcode'  => wc_clean( $address['ZIPCode'] ) . ( ! empty( $address['ZIPPlus4'] ) ? '-' . wc_clean( $address['ZIPPlus4'] ) : '' ),
+					'city'      => wc_clean( $address['city'] ),
+					'state'     => wc_clean( $address['state'] ),
+					'country'   => 'US',
+				),
+				'address_replacement_map'  => array(
+					'address_1' => 'address_1',
+					'address_2' => 'address_2',
+					'postcode'  => 'postcode',
+					'city'      => 'city',
+					'state'     => 'state',
+					'country'   => 'country',
+				),
+			)
+		);
+	}
+
+	protected function get_pickup_locations_settings() {
+		$settings = parent::get_pickup_locations_settings();
+		$end      = array_pop( $settings );
+
+		$settings[] = array(
+			'title'             => _x( 'Post Offices', 'usps', 'shiptastic-integration-for-usps' ),
+			'desc'              => _x( 'Offer Post Offices (Hold For Pickup) as pickup locations.', 'usps', 'shiptastic-integration-for-usps' ),
+			'id'                => 'pickup_locations_post_offices',
+			'type'              => 'shiptastic_toggle',
+			'default'           => 'yes',
+			'value'             => wc_bool_to_string( $this->get_setting( 'pickup_locations_post_offices', 'yes' ) ),
+			'custom_attributes' => array( 'data-show_if_pickup_locations_enable' => '' ),
+		);
+
+		$settings[] = array(
+			'title'             => _x( 'Smart Lockers', 'usps', 'shiptastic-integration-for-usps' ),
+			'desc'              => _x( 'Offer USPS Smart Lockers (Parcel Lockers) as pickup locations.', 'usps', 'shiptastic-integration-for-usps' ),
+			'id'                => 'pickup_locations_lockers',
+			'type'              => 'shiptastic_toggle',
+			'default'           => 'yes',
+			'value'             => wc_bool_to_string( $this->get_setting( 'pickup_locations_lockers', 'yes' ) ),
+			'custom_attributes' => array( 'data-show_if_pickup_locations_enable' => '' ),
+		);
+
+		$settings[] = $end;
+
+		return $settings;
+	}
+
+	/**
+	 * Addresses within the US (incl. territories and military mail) can be checked via the USPS Addresses API.
+	 *
+	 * @param array $address
+	 *
+	 * @return bool
+	 */
+	public function supports_address_validation( $address = array() ) {
+		if ( empty( $address ) ) {
+			return true;
+		}
+
+		return $this->is_us_address( $address );
+	}
+
+	/**
+	 * @param array $address
+	 *
+	 * @return \Vendidero\Shiptastic\AddressValidation\Result|null
+	 */
+	protected function fetch_address_validation( $address ) {
+		if ( $api = Package::get_api() ) {
+			return $api->validate_address( $address );
+		}
+
+		return null;
 	}
 
 	/**

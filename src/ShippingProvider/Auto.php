@@ -769,6 +769,91 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 		return $settings;
 	}
 
+	protected function get_address_validation_settings() {
+		$settings = array(
+			array(
+				'title' => _x( 'Address Check', 'shipments', 'shiptastic-for-woocommerce' ),
+				'type'  => 'title',
+				'id'    => 'shipping_provider_address_validation_options',
+			),
+			array(
+				'title'   => _x( 'Enable', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc'    => sprintf( _x( 'Check shipping addresses via %s before creating labels.', 'shipments', 'shiptastic-for-woocommerce' ), $this->get_title() ) . '<div class="wc-shiptastic-additional-desc">' . _x( 'The result of the address check, including a suggested (standardized) address, is shown while creating a label.', 'shipments', 'shiptastic-for-woocommerce' ) . '</div>',
+				'id'      => 'address_validation_enable',
+				'type'    => 'shiptastic_toggle',
+				'default' => 'yes',
+				'value'   => wc_bool_to_string( $this->enable_address_validation() ),
+			),
+			array(
+				'title'             => _x( 'Other providers', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc'              => sprintf( _x( 'Check addresses of shipments sent with other shipping providers via %s too.', 'shipments', 'shiptastic-for-woocommerce' ), $this->get_title() ),
+				'id'                => 'address_validation_other_providers',
+				'type'              => 'shiptastic_toggle',
+				'default'           => 'yes',
+				'value'             => wc_bool_to_string( $this->enable_address_validation_for_other_providers() ),
+				'custom_attributes' => array(
+					'data-show_if_address_validation_enable' => '',
+				),
+			),
+			array(
+				'type' => 'sectionend',
+				'id'   => 'shipping_provider_address_validation_options',
+			),
+		);
+
+		return $settings;
+	}
+
+	/**
+	 * Whether the provider is able to check (validate) addresses, e.g. via an address validation API.
+	 *
+	 * @param array $address The address to check (company, address_1, address_2, city, state, postcode, country).
+	 *                       Leave empty to check whether address checks are supported in general.
+	 *
+	 * @return bool
+	 */
+	public function supports_address_validation( $address = array() ) {
+		return false;
+	}
+
+	public function enable_address_validation() {
+		return wc_string_to_bool( $this->get_setting( 'address_validation_enable', 'yes' ) );
+	}
+
+	public function enable_address_validation_for_other_providers() {
+		return $this->enable_address_validation() && wc_string_to_bool( $this->get_setting( 'address_validation_other_providers', 'yes' ) );
+	}
+
+	/**
+	 * Check an address. Use AddressValidation\Helper::validate_address() to benefit from caching and validator selection.
+	 *
+	 * @param array $address company, address_1, address_2, city, state, postcode, country
+	 *
+	 * @return \Vendidero\Shiptastic\AddressValidation\Result|null
+	 */
+	public function validate_address( $address ) {
+		$address = \Vendidero\Shiptastic\AddressValidation\Helper::get_address_data( $address );
+
+		if ( ! $this->supports_address_validation( $address ) ) {
+			return null;
+		}
+
+		$result = $this->fetch_address_validation( $address );
+
+		return is_a( $result, '\Vendidero\Shiptastic\AddressValidation\Result' ) ? $result : null;
+	}
+
+	/**
+	 * Perform the actual address check via the provider's API.
+	 *
+	 * @param array $address company, address_1, address_2, city, state, postcode, country
+	 *
+	 * @return \Vendidero\Shiptastic\AddressValidation\Result|null
+	 */
+	protected function fetch_address_validation( $address ) {
+		return null;
+	}
+
 	protected function get_pickup_locations_settings() {
 		$settings = array(
 			array(
@@ -1604,6 +1689,15 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 			);
 		}
 
+		if ( $this->supports_address_validation() ) {
+			$sections = array_merge(
+				$sections,
+				array(
+					'address_validation' => _x( 'Address Check', 'shipments', 'shiptastic-for-woocommerce' ),
+				)
+			);
+		}
+
 		$sections = array_replace_recursive( $sections, parent::get_setting_sections() );
 
 		return $sections;
@@ -1624,6 +1718,19 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 
 			if ( 'simple' === $shipment->get_type() && $this->supports_pickups() && $this->enable_dispatch_label_field() ) {
 				$label_fields = array_merge( $label_fields, $this->get_dispatch_label_fields( $shipment ) );
+			}
+
+			/**
+			 * Show the result of the address check (in case an address validator is available) on top of the form.
+			 */
+			if ( 'simple' === $shipment->get_type() && apply_filters( "{$this->get_general_hook_prefix()}show_address_validation_label_field", true, $shipment, $this ) && \Vendidero\Shiptastic\AddressValidation\Helper::get_validator( $shipment->get_address(), $this ) ) {
+				array_unshift(
+					$label_fields,
+					array(
+						'id'   => 'address_validation',
+						'type' => 'address_validation',
+					)
+				);
 			}
 		}
 
