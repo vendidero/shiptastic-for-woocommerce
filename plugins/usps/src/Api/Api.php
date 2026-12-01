@@ -282,7 +282,68 @@ class Api extends REST {
 			$request['customsForm'] = $this->build_customs_form( $shipment );
 		}
 
+		/**
+		 * Delivery to a Post Office (Hold For Pickup) or a USPS Smart Locker chosen by the customer. The shipment
+		 * address has been replaced by the location's address already.
+		 */
+		if ( ! $is_return && $shipment->has_pickup_location() && ( $location = $shipment->get_pickup_location() ) ) {
+			$facility = $this->get_pickup_location_facility( $location );
+
+			if ( ! empty( $facility['facility_id'] ) ) {
+				$request['toAddress'] = array_merge(
+					$request['toAddress'],
+					$this->clean_request(
+						array(
+							'email' => $shipment->get_email(),
+							'phone' => $shipment->get_phone(),
+						)
+					),
+					array(
+						'locker' === $facility['type'] ? 'parcelLockerDelivery' : 'holdForPickup' => true,
+						'facilityId' => $facility['facility_id'],
+					)
+				);
+
+				if ( 'locker' !== $facility['type'] ) {
+					$request['fromAddress'] = array_merge(
+						$this->clean_request(
+							array(
+								'firstName' => $shipment->get_sender_first_name(),
+								'lastName'  => $shipment->get_sender_last_name(),
+								'email'     => $shipment->get_sender_email(),
+								'phone'     => $shipment->get_sender_phone(),
+							)
+						),
+						$request['fromAddress']
+					);
+				}
+
+				// Parcel Locker labels do not support customs forms.
+				if ( 'locker' === $facility['type'] ) {
+					unset( $request['customsForm'] );
+				}
+			}
+		}
+
 		return $request;
+	}
+
+	/**
+	 * Pickup location codes consist of the location type (P = Post Office/Hold For Pickup, L = Parcel Locker) and
+	 * the USPS facility ID, see USPS::get_pickup_location_from_api_response().
+	 *
+	 * @param \Vendidero\Shiptastic\ShippingProvider\PickupLocation $location
+	 *
+	 * @return array type (post_office|locker), facility_id
+	 */
+	public function get_pickup_location_facility( $location ) {
+		$code = (string) $location->get_code( 'edit' );
+		$type = 'L' === strtoupper( substr( $code, 0, 1 ) ) ? 'locker' : 'post_office';
+
+		return array(
+			'type'        => $type,
+			'facility_id' => substr( $code, 1 ),
+		);
 	}
 
 	/**
@@ -824,6 +885,98 @@ class Api extends REST {
 		}
 
 		return implode( ' ', $words );
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Pickup locations (Hold For Pickup Post Offices and Parcel Lockers)
+	 * ------------------------------------------------------------------- */
+
+	/**
+	 * Find Post Offices offering Hold For Pickup near a ZIP code (or city/state) via the USPS Locations API 3.0.
+	 * Requires the "locations" scope.
+	 *
+	 * @see https://developers.usps.com/locationsv3
+	 *
+	 * @param array $address postcode, city, state
+	 * @param int $limit
+	 *
+	 * @return array|ShipmentError Raw PostOfficeLocation objects sorted by distance.
+	 */
+	public function find_hold_for_pickup_locations( $address, $limit = 10 ) {
+		$query = array_merge(
+			$this->get_location_query( $address ),
+			array(
+				'pickupService' => 'HOLD_FOR_PICKUP',
+				'radius'        => apply_filters( 'woocommerce_shiptastic_usps_pickup_locations_radius', 20 ),
+				'limit'         => max( 1, min( 100, absint( $limit ) ) ),
+			)
+		);
+
+		$response = $this->get( 'locations/v3/post-office-locations', $query );
+
+		if ( $response->is_error() ) {
+			return $response->get_error();
+		}
+
+		$body = $response->get_body();
+
+		return isset( $body['locations'] ) ? (array) $body['locations'] : array();
+	}
+
+	/**
+	 * Find USPS Smart (Parcel) Lockers near a ZIP code (or city/state) via the USPS Locations API 3.0.
+	 *
+	 * @param array $address postcode, city, state
+	 * @param int $limit
+	 *
+	 * @return array|ShipmentError Raw parcel locker objects.
+	 */
+	public function find_parcel_lockers( $address, $limit = 10 ) {
+		$query = array_merge(
+			$this->get_location_query( $address ),
+			array(
+				'limit' => max( 1, min( 100, absint( $limit ) ) ),
+			)
+		);
+
+		$response = $this->get( 'locations/v3/parcel-locker-locations', $query );
+
+		if ( $response->is_error() ) {
+			return $response->get_error();
+		}
+
+		$body = $response->get_body();
+
+		return is_array( $body ) ? array_values( array_filter( $body, 'is_array' ) ) : array();
+	}
+
+	/**
+	 * @param array $address
+	 *
+	 * @return array ZIPCode (preferred) or city and state.
+	 */
+	protected function get_location_query( $address ) {
+		$address  = wp_parse_args(
+			(array) $address,
+			array(
+				'postcode' => '',
+				'city'     => '',
+				'state'    => '',
+				'country'  => 'US',
+			)
+		);
+		$postcode = substr( preg_replace( '/[^0-9]/', '', (string) $address['postcode'] ), 0, 5 );
+
+		if ( 5 === strlen( $postcode ) ) {
+			return array( 'ZIPCode' => $postcode );
+		}
+
+		return $this->clean_request(
+			array(
+				'city'  => $address['city'],
+				'state' => $this->get_domestic_state( $address['country'], $address['state'] ),
+			)
+		);
 	}
 
 	/* ---------------------------------------------------------------------

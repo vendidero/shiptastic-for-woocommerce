@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-01T11:26:25+00:00\n"
+"POT-Creation-Date: 2026-12-01T11:29:17+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: shiptastic-integration-for-usps\n"
@@ -69,47 +69,47 @@ msgctxt "usps"
 msgid "The USPS API did not return a label."
 msgstr ""
 
-#: src/Api/Api.php:694
+#: src/Api/Api.php:755
 msgctxt "usps"
 msgid "The address exists but USPS does not deliver to it."
 msgstr ""
 
-#: src/Api/Api.php:697
+#: src/Api/Api.php:758
 msgctxt "usps"
 msgid "The address could not be confirmed as a deliverable address."
 msgstr ""
 
-#: src/Api/Api.php:700
+#: src/Api/Api.php:761
 msgctxt "usps"
 msgid "The building was found but the apartment, suite or unit number is missing."
 msgstr ""
 
-#: src/Api/Api.php:703
+#: src/Api/Api.php:764
 msgctxt "usps"
 msgid "The building was found but the apartment, suite or unit number could not be confirmed."
 msgstr ""
 
-#: src/Api/Api.php:709
+#: src/Api/Api.php:770
 msgctxt "usps"
 msgid "USPS reports the address as vacant."
 msgstr ""
 
-#: src/Api/Api.php:1112
+#: src/Api/Api.php:1265
 msgctxt "usps"
 msgid "Please enter your USPS API consumer key and secret."
 msgstr ""
 
-#: src/Api/Api.php:1184
+#: src/Api/Api.php:1337
 msgctxt "usps"
 msgid "Unexpected USPS label response."
 msgstr ""
 
-#: src/Api/Api.php:1188
+#: src/Api/Api.php:1341
 msgctxt "usps"
 msgid "Could not read the USPS label response."
 msgstr ""
 
-#: src/Api/Api.php:1285
+#: src/Api/Api.php:1438
 msgctxt "usps"
 msgid "There was an unknown error calling the USPS API."
 msgstr ""
@@ -262,7 +262,7 @@ msgstr ""
 
 #: src/ShippingProvider/USPS.php:281
 msgctxt "usps"
-msgid "Your USPS app consumer key. Create an app at developer.usps.com and request access to the Payments, Domestic Labels, International Labels, Addresses and Tracking APIs."
+msgid "Your USPS app consumer key. Create an app at developer.usps.com and request access to the Payments, Domestic Labels, International Labels, Addresses, Locations and Tracking APIs."
 msgstr ""
 
 #: src/ShippingProvider/USPS.php:288
@@ -325,7 +325,39 @@ msgctxt "usps"
 msgid "Your EPS account number (or permit number) used to pay for the labels."
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:429
+#: src/ShippingProvider/USPS.php:547
+#, php-format
+msgctxt "usps"
+msgid "USPS Smart Locker %s"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:582
+#, php-format
+msgctxt "usps"
+msgid "Post Office %s"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:636
+msgctxt "usps"
+msgid "Post Offices"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:637
+msgctxt "usps"
+msgid "Offer Post Offices (Hold For Pickup) as pickup locations."
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:646
+msgctxt "usps"
+msgid "Smart Lockers"
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:647
+msgctxt "usps"
+msgid "Offer USPS Smart Lockers (Parcel Lockers) as pickup locations."
+msgstr ""
+
+#: src/ShippingProvider/USPS.php:729
 msgctxt "help-url"
 msgid "https://vendidero.com/doc/shiptastic/integrate-with-usps"
 msgstr ""
