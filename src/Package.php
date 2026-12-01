@@ -304,6 +304,7 @@ class Package {
 			array(
 				'bundles'                 => '\Vendidero\Shiptastic\Compatibility\Bundles',
 				'shipment-tracking'       => '\Vendidero\Shiptastic\Compatibility\ShipmentTracking',
+				'tracking-plugins'        => '\Vendidero\Shiptastic\Compatibility\TrackingPlugins',
 				'wpml'                    => '\Vendidero\Shiptastic\Compatibility\WPML',
 				'translatepress'          => '\Vendidero\Shiptastic\Compatibility\TranslatePress',
 				'sendcloud'               => '\Vendidero\Shiptastic\Compatibility\Sendcloud',

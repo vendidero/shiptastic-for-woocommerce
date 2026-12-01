@@ -4,6 +4,7 @@ namespace Vendidero\Shiptastic\Compatibility;
 
 use Vendidero\Shiptastic\Interfaces\Compatibility;
 use Vendidero\Shiptastic\ShippingProvider\Helper;
+use Vendidero\Shiptastic\Tracking\ExternalTracking;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -37,7 +38,14 @@ class ShipmentTracking implements Compatibility {
 		);
 	}
 
-	public static function transfer_tracking_to_shipment( $tracking_item, $order_id ) {
+	/**
+	 * @param array $tracking_item A tracking item as stored by WooCommerce Shipment Tracking (_wc_shipment_tracking_items).
+	 * @param int $order_id
+	 * @param array $args Additional arguments passed to ExternalTracking::add().
+	 *
+	 * @return \Vendidero\Shiptastic\Shipment|\WP_Error|false
+	 */
+	public static function transfer_tracking_to_shipment( $tracking_item, $order_id, $args = array() ) {
 		$tracking_item = wp_parse_args(
 			$tracking_item,
 			array(
@@ -45,40 +53,62 @@ class ShipmentTracking implements Compatibility {
 				'custom_tracking_provider' => '',
 				'tracking_provider'        => '',
 				'custom_tracking_link'     => '',
+				'date_shipped'             => '',
+				'products_list'            => array(),
 			)
 		);
 
-		if ( ! empty( $tracking_item['tracking_number'] ) ) {
-			if ( $shipment_order = wc_stc_get_shipment_order( $order_id ) ) {
-				if ( $shipment = $shipment_order->get_last_shipment_without_tracking() ) {
-					$shipment->set_shipping_provider( '' );
-					$shipment->set_tracking_id( $tracking_item['tracking_number'] );
+		if ( empty( $tracking_item['tracking_number'] ) ) {
+			return false;
+		}
 
-					$provider_title = $tracking_item['custom_tracking_provider'] ? $tracking_item['custom_tracking_provider'] : $tracking_item['tracking_provider'];
-					$provider       = false;
+		$provider_title = $tracking_item['custom_tracking_provider'] ? $tracking_item['custom_tracking_provider'] : $tracking_item['tracking_provider'];
+		$provider       = false;
 
-					if ( ! empty( $provider_title ) ) {
-						$provider = Helper::instance()->get_shipping_provider_by_title( $provider_title );
-					}
+		if ( ! empty( $provider_title ) ) {
+			$provider = Helper::instance()->get_shipping_provider_by_title( $provider_title );
+		}
 
-					if ( ! empty( $tracking_item['custom_tracking_link'] ) ) {
-						$shipment->set_tracking_url( esc_url_raw( $tracking_item['custom_tracking_link'] ) );
-					}
+		$provider = apply_filters( 'woocommerce_shiptastic_shipment_tracking_item_shipping_provider', $provider, $provider_title, $tracking_item );
+		$items    = array();
 
-					$provider = apply_filters( 'woocommerce_shiptastic_shipment_tracking_item_shipping_provider', $provider, $provider_title, $tracking_item );
+		// Advanced Shipment Tracking (Pro): tracking per item.
+		if ( is_array( $tracking_item['products_list'] ) ) {
+			foreach ( $tracking_item['products_list'] as $product ) {
+				$product = (array) $product;
 
-					if ( $provider ) {
-						$shipment->set_shipping_provider( $provider->get_name() );
-					} else {
-						$shipment->set_shipping_provider_title( $provider_title );
-					}
-
-					if ( apply_filters( 'woocommerce_shiptastic_shipment_tracking_mark_as_shipped', true, $shipment, $tracking_item ) ) {
-						$shipment->update_status( 'shipped' );
-					}
+				if ( ! empty( $product['item_id'] ) && ! empty( $product['qty'] ) ) {
+					$items[ absint( $product['item_id'] ) ] = ( isset( $items[ absint( $product['item_id'] ) ] ) ? $items[ absint( $product['item_id'] ) ] : 0 ) + absint( $product['qty'] );
 				}
 			}
 		}
+
+		$args = wp_parse_args(
+			$args,
+			array(
+				'provider'     => $provider ? $provider->get_name() : ( $tracking_item['tracking_provider'] ? $tracking_item['tracking_provider'] : $provider_title ),
+				'title'        => $provider_title,
+				'tracking_url' => $tracking_item['custom_tracking_link'],
+				'items'        => $items,
+				'source'       => 'shipment-tracking',
+				'mark_shipped' => true,
+			)
+		);
+
+		if ( ! empty( $tracking_item['date_shipped'] ) && is_numeric( $tracking_item['date_shipped'] ) && ! isset( $args['date_shipped'] ) ) {
+			$args['date_shipped'] = absint( $tracking_item['date_shipped'] );
+		}
+
+		$shipment_order = wc_stc_get_shipment_order( $order_id );
+
+		if ( ! $shipment_order ) {
+			return false;
+		}
+
+		// Legacy filter: decides whether the shipment is marked shipped.
+		$args['mark_shipped'] = (bool) apply_filters( 'woocommerce_shiptastic_shipment_tracking_mark_as_shipped', $args['mark_shipped'], $shipment_order->get_last_shipment_without_tracking(), $tracking_item );
+
+		return ExternalTracking::add( $shipment_order->get_order(), $tracking_item['tracking_number'], $args );
 	}
 
 	public static function remove_tracking_from_shipment( $tracking_item, $order_id ) {

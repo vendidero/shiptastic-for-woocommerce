@@ -1287,7 +1287,7 @@ class Warehouses extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 		$result = \Vendidero\Shiptastic\Admin\TrackingImport::import( $csv );
 		$this->assertEquals( 2, $result['shipped'] );
 		$this->assertCount( 2, $result['errors'] );
-		$this->assertStringContainsString( 'Line 3', $result['errors'][0] );
+		$this->assertStringContainsString( 'Line 4', $result['errors'][0] );
 		$this->assertStringContainsString( 'shipped already', $result['errors'][1] );
 		$this->assertEquals( 'TRACK-2', wc_stc_get_shipment( $shipments[2]->get_id() )->get_tracking_id() );
 		$this->assertEquals( 'TRACK-3', wc_stc_get_shipment( $shipments[3]->get_id() )->get_tracking_id() );
@@ -1297,15 +1297,14 @@ class Warehouses extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 		$shipment = current( $this->get_shipment_order( $order )->get_simple_shipments() );
 		$this->assertEquals( 1, \Vendidero\Shiptastic\Admin\TrackingImport::import( $shipment->get_shipment_number() . ',TRACK-6' )['shipped'] );
 
-		// Shipments of your own warehouses are not touched
+		// Shipments of your own warehouses may be imported too (e.g. an export of a label tool)
 		$own_product = $this->create_product();
 		$own_order   = $this->create_order( array( array( $own_product, 1 ) ) );
 		$own         = wc_stc_get_shipment_order( $own_order )->get_simple_shipments();
 		$own         = $own ? current( $own ) : wc_stc_create_shipment( wc_stc_get_shipment_order( $own_order ) );
 		$result      = \Vendidero\Shiptastic\Admin\TrackingImport::import( $own->get_id() . ',TRACK-7' );
-		$this->assertEquals( 0, $result['shipped'] );
-		$this->assertStringContainsString( 'external', $result['errors'][0] );
-		$this->assertFalse( wc_stc_get_shipment( $own->get_id() )->is_shipped() );
+		$this->assertEquals( 1, $result['shipped'] );
+		$this->assertTrue( wc_stc_get_shipment( $own->get_id() )->is_shipped() );
 
 		// Formatted shipment numbers are matched exactly (not by their digits)
 		$order    = $this->create_order( array( array( $product, 1 ) ) );

@@ -2647,6 +2647,7 @@ class Admin {
 			'woocommerce_page_shipment-packaging',
 			'woocommerce_page_shipment-packaging-report',
 			'woocommerce_page_' . WarehouseSettings::PAGE,
+			'woocommerce_page_' . TrackingImport::PAGE,
 			'wc-shiptastic-setup',
 		);
 

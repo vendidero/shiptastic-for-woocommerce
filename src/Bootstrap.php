@@ -67,6 +67,8 @@ class Bootstrap {
 		$this->container->get( PickupDelivery::class )::init();
 		$this->container->get( Packaging\ReportHelper::class )::init();
 		$this->container->get( Tracking\Helper::class )::init();
+		Tracking\Migration::init();
+		\Vendidero\Shiptastic\Admin\ReviewNotice::init();
 		$this->container->get( Caches\Helper::class )::init();
 
 		if ( Package::load_blocks() ) {

@@ -1,6 +1,6 @@
-=== Shiptastic for WooCommerce ===
+=== Shiptastic – Order Fulfillment, Shipment Tracking & Returns for WooCommerce ===
 Contributors: vendidero, vdwoocommercesupport
-Tags: shipping, woocommerce, shipments, woo, fulfillment
+Tags: shipment tracking, returns, barcode scanner, fulfillment, shipping labels
 Requires at least: 5.4
 Tested up to: 7.1
 Stable tag: 5.1.5
@@ -8,46 +8,93 @@ Requires PHP: 5.6
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
-Shiptastic for WooCommerce is your all-in-one shipping and fulfillment solution for WooCommerce.
+Order fulfillment for WooCommerce: pick, pack & ship orders in batches, partial shipments, tracking, labels, returns, box packing & warehouses.
 
 == Description ==
 
-Shiptastic for WooCommerce is your all-in-one shipping and fulfillment solution for WooCommerce covering (partial) shipments, return management & much more.
+Shiptastic brings order fulfillment into your WooCommerce dashboard. Pick, pack and ship orders in batches with the fulfillment app, ship orders in one or several (partial) shipments, create labels or add tracking numbers, let customers request returns and keep them informed with shipping notifications – without an expensive third-party service.
 
-* *Shipments* - Create (partial) shipments for orders - either automatically or by hand.
-* *Returns* - Allow your customers to submit return requests for orders. Review and process requests from within your admin panel.
-* *Packaging* - Store your packaging options to allow Shiptastic to pack your customer's cart/order based on your available options.
-* *Shipping Rules* - Create complex shipping scenarios and calculate shipping costs based on your packaging options.
-* *Shipping Service Providers* - Either use one of our available provider integrations or manually add you shipping service provider.
+= Features =
 
-= Order Fulfillment =
+* **Order fulfillment app** – Work through your order queue in batches: pick the items from their storage locations and verify them by barcode scan (SKU/GTIN, hand scanners supported), pack them into the right packaging, create labels and shipping documents and mark orders as shipped. Short picks leave missing items for a later run. Build your own workflows (e.g. create shipments, pick, pack, create labels, update the order status) and organize the queue with tags.
+* **Shipments & partial shipments** – Create shipments automatically (e.g. once an order is paid) or by hand. Ship an order in several shipments, ship backorders later.
+* **Shipment tracking** – Add tracking numbers and tracking links to shipments. Customers receive a shipping notification with tracking info and find it in their account. Several tracking numbers per order are supported by design: one per shipment.
+* **Import tracking numbers** – Import tracking numbers via CSV (by order or shipment number) or the REST API. Tracking numbers added by ShipStation, WooCommerce Shipping, Advanced Shipment Tracking or WooCommerce Shipment Tracking are synced to shipments automatically.
+* **Returns** – Customers (incl. guests) request returns from their account or a return form. Accept requests automatically or manually, send return instructions and return labels, optionally charge a return fee.
+* **Shipping labels** – Create labels for shipments and returns with our carrier integrations, in bulk too.
+* **Shipping rules (table rate shipping)** – Calculate shipping costs by weight, cart total, quantity, products, shipping classes or packaging. Offer free shipping above an amount and set up complex shipping scenarios without code.
+* **Box packing** – Store your boxes and packaging. Shiptastic packs carts and orders into the best fitting packaging and uses the result to calculate shipping costs and create shipments.
+* **Pickup locations** – Let customers choose a pickup location (e.g. parcel lockers, access points) during checkout, block-based checkout included.
+* **Warehouses & dropshipping** – Manage several warehouses and locations, ship from the right one and hand off orders to fulfillment partners or dropship suppliers.
+* **International shipping** – Store HS codes and countries of origin, Shiptastic detects shipments that require customs declarations (incl. special customs territories like Northern Ireland, the Canary Islands or US territories).
+* **Shipping service providers** – Use one of our carrier integrations or add any carrier manually with its own tracking link.
+* **Developer friendly** – REST API for shipments, webhooks and plenty of hooks and filters.
 
-With Shiptastic for WooCommerce you may fulfill your orders right from your WooCommerce backend instead of relying on expensive third-party services.
-Create shipments, either automatically or manually, which sync all necessary data (e.g. packaging, weight, dimensions) based on your products and
-choose different shipping service providers to create labels. Send notifications to your customers with tracking links and descriptions as soon as a shipment is marked as shipped.
+= Popular use cases =
 
-= Handle returns with ease =
+* **Fulfill orders in batches** – Replace printing order lists with a guided pick, pack and ship process incl. barcode scanning – from a single order to hundreds a day.
+* **Ship orders partially** – Items out of stock or shipped from different locations? Ship what you have now and the rest later – customers are notified per shipment.
+* **Use your label tool** – Create labels in ShipStation, WooCommerce Shipping or any other tool: the tracking numbers end up in Shiptastic shipments and customer emails automatically.
+* **Dropshipping & fulfillment partners** – Hand off orders to suppliers or 3PLs, import their tracking numbers by CSV.
+* **Handle returns** – Replace return emails with a self-service return portal and process returns in your dashboard.
+* **Weight based or table rate shipping** – Charge shipping costs by weight, packaging or cart total.
 
-Shiptastic for WooCommerce makes accepting returns easier for you and your customers. Allow your customers (guest and registered customers) to create return requests for applicable orders which you may either automatically accept or manually approve.
-Notify your customers about return shipments and send return instructions, including return labels, to your customers. Optionally charge a fee for a return which will be automatically deducted from the refund created to the return shipment.
+= Carrier integrations =
 
-= UPS® integration =
+* **UPS®** – Labels for shipments and returns, UPS Access Point™ delivery: [UPS integration](https://wordpress.org/plugins/shiptastic-integration-for-ups).
+* **DHL & Deutsche Post** – Labels for shipments and returns, Packstation/Postfiliale/Paketshop delivery for business customers in Germany: [DHL integration](https://wordpress.org/plugins/shiptastic-integration-for-dhl).
+* **Any other carrier** – Add carriers like USPS, FedEx, Royal Mail, Canada Post, Australia Post, DPD or GLS with their tracking links.
 
-Shiptastic comes with a ready-made [integration for UPS](https://wordpress.org/plugins/shiptastic-integration-for-ups). Navigate to WooCommerce > Settings > Shiptastic > Shipping Service Providers and install UPS to create labels for Shipments & Returns right from your dashboard and provide your customers with an easy way to select UPS Access Point™ delivery from within your checkout.
+= Compatibility =
 
-= DHL & Deutsche Post integration =
-
-Business customers from Germany benefit from our [integration for DHL & Deutsche Post](https://wordpress.org/plugins/shiptastic-integration-for-dhl). Navigate to WooCommerce > Settings > Shiptastic > Shipping Service Providers and install DHL to create labels for Shipments & Returns right from your dashboard and provide your customers with an easy way to select Packstation/Postfiliale/Paketshop delivery from within your checkout.
+* WooCommerce High-Performance Order Storage (HPOS) and the block-based cart & checkout
+* WooCommerce PayPal Payments (tracking numbers are synced to PayPal automatically)
+* ShipStation, WooCommerce Shipping, Advanced Shipment Tracking, WooCommerce Shipment Tracking
+* Sendcloud, WPML, TranslatePress, product bundles
+* [Germanized](https://wordpress.org/plugins/woocommerce-germanized/) for German/EU legal compliance
 
 == Frequently Asked Questions ==
 
 = Where can I find the docs? =
 Find the [docs](https://vendidero.com/doc/shiptastic/home-shiptastic) on our website.
 
+= How does the fulfillment app work? =
+Open WooCommerce > Fulfillment and set up a workflow. Orders that still need to be shipped are added to the queue automatically – choose a workflow (e.g. pick, pack, create labels) and work through the orders in batches. Each step guides you through the orders of the batch, items you could not pick are left for a later run.
+
+= Can I use a barcode scanner? =
+Yes. While picking and packing, scan an item's SKU or GTIN to count it. Hand scanners acting as a keyboard (USB, Bluetooth or built into Android devices) work without clicking into a field first. On touch devices, items may be counted by swiping too.
+
+= How do I add a tracking number to an order? =
+Open the order and add (or edit) a shipment within the Shipments box. Enter the tracking number and choose the shipping service provider, then mark the shipment as shipped. Your customer receives a shipping notification including the tracking link.
+
+= Can I add several tracking numbers to one order? =
+Yes. Each shipment has its own tracking number – split an order into as many shipments as you need, e.g. one per parcel.
+
+= Can I ship an order partially? =
+Yes. Choose the items (and quantities) per shipment. Items left are shipped with a later shipment, the order shows as partially shipped until all items have been shipped.
+
+= How do I import tracking numbers? =
+Navigate to WooCommerce > Shipments > Import tracking numbers and upload a CSV file of any layout, e.g. the export of your label tool. Assign the columns (order or shipment number, tracking number and optionally shipping provider, tracking link, date shipped, item SKU and quantity) – Shiptastic suggests the mapping based on the column names and remembers it for the next file. Orders without a shipment receive a new shipment for the items left to ship.
+
+= I'm switching from Advanced Shipment Tracking or WooCommerce Shipment Tracking. Can I keep my tracking numbers? =
+Yes. Shiptastic detects tracking numbers stored by Advanced Shipment Tracking, WooCommerce Shipment Tracking and WooCommerce Shipping and imports them as shipments in the background (WooCommerce > Shipments > Import tracking numbers). Customers are not notified during the import, the original data stays untouched.
+
+= Does Shiptastic work with ShipStation or WooCommerce Shipping? =
+Yes. Tracking numbers sent by ShipStation (incl. the items shipped) or created by WooCommerce Shipping are added to the order's shipments, which are marked as shipped.
+
+= Are tracking numbers synced to PayPal? =
+Yes, if you are using WooCommerce PayPal Payments: tracking numbers of shipped shipments are sent to PayPal automatically, which helps to release payment holds and to win disputes.
+
 = How to accept return requests from guests? =
 Make sure that you've created a page with the [shiptastic_return_request_form] shortcode. This shortcode will provide
 customers (guests, registered customers) with a form to submit a return requests to an order applicable. Also make sure that the
 shipping service provider linked to the order/shipment has the return options enabled.
+
+= Can I calculate shipping costs by weight (table rate shipping)? =
+Yes. Add a Shiptastic shipping method to your shipping zone and create shipping rules based on weight, cart total, quantity, products, shipping classes or packaging.
+
+= Is Shiptastic compatible with HPOS and the block checkout? =
+Yes, Shiptastic supports High-Performance Order Storage as well as the block-based cart and checkout.
 
 = Where do I report security bugs found in this plugin? =
 Please report security bugs found in the source code of the plugin through the [Patchstack Vulnerability Disclosure Program](https://patchstack.com/database/vdp/6fc53392-d89b-41f3-bc28-eb3680901b4d). The Patchstack team will assist you with verification, CVE assignment, and notify the developers of this plugin.
@@ -56,13 +103,13 @@ Please report security bugs found in the source code of the plugin through the [
 
 = Minimal Requirements =
 
-* WordPress 4.9 or newer
-* WooCommerce 3.9 (newest version recommended)
-* PHP Version 5.6 or newer
+* WordPress 5.4 or newer
+* WooCommerce 3.9 or newer (newest version recommended)
+* PHP Version 5.6 or newer (7.4 or newer recommended, required for box packing)
 
 = Automatic Installation =
 
-We recommend installing Shiptastic for WooCommerce through the WordPress Backend. Please install WooCommerce before installing Shiptastic.
+We recommend installing Shiptastic for WooCommerce through the WordPress Backend. Please install WooCommerce before installing Shiptastic. After activation, the setup wizard helps you to choose your carriers, packaging and shipping defaults.
 
 == Screenshots ==
 
