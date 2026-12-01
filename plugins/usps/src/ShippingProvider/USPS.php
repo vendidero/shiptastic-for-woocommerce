@@ -90,9 +90,11 @@ class USPS extends Auto {
 	}
 
 	protected function register_print_formats() {
+		/**
+		 * Shiptastic stores label files as PDF - other image types offered by USPS (e.g. TIFF, ZPL) are not supported yet.
+		 */
 		$formats = array(
-			'4x6'  => _x( '4" × 6" label (PDF)', 'usps', 'shiptastic-integration-for-usps' ),
-			'tiff' => _x( '4" × 6" label (TIFF)', 'usps', 'shiptastic-integration-for-usps' ),
+			'4x6' => _x( '4" × 6" label (PDF)', 'usps', 'shiptastic-integration-for-usps' ),
 		);
 
 		foreach ( $formats as $id => $label ) {
@@ -109,12 +111,8 @@ class USPS extends Auto {
 	 */
 	public function get_printer_params( $print_format = '' ) {
 		$formats = array(
-			'4x6'  => array(
+			'4x6' => array(
 				'imageType' => 'PDF',
-				'labelType' => '4X6LABEL',
-			),
-			'tiff' => array(
-				'imageType' => 'TIFF',
 				'labelType' => '4X6LABEL',
 			),
 		);

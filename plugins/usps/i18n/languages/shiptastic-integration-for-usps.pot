@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-01T11:29:17+00:00\n"
+"POT-Creation-Date: 2026-12-01T11:29:52+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: shiptastic-integration-for-usps\n"
@@ -120,7 +120,7 @@ msgid "Error while authenticating with USPS."
 msgstr ""
 
 #: src/ShippingProvider/Services/Insurance.php:21
-#: src/ShippingProvider/USPS.php:197
+#: src/ShippingProvider/USPS.php:195
 msgctxt "usps"
 msgid "Insurance"
 msgstr ""
@@ -150,214 +150,209 @@ msgctxt "usps"
 msgid "Shipment {shipment_number}"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:94
+#: src/ShippingProvider/USPS.php:97
 msgctxt "usps"
 msgid "4\" × 6\" label (PDF)"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:95
-msgctxt "usps"
-msgid "4\" × 6\" label (TIFF)"
-msgstr ""
-
-#: src/ShippingProvider/USPS.php:128
+#: src/ShippingProvider/USPS.php:126
 msgctxt "usps"
 msgid "USPS Ground Advantage"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:129
+#: src/ShippingProvider/USPS.php:127
 msgctxt "usps"
 msgid "Priority Mail"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:130
+#: src/ShippingProvider/USPS.php:128
 msgctxt "usps"
 msgid "Priority Mail Express"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:131
+#: src/ShippingProvider/USPS.php:129
 msgctxt "usps"
 msgid "First-Class Package Service"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:132
+#: src/ShippingProvider/USPS.php:130
 msgctxt "usps"
 msgid "Parcel Select"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:133
+#: src/ShippingProvider/USPS.php:131
 msgctxt "usps"
 msgid "Media Mail"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:134
+#: src/ShippingProvider/USPS.php:132
 msgctxt "usps"
 msgid "Library Mail"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:150
+#: src/ShippingProvider/USPS.php:148
 msgctxt "usps"
 msgid "Priority Mail Express International"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:151
+#: src/ShippingProvider/USPS.php:149
 msgctxt "usps"
 msgid "Priority Mail International"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:152
+#: src/ShippingProvider/USPS.php:150
 msgctxt "usps"
 msgid "First-Class Package International Service"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:168
+#: src/ShippingProvider/USPS.php:166
 msgctxt "usps"
 msgid "USPS Ground Advantage Return"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:169
+#: src/ShippingProvider/USPS.php:167
 msgctxt "usps"
 msgid "Priority Mail Return Service"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:170
+#: src/ShippingProvider/USPS.php:168
 msgctxt "usps"
 msgid "First-Class Package Return Service"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:202
+#: src/ShippingProvider/USPS.php:200
 msgctxt "usps"
 msgid "Signature confirmation"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:206
+#: src/ShippingProvider/USPS.php:204
 msgctxt "usps"
 msgid "Adult signature required"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:210
+#: src/ShippingProvider/USPS.php:208
 msgctxt "usps"
 msgid "Return receipt"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:270
+#: src/ShippingProvider/USPS.php:268
 msgctxt "usps"
 msgid "Sandbox"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:271
+#: src/ShippingProvider/USPS.php:269
 msgctxt "usps"
 msgid "Use the USPS test environment (apis-tem.usps.com)."
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:272
+#: src/ShippingProvider/USPS.php:270
 msgctxt "usps"
 msgid "Enable while testing. Labels created in the test environment are not valid for shipping."
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:279
+#: src/ShippingProvider/USPS.php:277
 msgctxt "usps"
 msgid "Consumer key"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:281
+#: src/ShippingProvider/USPS.php:279
 msgctxt "usps"
 msgid "Your USPS app consumer key. Create an app at developer.usps.com and request access to the Payments, Domestic Labels, International Labels, Addresses, Locations and Tracking APIs."
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:288
+#: src/ShippingProvider/USPS.php:286
 msgctxt "usps"
 msgid "Consumer secret"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:296
+#: src/ShippingProvider/USPS.php:294
 msgctxt "usps"
 msgid "CRID"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:298
+#: src/ShippingProvider/USPS.php:296
 msgctxt "usps"
 msgid "Your Customer Registration ID from the Business Customer Gateway."
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:304
+#: src/ShippingProvider/USPS.php:302
 msgctxt "usps"
 msgid "MID"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:306
+#: src/ShippingProvider/USPS.php:304
 msgctxt "usps"
 msgid "Your Mailer ID from the Business Customer Gateway."
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:312
+#: src/ShippingProvider/USPS.php:310
 msgctxt "usps"
 msgid "Manifest MID"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:314
+#: src/ShippingProvider/USPS.php:312
 msgctxt "usps"
 msgid "Optional. The Mailer ID used to manifest the shipment in the payment authorization. Leave empty to use the MID above."
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:320
+#: src/ShippingProvider/USPS.php:318
 msgctxt "usps"
 msgid "Account type"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:326
+#: src/ShippingProvider/USPS.php:324
 msgctxt "usps"
 msgid "Enterprise Payment System (EPS)"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:327
+#: src/ShippingProvider/USPS.php:325
 msgctxt "usps"
 msgid "Permit"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:331
+#: src/ShippingProvider/USPS.php:329
 msgctxt "usps"
 msgid "Account number"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:333
+#: src/ShippingProvider/USPS.php:331
 msgctxt "usps"
 msgid "Your EPS account number (or permit number) used to pay for the labels."
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:547
+#: src/ShippingProvider/USPS.php:545
 #, php-format
 msgctxt "usps"
 msgid "USPS Smart Locker %s"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:582
+#: src/ShippingProvider/USPS.php:580
 #, php-format
 msgctxt "usps"
 msgid "Post Office %s"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:636
+#: src/ShippingProvider/USPS.php:634
 msgctxt "usps"
 msgid "Post Offices"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:637
+#: src/ShippingProvider/USPS.php:635
 msgctxt "usps"
 msgid "Offer Post Offices (Hold For Pickup) as pickup locations."
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:646
+#: src/ShippingProvider/USPS.php:644
 msgctxt "usps"
 msgid "Smart Lockers"
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:647
+#: src/ShippingProvider/USPS.php:645
 msgctxt "usps"
 msgid "Offer USPS Smart Lockers (Parcel Lockers) as pickup locations."
 msgstr ""
 
-#: src/ShippingProvider/USPS.php:729
+#: src/ShippingProvider/USPS.php:727
 msgctxt "help-url"
 msgid "https://vendidero.com/doc/shiptastic/integrate-with-usps"
 msgstr ""

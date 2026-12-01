@@ -25,7 +25,7 @@ The plugin is an add-on for [Shiptastic for WooCommerce](https://wordpress.org/p
 * **Post Office & Smart Locker delivery** – Let customers choose a nearby Post Office (Hold For Pickup) or USPS Smart Locker as their delivery location directly within your checkout.
 * **Address check** – Shipping addresses are checked against the USPS address database before creating a label. Missing apartment or suite numbers and undeliverable addresses are highlighted, and the standardized USPS address (incl. ZIP+4) can be applied with one click. USPS may check US addresses of shipments sent with other carriers too.
 * **Extra services** – Add insurance (incl. insured value), signature confirmation, adult signature or return receipt to your labels.
-* **Label formats** – 4" × 6" labels as PDF or TIFF, ready for thermal and laser printers.
+* **Label format** – 4" × 6" PDF labels, ready for thermal and laser printers.
 * **Label references** – Add a custom reference (e.g. shipment and order number) to your labels using placeholders.
 * **Your own USPS account** – Labels are created and paid via your own USPS business account (CRID, MID and EPS or permit account).
 * **Test environment** – Test your setup with the USPS test environment (TEM) before going live.
