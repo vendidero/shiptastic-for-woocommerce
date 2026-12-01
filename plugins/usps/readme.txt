@@ -23,7 +23,7 @@ The plugin is an add-on for [Shiptastic for WooCommerce](https://wordpress.org/p
 * **USPS return labels** – Create return labels for customer returns using USPS Ground Advantage Return, Priority Mail Return Service or First-Class Package Return Service.
 * **Shipment tracking** – Tracking numbers and links are added to your shipments automatically. Shipment status, expected delivery date, delivery location and recipient are retrieved periodically from the USPS Tracking API.
 * **Extra services** – Add insurance (incl. insured value), signature confirmation, adult signature or return receipt to your labels.
-* **Label formats** – 4" × 6" labels as PDF or TIFF, ready for thermal and laser printers.
+* **Label formats** – 4" × 6" labels as PDF or as ZPL (203 or 300 dpi) for direct printing on thermal printers.
 * **Label references** – Add a custom reference (e.g. shipment and order number) to your labels using placeholders.
 * **Your own USPS account** – Labels are created and paid via your own USPS business account (CRID, MID and EPS or permit account).
 * **Test environment** – Test your setup with the USPS test environment (TEM) before going live.

@@ -2,20 +2,21 @@
 # This file is distributed under the GPLv3.
 msgid ""
 msgstr ""
-"Project-Id-Version: Shiptastic integration for UPS 1.2.0\n"
+"Project-Id-Version: Shiptastic integration for UPS – WooCommerce Shipping Labels & Returns 1.2.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/shiptastic-integration-for-ups\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-06-24T10:34:51+00:00\n"
+"POT-Creation-Date: 2026-12-01T11:54:24+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
+"X-Domain: shiptastic-integration-for-ups\n"
 
 #. Plugin Name of the plugin
 #: shiptastic-integration-for-ups.php
-msgid "Shiptastic integration for UPS"
+msgid "Shiptastic integration for UPS – WooCommerce Shipping Labels & Returns"
 msgstr ""
 
 #. Plugin URI of the plugin
@@ -43,164 +44,165 @@ msgctxt "ups"
 msgid "There was an error while cancelling the label"
 msgstr ""
 
-#: src/Api/Api.php:617
+#: src/Api/Api.php:774
 msgctxt "ups-reasons-for-export"
 msgid "Sale"
 msgstr ""
 
-#: src/Api/Api.php:618
+#: src/Api/Api.php:775
 msgctxt "ups-reasons-for-export"
 msgid "Gift"
 msgstr ""
 
-#: src/Api/Api.php:619
+#: src/Api/Api.php:776
 msgctxt "ups-reasons-for-export"
 msgid "Sample"
 msgstr ""
 
-#: src/Api/Api.php:620
+#: src/Api/Api.php:777
 msgctxt "ups-reasons-for-export"
 msgid "Return"
 msgstr ""
 
-#: src/Api/Api.php:621
+#: src/Api/Api.php:778
 msgctxt "ups-reasons-for-export"
 msgid "Repair"
 msgstr ""
 
-#: src/Api/Api.php:622
+#: src/Api/Api.php:779
 msgctxt "ups-reasons-for-export"
 msgid "Inter company data"
 msgstr ""
 
-#: src/Api/Api.php:644
+#: src/Api/Api.php:801
 msgctxt "ups-packaging-type"
 msgid "Customer Supplied Package"
 msgstr ""
 
-#: src/Api/Api.php:645
+#: src/Api/Api.php:802
 msgctxt "ups-packaging-type"
 msgid "Tube"
 msgstr ""
 
-#: src/Api/Api.php:646
+#: src/Api/Api.php:803
 msgctxt "ups-packaging-type"
 msgid "PAK"
 msgstr ""
 
-#: src/Api/Api.php:647
+#: src/Api/Api.php:804
 msgctxt "ups-packaging-type"
 msgid "UPS Express Box"
 msgstr ""
 
-#: src/Api/Api.php:648
+#: src/Api/Api.php:805
 msgctxt "ups-packaging-type"
 msgid "UPS 25KG Box"
 msgstr ""
 
-#: src/Api/Api.php:649
+#: src/Api/Api.php:806
 msgctxt "ups-packaging-type"
 msgid "UPS 10KG Box"
 msgstr ""
 
-#: src/Api/Api.php:650
+#: src/Api/Api.php:807
 msgctxt "ups-packaging-type"
 msgid "Pallet"
 msgstr ""
 
-#: src/Api/Api.php:651
+#: src/Api/Api.php:808
 msgctxt "ups-packaging-type"
 msgid "Small Express Box"
 msgstr ""
 
-#: src/Api/Api.php:652
+#: src/Api/Api.php:809
 msgctxt "ups-packaging-type"
 msgid "Medium Express Box"
 msgstr ""
 
-#: src/Api/Api.php:653
+#: src/Api/Api.php:810
 msgctxt "ups-packaging-type"
 msgid "Large Express Box"
 msgstr ""
 
-#: src/Api/Api.php:654
+#: src/Api/Api.php:811
 msgctxt "ups-packaging-type"
 msgid "Flats"
 msgstr ""
 
-#: src/Api/Api.php:655
+#: src/Api/Api.php:812
 msgctxt "ups-packaging-type"
 msgid "Parcels"
 msgstr ""
 
-#: src/Api/Api.php:656
+#: src/Api/Api.php:813
 msgctxt "ups-packaging-type"
 msgid "BPM"
 msgstr ""
 
-#: src/Api/Api.php:657
+#: src/Api/Api.php:814
 msgctxt "ups-packaging-type"
 msgid "First Class"
 msgstr ""
 
-#: src/Api/Api.php:658
+#: src/Api/Api.php:815
 msgctxt "ups-packaging-type"
 msgid "Priority"
 msgstr ""
 
-#: src/Api/Api.php:659
+#: src/Api/Api.php:816
 msgctxt "ups-packaging-type"
 msgid "Machineables"
 msgstr ""
 
-#: src/Api/Api.php:660
+#: src/Api/Api.php:817
 msgctxt "ups-packaging-type"
 msgid "Irregulars"
 msgstr ""
 
-#: src/Api/Api.php:661
+#: src/Api/Api.php:818
 msgctxt "ups-packaging-type"
 msgid "Parcel Post"
 msgstr ""
 
-#: src/Api/Api.php:662
+#: src/Api/Api.php:819
 msgctxt "ups-packaging-type"
 msgid "BPM Parcel"
 msgstr ""
 
-#: src/Api/Api.php:663
+#: src/Api/Api.php:820
 msgctxt "ups-packaging-type"
 msgid "Media Mail"
 msgstr ""
 
-#: src/Api/Api.php:664
+#: src/Api/Api.php:821
 msgctxt "ups-packaging-type"
 msgid "BPM Flat"
 msgstr ""
 
-#: src/Api/Api.php:665
+#: src/Api/Api.php:822
 msgctxt "ups-packaging-type"
 msgid "Standard Flat"
 msgstr ""
 
-#: src/Api/Api.php:818
-#: src/Api/Api.php:955
+#: src/Api/Api.php:971
+#: src/Api/Api.php:1124
 msgctxt "ups"
 msgid "There was an unknown error calling the UPS API."
 msgstr ""
 
-#: src/Api/Api.php:865
+#: src/Api/Api.php:1014
+#: src/Api/Api.php:1029
 msgctxt "ups"
 msgid "Error while uploading UPS label."
 msgstr ""
 
-#: src/Api/Api.php:868
+#: src/Api/Api.php:1032
 #, php-format
 msgctxt "ups"
 msgid "Could not convert GIF to PDF file: %1$s"
 msgstr ""
 
-#: src/Api/Api.php:980
+#: src/Api/Api.php:1149
 msgctxt "shiptastic"
 msgid "UPS"
 msgstr ""
@@ -255,291 +257,301 @@ msgctxt "ups"
 msgid "Create UPS labels and return labels conveniently."
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:84
+#: src/ShippingProvider/UPS.php:50
 msgctxt "ups"
-msgid "Reference 1"
+msgid "4\" × 6\" label (PDF)"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:85
+#: src/ShippingProvider/UPS.php:59
 msgctxt "ups"
-msgid "Return #{shipment_number}, order {order_number}"
-msgstr ""
-
-#: src/ShippingProvider/UPS.php:85
-msgctxt "ups"
-msgid "#{shipment_number}, order {order_number}"
-msgstr ""
-
-#: src/ShippingProvider/UPS.php:89
-msgctxt "ups"
-msgid "Reference 2"
-msgstr ""
-
-#: src/ShippingProvider/UPS.php:100
-msgctxt "ups"
-msgid "Cost and Freight"
-msgstr ""
-
-#: src/ShippingProvider/UPS.php:101
-msgctxt "ups"
-msgid "Cost Insurance and Freight"
-msgstr ""
-
-#: src/ShippingProvider/UPS.php:102
-msgctxt "ups"
-msgid "Carriage and Insurance Paid"
-msgstr ""
-
-#: src/ShippingProvider/UPS.php:103
-msgctxt "ups"
-msgid "Carriage Paid To"
-msgstr ""
-
-#: src/ShippingProvider/UPS.php:104
-msgctxt "ups"
-msgid "Delivered at Frontier"
-msgstr ""
-
-#: src/ShippingProvider/UPS.php:105
-msgctxt "ups"
-msgid "Delivery Duty Paid"
-msgstr ""
-
-#: src/ShippingProvider/UPS.php:106
-msgctxt "ups"
-msgid "Delivery Duty Unpaid"
-msgstr ""
-
-#: src/ShippingProvider/UPS.php:107
-msgctxt "ups"
-msgid "Delivered Ex Quay"
+msgid "4\" × 6\" thermal label (ZPL)"
 msgstr ""
 
 #: src/ShippingProvider/UPS.php:108
 msgctxt "ups"
-msgid "Delivered Ex Ship"
+msgid "Reference 1"
 msgstr ""
 
 #: src/ShippingProvider/UPS.php:109
 msgctxt "ups"
+msgid "Return #{shipment_number}, order {order_number}"
+msgstr ""
+
+#: src/ShippingProvider/UPS.php:109
+msgctxt "ups"
+msgid "#{shipment_number}, order {order_number}"
+msgstr ""
+
+#: src/ShippingProvider/UPS.php:113
+msgctxt "ups"
+msgid "Reference 2"
+msgstr ""
+
+#: src/ShippingProvider/UPS.php:124
+msgctxt "ups"
+msgid "Cost and Freight"
+msgstr ""
+
+#: src/ShippingProvider/UPS.php:125
+msgctxt "ups"
+msgid "Cost Insurance and Freight"
+msgstr ""
+
+#: src/ShippingProvider/UPS.php:126
+msgctxt "ups"
+msgid "Carriage and Insurance Paid"
+msgstr ""
+
+#: src/ShippingProvider/UPS.php:127
+msgctxt "ups"
+msgid "Carriage Paid To"
+msgstr ""
+
+#: src/ShippingProvider/UPS.php:128
+msgctxt "ups"
+msgid "Delivered at Frontier"
+msgstr ""
+
+#: src/ShippingProvider/UPS.php:129
+msgctxt "ups"
+msgid "Delivery Duty Paid"
+msgstr ""
+
+#: src/ShippingProvider/UPS.php:130
+msgctxt "ups"
+msgid "Delivery Duty Unpaid"
+msgstr ""
+
+#: src/ShippingProvider/UPS.php:131
+msgctxt "ups"
+msgid "Delivered Ex Quay"
+msgstr ""
+
+#: src/ShippingProvider/UPS.php:132
+msgctxt "ups"
+msgid "Delivered Ex Ship"
+msgstr ""
+
+#: src/ShippingProvider/UPS.php:133
+msgctxt "ups"
 msgid "Ex Works"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:110
+#: src/ShippingProvider/UPS.php:134
 msgctxt "ups"
 msgid "Free Alongside Ship"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:111
+#: src/ShippingProvider/UPS.php:135
 msgctxt "ups"
 msgid "Free Carrier"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:112
+#: src/ShippingProvider/UPS.php:136
 msgctxt "ups"
 msgid "Free On Board"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:129
-#: src/ShippingProvider/UPS.php:450
+#: src/ShippingProvider/UPS.php:153
+#: src/ShippingProvider/UPS.php:474
 msgctxt "ups"
 msgid "Return Service"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:157
+#: src/ShippingProvider/UPS.php:181
 msgctxt "ups"
 msgid "UPS Worldwide Express Freight"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:158
+#: src/ShippingProvider/UPS.php:182
 msgctxt "ups"
 msgid "UPS Worldwide Express Freight Midday"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:159
+#: src/ShippingProvider/UPS.php:183
 msgctxt "ups"
 msgid "UPS Worldwide Economy DDU"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:160
+#: src/ShippingProvider/UPS.php:184
 msgctxt "ups"
 msgid "UPS Worldwide Economy DDP"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:165
-#: src/ShippingProvider/UPS.php:186
-#: src/ShippingProvider/UPS.php:213
-#: src/ShippingProvider/UPS.php:226
-#: src/ShippingProvider/UPS.php:245
+#: src/ShippingProvider/UPS.php:189
+#: src/ShippingProvider/UPS.php:210
+#: src/ShippingProvider/UPS.php:237
+#: src/ShippingProvider/UPS.php:250
+#: src/ShippingProvider/UPS.php:269
 msgctxt "ups"
 msgid "UPS Standard"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:169
-#: src/ShippingProvider/UPS.php:200
+#: src/ShippingProvider/UPS.php:193
+#: src/ShippingProvider/UPS.php:224
 msgctxt "ups"
 msgid "UPS Worldwide Express"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:170
-#: src/ShippingProvider/UPS.php:199
-#: src/ShippingProvider/UPS.php:247
+#: src/ShippingProvider/UPS.php:194
+#: src/ShippingProvider/UPS.php:223
+#: src/ShippingProvider/UPS.php:271
 msgctxt "ups"
 msgid "UPS Worldwide Expedited"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:171
-#: src/ShippingProvider/UPS.php:201
-#: src/ShippingProvider/UPS.php:216
-#: src/ShippingProvider/UPS.php:248
+#: src/ShippingProvider/UPS.php:195
+#: src/ShippingProvider/UPS.php:225
+#: src/ShippingProvider/UPS.php:240
+#: src/ShippingProvider/UPS.php:272
 msgctxt "ups"
 msgid "UPS Worldwide Express Plus"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:172
-#: src/ShippingProvider/UPS.php:217
-#: src/ShippingProvider/UPS.php:249
+#: src/ShippingProvider/UPS.php:196
+#: src/ShippingProvider/UPS.php:241
+#: src/ShippingProvider/UPS.php:273
 msgctxt "ups"
 msgid "UPS Worldwide Saver"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:176
+#: src/ShippingProvider/UPS.php:200
 msgctxt "ups"
 msgid "UPS 2nd Day Air"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:177
+#: src/ShippingProvider/UPS.php:201
 msgctxt "ups"
 msgid "UPS 2nd Day Air A.M."
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:178
-#: src/ShippingProvider/UPS.php:207
+#: src/ShippingProvider/UPS.php:202
+#: src/ShippingProvider/UPS.php:231
 msgctxt "ups"
 msgid "UPS 3 Day Select"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:179
+#: src/ShippingProvider/UPS.php:203
 msgctxt "ups"
 msgid "UPS Ground"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:180
+#: src/ShippingProvider/UPS.php:204
 msgctxt "ups"
 msgid "UPS Next Day Air"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:181
+#: src/ShippingProvider/UPS.php:205
 msgctxt "ups"
 msgid "UPS Next Day Air Early"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:182
+#: src/ShippingProvider/UPS.php:206
 msgctxt "ups"
 msgid "UPS Next Day Air Saver"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:190
 #: src/ShippingProvider/UPS.php:214
-#: src/ShippingProvider/UPS.php:227
+#: src/ShippingProvider/UPS.php:238
+#: src/ShippingProvider/UPS.php:251
 msgctxt "ups"
 msgid "UPS Expedited"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:191
-#: src/ShippingProvider/UPS.php:198
-#: src/ShippingProvider/UPS.php:230
+#: src/ShippingProvider/UPS.php:215
+#: src/ShippingProvider/UPS.php:222
+#: src/ShippingProvider/UPS.php:254
 msgctxt "ups"
 msgid "UPS Express Saver"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:192
-#: src/ShippingProvider/UPS.php:221
-#: src/ShippingProvider/UPS.php:234
+#: src/ShippingProvider/UPS.php:216
+#: src/ShippingProvider/UPS.php:245
+#: src/ShippingProvider/UPS.php:258
 msgctxt "ups"
 msgid "UPS Access Point Economy"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:193
-#: src/ShippingProvider/UPS.php:215
-#: src/ShippingProvider/UPS.php:228
-#: src/ShippingProvider/UPS.php:246
+#: src/ShippingProvider/UPS.php:217
+#: src/ShippingProvider/UPS.php:239
+#: src/ShippingProvider/UPS.php:252
+#: src/ShippingProvider/UPS.php:270
 msgctxt "ups"
 msgid "UPS Express"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:194
+#: src/ShippingProvider/UPS.php:218
 msgctxt "ups"
 msgid "UPS Express Early"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:229
+#: src/ShippingProvider/UPS.php:253
 msgctxt "ups"
 msgid "UPS Express Plus"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:235
+#: src/ShippingProvider/UPS.php:259
 msgctxt "ups"
 msgid "UPS Today Dedicated Courrier"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:236
+#: src/ShippingProvider/UPS.php:260
 msgctxt "ups"
 msgid "UPS Today Express"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:237
+#: src/ShippingProvider/UPS.php:261
 msgctxt "ups"
 msgid "UPS Today Express Saver"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:238
+#: src/ShippingProvider/UPS.php:262
 msgctxt "ups"
 msgid "UPS Today Standard"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:241
+#: src/ShippingProvider/UPS.php:265
 msgctxt "ups"
 msgid "UPS Express 12:00"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:319
+#: src/ShippingProvider/UPS.php:343
 msgctxt "ups"
 msgid "Account number"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:327
+#: src/ShippingProvider/UPS.php:351
 msgctxt "ups"
 msgid "Sandbox mode"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:328
+#: src/ShippingProvider/UPS.php:352
 msgctxt "ups"
 msgid "Activate Sandbox mode for testing purposes."
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:340
+#: src/ShippingProvider/UPS.php:364
 msgctxt "ups"
 msgid "OAuth"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:352
+#: src/ShippingProvider/UPS.php:376
 msgctxt "ups"
 msgid "Client ID"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:356
+#: src/ShippingProvider/UPS.php:380
 #, php-format
 msgctxt "ups"
 msgid "You'll need to <a href=\"%s\">register an app</a> within the UPS Developer Portal to retrieve your Client ID and Secret and connect with the API."
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:364
+#: src/ShippingProvider/UPS.php:388
 msgctxt "ups"
 msgid "Client Secret"
 msgstr ""
 
-#: src/ShippingProvider/UPS.php:463
+#: src/ShippingProvider/UPS.php:487
 msgctxt "help-url"
 msgid "https://vendidero.com/doc/shiptastic/integrate-with-ups"
 msgstr ""

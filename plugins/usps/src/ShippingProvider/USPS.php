@@ -91,17 +91,29 @@ class USPS extends Auto {
 
 	protected function register_print_formats() {
 		$formats = array(
-			'4x6'  => _x( '4" × 6" label (PDF)', 'usps', 'shiptastic-integration-for-usps' ),
-			'tiff' => _x( '4" × 6" label (TIFF)', 'usps', 'shiptastic-integration-for-usps' ),
+			'4x6'        => array(
+				'label'       => _x( '4" × 6" label (PDF)', 'usps', 'shiptastic-integration-for-usps' ),
+				'file_format' => 'pdf',
+			),
+			'4x6_zpl203' => array(
+				'label'       => _x( '4" × 6" thermal label (ZPL, 203 dpi)', 'usps', 'shiptastic-integration-for-usps' ),
+				'file_format' => 'zpl',
+			),
+			'4x6_zpl300' => array(
+				'label'       => _x( '4" × 6" thermal label (ZPL, 300 dpi)', 'usps', 'shiptastic-integration-for-usps' ),
+				'file_format' => 'zpl',
+			),
 		);
 
-		foreach ( $formats as $id => $label ) {
-			$this->register_print_format( $id, array( 'label' => $label ) );
+		foreach ( $formats as $id => $format ) {
+			$this->register_print_format( $id, array_merge( $format, array( 'media' => '4x6' ) ) );
 		}
 	}
 
 	/**
-	 * Returns the USPS Labels API imageInfo parameters (imageType / labelType) for a given print format id.
+	 * Returns the USPS Labels API imageInfo parameters (imageType / labelType) for a given print format id. Labels
+	 * including a customs form only support 4x6 labels (PDF, TIFF, ZPL). The receipt is never requested (ZPL
+	 * does not support receipts on the same page).
 	 *
 	 * @param string $print_format
 	 *
@@ -109,12 +121,16 @@ class USPS extends Auto {
 	 */
 	public function get_printer_params( $print_format = '' ) {
 		$formats = array(
-			'4x6'  => array(
+			'4x6'        => array(
 				'imageType' => 'PDF',
 				'labelType' => '4X6LABEL',
 			),
-			'tiff' => array(
-				'imageType' => 'TIFF',
+			'4x6_zpl203' => array(
+				'imageType' => 'ZPL203DPI',
+				'labelType' => '4X6LABEL',
+			),
+			'4x6_zpl300' => array(
+				'imageType' => 'ZPL300DPI',
 				'labelType' => '4X6LABEL',
 			),
 		);

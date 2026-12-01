@@ -24,6 +24,16 @@ class PrintFormat {
 
 	protected $shipment_types = array();
 
+	/**
+	 * @var string The file format the label is created in with this print format, e.g. pdf or zpl.
+	 */
+	protected $file_format = 'pdf';
+
+	/**
+	 * @var string The (label) media size, e.g. 4x6 or A4. Informational.
+	 */
+	protected $media = '';
+
 	public function __construct( $shipping_provider, $args = array() ) {
 		if ( is_a( $shipping_provider, 'Vendidero\Shiptastic\Interfaces\ShippingProvider' ) ) {
 			$this->shipping_provider      = $shipping_provider;
@@ -41,6 +51,8 @@ class PrintFormat {
 				'description'    => '',
 				'products'       => null,
 				'shipment_types' => wc_stc_get_shipment_types(),
+				'file_format'    => 'pdf',
+				'media'          => '',
 			)
 		);
 
@@ -57,6 +69,23 @@ class PrintFormat {
 		$this->description    = $args['description'];
 		$this->products       = is_null( $args['products'] ) ? null : array_filter( (array) $args['products'] );
 		$this->shipment_types = array_filter( (array) $args['shipment_types'] );
+		$this->file_format    = array_key_exists( $args['file_format'], wc_stc_get_label_file_formats() ) ? $args['file_format'] : 'pdf';
+		$this->media          = $args['media'];
+	}
+
+	public function get_file_format() {
+		return $this->file_format;
+	}
+
+	/**
+	 * @return bool Whether labels are created as raw printer commands (e.g. ZPL) for thermal printers.
+	 */
+	public function is_raw() {
+		return wc_stc_is_raw_label_file_format( $this->get_file_format() );
+	}
+
+	public function get_media() {
+		return $this->media;
 	}
 
 	public function get_id() {

@@ -1263,6 +1263,7 @@ class ShipmentsController extends \WC_REST_Controller {
 			'filename' => $label->get_filename( $file_type ),
 			'path'     => $label->get_path( 'view', $file_type ),
 			'type'     => $file_type,
+			'format'   => $label->get_file_format( $file_type ),
 		);
 
 		if ( $file = $label->get_file( $file_type ) ) {

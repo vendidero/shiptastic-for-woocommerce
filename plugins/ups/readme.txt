@@ -18,7 +18,7 @@ The plugin is an add-on for [Shiptastic for WooCommerce](https://wordpress.org/p
 
 = Features =
 
-* **UPS shipping labels** – Create UPS labels (PDF) for your WooCommerce shipments right from your admin panel and void them if needed.
+* **UPS shipping labels** – Create UPS labels (PDF, or ZPL for direct printing on thermal printers) for your WooCommerce shipments right from your admin panel and void them if needed.
 * **UPS return labels** – Create return labels for customer returns using UPS Print Return Label, Electronic Return Label, Print and Mail, Return Service 1-Attempt/3-Attempt or Exchange Print Return Label.
 * **UPS Access Point™ delivery** – Let customers search for and pick a nearby UPS Access Point™ as their delivery location directly within your checkout (parcels up to 20 kg).
 * **Shipment tracking** – Tracking numbers and links are added to your shipments automatically. Shipment status, delivery date, time and location are retrieved from the UPS Tracking API.

@@ -39,6 +39,30 @@ class UPS extends Auto {
 		return wc_string_to_bool( $this->get_setting( 'sandbox_mode', 'no' ) );
 	}
 
+	protected function get_default_label_default_print_format() {
+		return 'default';
+	}
+
+	protected function register_print_formats() {
+		$this->register_print_format(
+			'default',
+			array(
+				'label'       => _x( '4" × 6" label (PDF)', 'ups', 'shiptastic-integration-for-ups' ),
+				'file_format' => 'pdf',
+				'media'       => '4x6',
+			)
+		);
+
+		$this->register_print_format(
+			'zpl',
+			array(
+				'label'       => _x( '4" × 6" thermal label (ZPL)', 'ups', 'shiptastic-integration-for-ups' ),
+				'file_format' => 'zpl',
+				'media'       => '4x6',
+			)
+		);
+	}
+
 	public function get_label_classname( $type ) {
 		if ( 'return' === $type ) {
 			return '\Vendidero\Shiptastic\UPS\Label\Retoure';
