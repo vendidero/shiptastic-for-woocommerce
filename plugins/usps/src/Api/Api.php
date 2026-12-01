@@ -143,7 +143,11 @@ class Api extends REST {
 		}
 
 		$is_return     = 'return' === $label->get_type();
-		$is_intl       = $shipment->is_shipping_international();
+		/**
+		 * Domestic mail includes US territories and military mail (see Shipment::is_shipping_domestic()), which may
+		 * still require a customs form (see Shipment::is_shipping_international()).
+		 */
+		$is_intl       = ! $shipment->is_shipping_domestic();
 		$request       = $is_intl ? $this->build_international_request( $label ) : $this->build_domestic_request( $label );
 		$endpoint      = $is_intl ? 'international-labels/v3/international-label' : 'labels/v3/label';
 		$filter_suffix = $is_intl ? 'international' : 'domestic';
@@ -256,7 +260,7 @@ class Api extends REST {
 
 		$package = array_merge( $package, $this->get_services_payload( $label ) );
 
-		return array(
+		$request = array(
 			'imageInfo'          => array(
 				'imageType'       => $printer['imageType'],
 				'labelType'       => $printer['labelType'],
@@ -268,6 +272,16 @@ class Api extends REST {
 			'fromAddress'        => $from_address,
 			'packageDescription' => $this->clean_request( $package ),
 		);
+
+		/**
+		 * Domestic shipments to/from US territories outside the US customs territory and military mail (APO/FPO/DPO)
+		 * need a customs form (PS Form 2976).
+		 */
+		if ( $shipment->is_shipping_international() ) {
+			$request['customsForm'] = $this->build_customs_form( $shipment );
+		}
+
+		return $request;
 	}
 
 	/**
@@ -350,17 +364,24 @@ class Api extends REST {
 				continue;
 			}
 
-			if ( ! empty( $cfg['code'] ) ) {
-				$extra_services[] = (int) $cfg['code'];
-			}
+			$code = ! empty( $cfg['code'] ) ? (int) $cfg['code'] : 0;
 
 			// Insured value travels in packageOptions.packageValue.
 			if ( ! empty( $cfg['amount'] ) ) {
 				$amount = $label->get_service_prop( $service_id, 'amount' );
 
 				if ( '' !== (string) $amount ) {
-					$payload['packageOptions'] = array( 'packageValue' => (float) wc_format_decimal( $amount ) );
+					$amount                    = (float) wc_format_decimal( $amount );
+					$payload['packageOptions'] = array( 'packageValue' => $amount );
+
+					if ( $amount > 500 && ! empty( $cfg['code_above_500'] ) ) {
+						$code = (int) $cfg['code_above_500'];
+					}
 				}
+			}
+
+			if ( $code > 0 ) {
+				$extra_services[] = $code;
 			}
 		}
 
@@ -403,7 +424,7 @@ class Api extends REST {
 			$address['country']              = $this->get_country_name( $shipment->get_country() );
 			$address['countryISOAlpha2Code'] = $shipment->get_country();
 		} else {
-			$address['state']   = $shipment->get_state();
+			$address['state']   = $this->get_domestic_state( $shipment->get_country(), $shipment->get_state() );
 			$address['ZIPCode'] = $shipment->get_postcode();
 		}
 
@@ -433,11 +454,30 @@ class Api extends REST {
 			$address['country']              = $this->get_country_name( $shipment->get_sender_country() );
 			$address['countryISOAlpha2Code'] = $shipment->get_sender_country();
 		} else {
-			$address['state']   = $shipment->get_sender_state();
+			$address['state']   = $this->get_domestic_state( $shipment->get_sender_country(), $shipment->get_sender_state() );
 			$address['ZIPCode'] = $shipment->get_sender_postcode();
 		}
 
 		return $this->clean_request( $address );
+	}
+
+	/**
+	 * WooCommerce lists US territories as countries (e.g. PR) while USPS expects them as state codes of domestic
+	 * addresses.
+	 *
+	 * @param string $country
+	 * @param string $state
+	 *
+	 * @return string
+	 */
+	protected function get_domestic_state( $country, $state ) {
+		$country = strtoupper( (string) $country );
+
+		if ( ! empty( $country ) && 'US' !== $country ) {
+			return $country;
+		}
+
+		return strtoupper( (string) $state );
 	}
 
 	/**
@@ -490,17 +530,20 @@ class Api extends REST {
 		$contents     = array();
 
 		foreach ( $shipment->get_items() as $item ) {
-			$qty      = max( 1, (int) $item->get_quantity() );
-			$per_unit = (float) $item->get_total() / $qty;
-			$name     = $item->get_customs_description() ? $item->get_customs_description() : $item->get_name();
+			$qty  = max( 1, (int) $item->get_quantity() );
+			$name = $item->get_customs_description() ? $item->get_customs_description() : $item->get_name();
 
+			/**
+			 * Values and weights are passed per line (itemTotalValue, itemTotalWeight). Item weights are stored per
+			 * unit in the shipment's weight unit.
+			 */
 			$contents[] = $this->clean_request(
 				array(
-					'itemDescription' => mb_substr( (string) $name, 0, 60 ),
+					'itemDescription' => mb_substr( (string) $name, 0, 30 ),
 					'itemQuantity'    => $qty,
-					'itemValue'       => (float) number_format( $per_unit, 2, '.', '' ),
+					'itemTotalValue'  => (float) wc_format_decimal( $item->get_total(), 2 ),
 					'weightUOM'       => 'lb',
-					'itemWeight'      => $item->get_weight() ? Package::to_lb( $item->get_weight() ) : 0,
+					'itemTotalWeight' => $item->get_weight() ? Package::to_lb( (float) $item->get_weight() * $qty, $shipment->get_weight_unit() ) : 0,
 					'HSTariffNumber'  => $item->get_hs_code(),
 					'countryofOrigin' => $item->get_manufacture_country() ? $item->get_manufacture_country() : $base_country,
 				)
@@ -536,7 +579,7 @@ class Api extends REST {
 		}
 
 		$shipment = $label->get_shipment();
-		$is_intl  = $shipment ? $shipment->is_shipping_international() : false;
+		$is_intl  = $shipment ? ! $shipment->is_shipping_domestic() : false;
 		$endpoint = ( $is_intl ? 'international-labels/v3/international-label/' : 'labels/v3/label/' ) . rawurlencode( $label->get_number() );
 
 		$response = $this->delete( $endpoint );

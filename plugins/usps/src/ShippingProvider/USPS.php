@@ -183,32 +183,30 @@ class USPS extends Auto {
 	}
 
 	/**
-	 * Maps Shiptastic service ids to USPS extra service codes (packageDescription.extraServices). Insurance is flagged
-	 * with 'amount' (its value travels in packageOptions.packageValue).
-	 *
-	 * NOTE: The numeric USPS extra service codes below are based on the published v3 examples and should be confirmed
-	 * against the USPS Domestic Labels specification (the Extra Services enumeration) before going live. They can be
-	 * overridden via the woocommerce_shiptastic_usps_service_code_map filter without touching the code.
+	 * Maps Shiptastic service ids to USPS extra service codes (packageDescription.extraServices, see the extraServices
+	 * enumeration of the USPS Domestic Labels API). Insurance is flagged with 'amount' (its value travels in
+	 * packageOptions.packageValue) and uses a separate code for insured values above $500 ('code_above_500').
 	 *
 	 * @return array
 	 */
 	public function get_service_code_map() {
 		$map = array(
 			'insurance'              => array(
-				'code'   => 930,
-				'label'  => _x( 'Insurance', 'usps', 'shiptastic-integration-for-usps' ),
-				'amount' => true,
+				'code'           => 930, // Insurance <= $500
+				'code_above_500' => 931, // Insurance > $500
+				'label'          => _x( 'Insurance', 'usps', 'shiptastic-integration-for-usps' ),
+				'amount'         => true,
 			),
 			'signature_confirmation' => array(
-				'code'  => 921,
+				'code'  => 921, // Signature Confirmation
 				'label' => _x( 'Signature confirmation', 'usps', 'shiptastic-integration-for-usps' ),
 			),
 			'adult_signature'        => array(
-				'code'  => 924,
+				'code'  => 922, // Adult Signature Required 21 or Over
 				'label' => _x( 'Adult signature required', 'usps', 'shiptastic-integration-for-usps' ),
 			),
 			'return_receipt'         => array(
-				'code'  => 920,
+				'code'  => 955, // Return Receipt
 				'label' => _x( 'Return receipt', 'usps', 'shiptastic-integration-for-usps' ),
 			),
 		);
@@ -251,7 +249,7 @@ class USPS extends Auto {
 		if ( empty( $default ) ) {
 			if ( 'return' === $shipment->get_type() ) {
 				$default = 'USPS_GROUND_ADVANTAGE_RETURN_SERVICE';
-			} elseif ( $shipment->is_shipping_international() ) {
+			} elseif ( ! $shipment->is_shipping_domestic() ) {
 				$default = 'PRIORITY_MAIL_INTERNATIONAL';
 			} else {
 				$default = 'USPS_GROUND_ADVANTAGE';
