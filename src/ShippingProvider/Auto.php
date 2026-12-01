@@ -633,12 +633,24 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 		return array();
 	}
 
-	public function get_dispatch_pickup_location() {
-		return $this->get_setting( 'dispatch_pickup_location', '' );
+	/**
+	 * The dispatch getters read the meta directly: get_setting() calls get_{$key}() in case it exists (recursion).
+	 *
+	 * @param string $context
+	 *
+	 * @return string
+	 */
+	public function get_dispatch_pickup_location( $context = 'view' ) {
+		return (string) $this->get_meta( 'dispatch_pickup_location', true, $context );
 	}
 
-	public function get_dispatch_pickup_instructions() {
-		return $this->get_setting( 'dispatch_pickup_instructions', '' );
+	/**
+	 * @param string $context
+	 *
+	 * @return string
+	 */
+	public function get_dispatch_pickup_instructions( $context = 'view' ) {
+		return (string) $this->get_meta( 'dispatch_pickup_instructions', true, $context );
 	}
 
 	/**
@@ -652,10 +664,12 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 	}
 
 	/**
+	 * @param string $context
+	 *
 	 * @return string Local time (H:i) to close the day automatically.
 	 */
-	public function get_dispatch_automation_time() {
-		$time = $this->get_setting( 'dispatch_automation_time', '17:00' );
+	public function get_dispatch_automation_time( $context = 'view' ) {
+		$time = $this->get_meta( 'dispatch_automation_time', true, $context );
 
 		return preg_match( '/^\d{2}:\d{2}$/', (string) $time ) ? $time : '17:00';
 	}
