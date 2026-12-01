@@ -783,6 +783,28 @@ CREATE TABLE {$wpdb->prefix}woocommerce_stc_packaging (
   packaging_inner_height decimal(20,2) unsigned NOT NULL DEFAULT 0,
   PRIMARY KEY  (packaging_id)
 ) $collate;
+CREATE TABLE {$wpdb->prefix}woocommerce_stc_dispatches (
+  dispatch_id bigint(20) unsigned NOT NULL auto_increment,
+  dispatch_shipping_provider varchar(191) NOT NULL DEFAULT '',
+  dispatch_status varchar(50) NOT NULL DEFAULT 'open',
+  dispatch_date_created datetime default NULL,
+  dispatch_date_created_gmt datetime default NULL,
+  dispatch_date datetime default NULL,
+  dispatch_date_gmt datetime default NULL,
+  PRIMARY KEY  (dispatch_id),
+  KEY dispatch_shipping_provider (dispatch_shipping_provider),
+  KEY dispatch_status (dispatch_status),
+  KEY dispatch_date (dispatch_date)
+) $collate;
+CREATE TABLE {$wpdb->prefix}woocommerce_stc_dispatchmeta (
+  meta_id bigint(20) unsigned NOT NULL auto_increment,
+  stc_dispatch_id bigint(20) unsigned NOT NULL,
+  meta_key varchar(255) default NULL,
+  meta_value longtext NULL,
+  PRIMARY KEY  (meta_id),
+  KEY stc_dispatch_id (stc_dispatch_id),
+  KEY meta_key (meta_key(32))
+) $collate;
 CREATE TABLE {$wpdb->prefix}woocommerce_stc_packagingmeta (
   meta_id bigint(20) unsigned NOT NULL auto_increment,
   stc_packaging_id bigint(20) unsigned NOT NULL,

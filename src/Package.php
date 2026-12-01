@@ -1143,6 +1143,8 @@ class Package {
 			'stc_shipping_providermeta'   => 'woocommerce_stc_shipping_providermeta',
 			'stc_packaging'               => 'woocommerce_stc_packaging',
 			'stc_packagingmeta'           => 'woocommerce_stc_packagingmeta',
+			'stc_dispatches'              => 'woocommerce_stc_dispatches',
+			'stc_dispatchmeta'            => 'woocommerce_stc_dispatchmeta',
 		);
 
 		foreach ( $tables as $name => $table ) {
@@ -1170,6 +1172,7 @@ class Package {
 		$stores['shipment']            = 'Vendidero\Shiptastic\DataStores\Shipment';
 		$stores['shipment-label']      = 'Vendidero\Shiptastic\DataStores\Label';
 		$stores['packaging']           = 'Vendidero\Shiptastic\DataStores\Packaging';
+		$stores['dispatch']            = 'Vendidero\Shiptastic\DataStores\Dispatch';
 		$stores['shipment-item']       = 'Vendidero\Shiptastic\DataStores\ShipmentItem';
 		$stores['shipping-provider']   = 'Vendidero\Shiptastic\DataStores\ShippingProvider';
 		$stores['shipment-attachment'] = 'Vendidero\Shiptastic\DataStores\ShipmentAttachment';

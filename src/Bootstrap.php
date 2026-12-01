@@ -53,6 +53,7 @@ class Bootstrap {
 		$this->container->get( Packaging\ReportHelper::class )::init();
 		$this->container->get( Tracking\Helper::class )::init();
 		$this->container->get( Caches\Helper::class )::init();
+		$this->container->get( Dispatches\Helper::class )::init();
 
 		if ( Package::load_blocks() ) {
 			if ( did_action( 'woocommerce_blocks_loaded' ) ) {
@@ -182,6 +183,12 @@ class Bootstrap {
 			Caches\Helper::class,
 			function ( $container ) {
 				return Caches\Helper::class;
+			}
+		);
+		$this->container->register(
+			Dispatches\Helper::class,
+			function ( $container ) {
+				return Dispatches\Helper::class;
 			}
 		);
 		$this->container->register(

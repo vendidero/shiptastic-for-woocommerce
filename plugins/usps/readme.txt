@@ -22,6 +22,8 @@ The plugin is an add-on for [Shiptastic for WooCommerce](https://wordpress.org/p
 * **International shipping & customs** – International labels include the customs form: item descriptions, quantities, values, weights, HS tariff numbers and countries of origin are transmitted to USPS automatically.
 * **USPS return labels** – Create return labels for customer returns using USPS Ground Advantage Return, Priority Mail Return Service or First-Class Package Return Service.
 * **Shipment tracking** – Tracking numbers and links are added to your shipments automatically. Shipment status, expected delivery date, delivery location and recipient are retrieved periodically from the USPS Tracking API.
+* **End-of-day SCAN Forms** – Close the day with one click (or automatically at a fixed time): all labels of the day are linked to a SCAN Form (PS Form 5630) which USPS scans once at acceptance instead of scanning each parcel.
+* **Carrier Pickup** – Schedule a free USPS pickup at your address for the next available day, while creating labels or when closing the day. Pickups are updated automatically as more shipments are added.
 * **Extra services** – Add insurance (incl. insured value), signature confirmation, adult signature or return receipt to your labels.
 * **Label formats** – 4" × 6" labels as PDF or TIFF, ready for thermal and laser printers.
 * **Label references** – Add a custom reference (e.g. shipment and order number) to your labels using placeholders.
@@ -55,6 +57,7 @@ This plugin connects to the USPS® APIs (United States Postal Service, apis.usps
 * **Authentication (OAuth)**: Your API consumer key and secret are sent to the USPS OAuth API to obtain an access token whenever a new token is needed.
 * **Payment authorization**: Your Customer Registration ID (CRID), Mailer ID (MID) and payment account (EPS or permit number) are sent to the USPS Payments API to authorize label payments when you create a label or test the connection.
 * **Labels**: When you create a label for a shipment or return, the sender and recipient address (name, company, street, city, state, ZIP code, country and phone number), the package weight and dimensions, the mail class, the selected extra services (incl. the insured value) and – for international shipments – the customs data (item descriptions, quantities, values, weights, HS tariff numbers and countries of origin) are transmitted to the USPS Domestic Labels or International Labels API. When you cancel a label, its tracking number is sent to USPS.
+* **SCAN Forms and pickups**: When you close the day (or schedule a pickup), the tracking numbers of the shipments included, your sender address (name, company, address, email) as well as the number, types and estimated weight of the parcels are transmitted to the USPS SCAN Form and Carrier Pickup APIs.
 * **Tracking**: In case remote shipment status updates are enabled, the tracking numbers of your shipments are sent to the USPS Tracking API periodically to retrieve their current status.
 
 The service is provided by the United States Postal Service: [Terms of Use](https://www.usps.com/terms-of-use.htm), [Privacy Policy](https://about.usps.com/who/legal/privacy-policy/full-privacy-policy.htm), [USPS APIs](https://developers.usps.com/).
@@ -79,7 +82,7 @@ The service is provided by the United States Postal Service: [Terms of Use](http
 == Frequently Asked Questions ==
 
 = What do I need to create USPS labels? =
-A USPS business account with access to the USPS APIs. Create an app within the [USPS Developer Portal](https://developers.usps.com/) and make sure it has access to the OAuth, Payments, Domestic Labels, International Labels and Tracking APIs. You will also need your Customer Registration ID (CRID) and Mailer ID (MID) from the USPS Business Customer Gateway as well as an Enterprise Payment System (EPS) account (or permit) that postage is paid from. Access to the label APIs may need to be requested from USPS for your app.
+A USPS business account with access to the USPS APIs. Create an app within the [USPS Developer Portal](https://developers.usps.com/) and make sure it has access to the OAuth, Payments, Domestic Labels, International Labels, SCAN Form, Carrier Pickup and Tracking APIs. You will also need your Customer Registration ID (CRID) and Mailer ID (MID) from the USPS Business Customer Gateway as well as an Enterprise Payment System (EPS) account (or permit) that postage is paid from. Access to the label APIs may need to be requested from USPS for your app.
 
 = Who do I pay for postage? =
 Postage is paid directly to USPS via your EPS (or permit) account at your USPS rates. The plugin itself does not charge any label fees.
@@ -95,6 +98,9 @@ Yes. International labels are created via the USPS International Labels API incl
 
 = How does shipment tracking work? =
 The tracking number of each label is stored with the shipment and linked to the USPS tracking page. Enable the remote status option within the USPS tracking settings to retrieve the current shipment status (e.g. in transit, out for delivery, delivered) and the expected delivery date from the USPS Tracking API periodically – Shiptastic then updates your shipments automatically.
+
+= Can I create SCAN Forms and schedule pickups? =
+Yes. Navigate to WooCommerce > Dispatches to close the day: the labels created are linked to a SCAN Form (PDF) and, optionally, a USPS Carrier Pickup is scheduled for the next available day. You may also add shipments to a pickup while creating labels or close the day automatically at a configured time (USPS settings > Pickups & Manifests).
 
 = Does the plugin calculate USPS shipping rates at checkout? =
 No, this plugin focuses on label creation, returns and tracking. Shipping costs are configured using WooCommerce shipping methods or the Shiptastic shipping method.
