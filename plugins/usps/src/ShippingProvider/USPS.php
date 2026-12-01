@@ -19,7 +19,32 @@ class USPS extends Auto {
 	}
 
 	public function get_description( $context = 'view' ) {
-		return _x( 'Create USPS labels and return labels conveniently.', 'usps', 'shiptastic-integration-for-usps' );
+		return _x( 'Create USPS domestic, international and return labels and keep track of your shipments.', 'usps', 'shiptastic-integration-for-usps' );
+	}
+
+	/**
+	 * Shiptastic core does not ship a USPS icon - use the icon bundled with this plugin instead.
+	 *
+	 * @return string
+	 */
+	public function get_icon() {
+		$icon = parent::get_icon();
+
+		if ( empty( $icon ) && file_exists( Package::get_path() . '/assets/icons/usps.svg' ) ) {
+			$icon = Package::get_assets_url() . '/icons/usps.svg';
+		}
+
+		return $icon;
+	}
+
+	public function get_logo_path() {
+		$path = parent::get_logo_path();
+
+		if ( empty( $path ) && file_exists( Package::get_path() . '/assets/icons/usps.svg' ) ) {
+			$path = Package::get_path() . '/assets/icons/usps.svg';
+		}
+
+		return $path;
 	}
 
 	public function get_default_tracking_url_placeholder() {
@@ -255,7 +280,7 @@ class USPS extends Auto {
 			array(
 				'title'             => _x( 'Consumer key', 'usps', 'shiptastic-integration-for-usps' ),
 				'type'              => 'text',
-				'desc'              => '<div class="wc-shiptastic-additional-desc">' . _x( 'Your USPS app consumer key. Create an app at developer.usps.com and request access to the Payments, Domestic Labels and International Labels APIs.', 'usps', 'shiptastic-integration-for-usps' ) . '</div>',
+				'desc'              => '<div class="wc-shiptastic-additional-desc">' . _x( 'Your USPS app consumer key. Create an app at developer.usps.com and request access to the Payments, Domestic Labels, International Labels and Tracking APIs.', 'usps', 'shiptastic-integration-for-usps' ) . '</div>',
 				'id'                => 'api_client_id',
 				'default'           => '',
 				'value'             => $this->get_setting( 'api_client_id', '' ),
@@ -325,6 +350,42 @@ class USPS extends Auto {
 		return array_merge( parent::get_secret_setting_keys(), array( 'api_client_secret' ) );
 	}
 
+	/**
+	 * Shipment status updates are retrieved periodically via the USPS Tracking API (pull).
+	 *
+	 * @param string $type
+	 *
+	 * @return bool
+	 */
+	public function supports_remote_shipment_status( $type ) {
+		return 'pull' === $type;
+	}
+
+	public function get_number_of_shipments_per_status_check( $type ) {
+		return \Vendidero\Shiptastic\USPS\Api\Api::TRACKING_BATCH_SIZE;
+	}
+
+	/**
+	 * @param \Vendidero\Shiptastic\Shipment[] $shipments
+	 *
+	 * @return \Vendidero\Shiptastic\Tracking\ShipmentStatus[]
+	 */
+	public function get_remote_status_for_shipments( $shipments ) {
+		$status = array();
+
+		if ( $api = Package::get_api() ) {
+			$response = $api->track( $shipments );
+
+			if ( is_a( $response, '\Vendidero\Shiptastic\ShipmentError' ) ) {
+				Package::log( sprintf( 'Error while retrieving the remote shipment status: %s', wc_print_r( $response->get_error_messages(), true ) ), 'error' );
+			} else {
+				$status = $response;
+			}
+		}
+
+		return $status;
+	}
+
 	public function test_connection() {
 		return Package::get_api()->test_connection();
 	}
@@ -334,6 +395,6 @@ class USPS extends Auto {
 	}
 
 	public function get_signup_link() {
-		return 'https://developer.usps.com/';
+		return 'https://developers.usps.com/';
 	}
 }

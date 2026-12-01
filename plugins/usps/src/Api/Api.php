@@ -6,7 +6,9 @@ use Vendidero\Shiptastic\API\Response;
 use Vendidero\Shiptastic\API\REST;
 use Vendidero\Shiptastic\USPS\Label\Simple;
 use Vendidero\Shiptastic\USPS\Package;
+use Vendidero\Shiptastic\Shipment;
 use Vendidero\Shiptastic\ShipmentError;
+use Vendidero\Shiptastic\Tracking\ShipmentStatus;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -21,6 +23,7 @@ defined( 'ABSPATH' ) || exit;
  * @see https://developers.usps.com/labelsv3 (Domestic Labels)
  * @see https://developers.usps.com/internationallabelsv3 (International Labels)
  * @see https://developers.usps.com/paymentsv3 (Payments)
+ * @see https://developers.usps.com/trackingv3r2 (Tracking 3.2)
  */
 class Api extends REST {
 
@@ -543,6 +546,280 @@ class Api extends REST {
 		}
 
 		return true;
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Tracking
+	 * ------------------------------------------------------------------- */
+
+	/**
+	 * Max number of tracking numbers per Tracking 3.2 request.
+	 */
+	const TRACKING_BATCH_SIZE = 35;
+
+	/**
+	 * Retrieve the current status of (up to 35) shipments via the Tracking API 3.2 (PTR 3.2). The legacy Tracking 3.0
+	 * API (GET tracking/v3/tracking/{trackingNumber}) is retired by USPS on July 31, 2027.
+	 *
+	 * Requires the "tracking" scope for the USPS app.
+	 *
+	 * @see https://developers.usps.com/trackingv3r2
+	 *
+	 * @param Shipment[] $shipments
+	 *
+	 * @return ShipmentStatus[]|ShipmentError ShipmentStatus objects keyed by tracking number. Tracking numbers unknown to USPS (yet) are omitted.
+	 */
+	public function track( $shipments ) {
+		$shipments_by_number = array();
+
+		foreach ( $shipments as $shipment ) {
+			$tracking_number = strtoupper( preg_replace( '/\s+/', '', (string) $shipment->get_tracking_id() ) );
+
+			if ( ! empty( $tracking_number ) ) {
+				$shipments_by_number[ $tracking_number ] = $shipment;
+			}
+		}
+
+		$statuses = array();
+
+		foreach ( array_chunk( $shipments_by_number, self::TRACKING_BATCH_SIZE, true ) as $batch ) {
+			$request = array();
+
+			foreach ( $batch as $tracking_number => $shipment ) {
+				$request[] = array( 'trackingNumber' => (string) $tracking_number );
+			}
+
+			$response = $this->post( 'tracking/v3r2/tracking', apply_filters( 'woocommerce_shiptastic_usps_tracking_request', $request, $batch, $this ) );
+
+			if ( $response->is_error() ) {
+				// All tracking numbers of the batch are unknown (yet).
+				if ( 404 === $response->get_code() ) {
+					continue;
+				}
+
+				return $response->get_error();
+			}
+
+			$body = $response->get_body();
+
+			/**
+			 * The response is a list of tracking details (200) or, in case not all tracking numbers were found, a
+			 * multi-status (207) list containing the details (statusCode 200) and errors (e.g. statusCode 404).
+			 */
+			foreach ( (array) $body as $detail ) {
+				if ( ! is_array( $detail ) || empty( $detail['trackingNumber'] ) ) {
+					continue;
+				}
+
+				if ( isset( $detail['statusCode'] ) && '200' !== (string) $detail['statusCode'] ) {
+					continue;
+				}
+
+				$tracking_number = strtoupper( wc_clean( $detail['trackingNumber'] ) );
+
+				if ( ! isset( $batch[ $tracking_number ] ) ) {
+					continue;
+				}
+
+				$shipment = $batch[ $tracking_number ];
+
+				if ( $status = $this->parse_tracking_detail( $shipment, $detail ) ) {
+					$statuses[ $shipment->get_tracking_id() ] = $status;
+				}
+			}
+		}
+
+		return $statuses;
+	}
+
+	/**
+	 * @param Shipment $shipment
+	 * @param array    $detail A TrackingDetail of the Tracking 3.2 response.
+	 *
+	 * @return ShipmentStatus|null
+	 */
+	protected function parse_tracking_detail( $shipment, $detail ) {
+		$detail = wp_parse_args(
+			$detail,
+			array(
+				'status'                  => '',
+				'statusCategory'          => '',
+				'statusSummary'           => '',
+				'deliveryDateExpectation' => array(),
+				'trackingEvents'          => array(),
+			)
+		);
+
+		// Events are returned in reverse chronological order.
+		$latest_event = wp_parse_args(
+			isset( $detail['trackingEvents'][0] ) && is_array( $detail['trackingEvents'][0] ) ? $detail['trackingEvents'][0] : array(),
+			array(
+				'eventType'      => '',
+				'eventCode'      => '',
+				'eventTimestamp' => '',
+				'GMTTimestamp'   => '',
+				'GMTOffset'      => '',
+				'eventCity'      => '',
+				'eventState'     => '',
+				'eventZIPCode'   => '',
+				'eventCountry'   => '',
+				'firm'           => '',
+				'recipientName'  => '',
+			)
+		);
+
+		$category   = wc_clean( $detail['statusCategory'] );
+		$event_code = strtoupper( wc_clean( $latest_event['eventCode'] ) );
+		$status     = '' !== $category ? $category : $event_code;
+
+		if ( '' === $status && '' === $detail['status'] ) {
+			return null;
+		}
+
+		$category_key = sanitize_title( $category );
+
+		/**
+		 * USPS status categories (see Pub 199 Appendix G) - the event code of the latest event is used as fallback,
+		 * e.g. 01 = Delivered, OF = Out for delivery, MA/GX = Pre-Shipment (shipping label created).
+		 */
+		$is_delivered        = 'delivered' === $category_key || in_array( $event_code, array( '01' ), true );
+		$is_out_for_delivery = ! $is_delivered && ( 'out-for-delivery' === $category_key || 'OF' === $event_code );
+		$is_pre_shipment     = 'pre-shipment' === $category_key || ( '' === $category_key && in_array( $event_code, array( 'MA', 'GX' ), true ) );
+		$is_in_transit       = ! $is_pre_shipment && ! empty( $detail['trackingEvents'] );
+
+		$last_updated = $this->parse_tracking_datetime( $latest_event['GMTTimestamp'] );
+
+		if ( ! $last_updated ) {
+			$last_updated = $this->parse_tracking_datetime( $latest_event['eventTimestamp'] );
+		}
+
+		$current_location = array();
+
+		if ( ! empty( $latest_event['eventCity'] ) || ! empty( $latest_event['eventZIPCode'] ) ) {
+			$current_location = array(
+				'city'     => wc_clean( $latest_event['eventCity'] ),
+				'state'    => wc_clean( $latest_event['eventState'] ),
+				'postcode' => wc_clean( $latest_event['eventZIPCode'] ),
+				'country'  => ! empty( $latest_event['eventCountry'] ) ? wc_clean( $latest_event['eventCountry'] ) : 'US',
+			);
+		}
+
+		$delivered_at        = $is_delivered && $last_updated ? clone $last_updated : null;
+		$delivery_located_at = '';
+
+		/**
+		 * The delivery location is part of the event description, e.g. "Delivered, Front Door/Porch".
+		 */
+		if ( $is_delivered && false !== strpos( $latest_event['eventType'], ',' ) ) {
+			$delivery_located_at = trim( substr( $latest_event['eventType'], strpos( $latest_event['eventType'], ',' ) + 1 ) );
+		}
+
+		$args = array(
+			'status'                => $status,
+			'status_description'    => wc_clean( ! empty( $detail['status'] ) ? $detail['status'] : $latest_event['eventType'] ),
+			'is_delivered'          => $is_delivered,
+			'is_in_transit'         => $is_in_transit,
+			'is_out_for_delivery'   => $is_out_for_delivery,
+			'last_updated'          => $last_updated,
+			'delivered_at'          => $delivered_at,
+			'estimated_delivery_at' => $is_delivered ? null : $this->get_estimated_delivery_date( (array) $detail['deliveryDateExpectation'], $latest_event ),
+			'current_location'      => $current_location,
+			'delivery_located_at'   => wc_clean( $delivery_located_at ),
+			'delivery_received_by'  => wc_clean( ! empty( $latest_event['recipientName'] ) ? $latest_event['recipientName'] : ( $is_delivered ? $latest_event['firm'] : '' ) ),
+		);
+
+		/**
+		 * Filter the shipment status data parsed from a USPS tracking detail.
+		 *
+		 * @param array    $args     The ShipmentStatus arguments.
+		 * @param array    $detail   The USPS TrackingDetail.
+		 * @param Shipment $shipment The shipment.
+		 */
+		$args = apply_filters( 'woocommerce_shiptastic_usps_shipment_status_args', $args, $detail, $shipment );
+
+		return new ShipmentStatus( $shipment, $args );
+	}
+
+	/**
+	 * @param string $timestamp ISO 8601 timestamp, e.g. 2025-02-07T12:55:12-05:00 or 2025-02-07T17:55:12Z.
+	 *
+	 * @return \WC_DateTime|null UTC date time.
+	 */
+	protected function parse_tracking_datetime( $timestamp ) {
+		$timestamp = wc_clean( (string) $timestamp );
+
+		// Dates without a time (e.g. 2025-02-07) do not contain enough information.
+		if ( empty( $timestamp ) || false === strpos( $timestamp, 'T' ) ) {
+			return null;
+		}
+
+		try {
+			$datetime = new \WC_DateTime( $timestamp );
+			$datetime->setTimezone( new \DateTimeZone( 'UTC' ) );
+		} catch ( \Exception $e ) {
+			$datetime = null;
+		}
+
+		return $datetime;
+	}
+
+	/**
+	 * The expected/predicted delivery date is returned as local date (and optionally a local delivery window,
+	 * e.g. 3:15pm) at the destination. The offset of the latest event is used as timezone, the site's timezone otherwise.
+	 *
+	 * @param array $expectation The deliveryDateExpectation object.
+	 * @param array $latest_event
+	 *
+	 * @return \WC_DateTime|null
+	 */
+	protected function get_estimated_delivery_date( $expectation, $latest_event ) {
+		$expectation = wp_parse_args(
+			$expectation,
+			array(
+				'expectedDeliveryDate'           => '',
+				'predictedDeliveryDate'          => '',
+				'predictedDeliveryWindowEndTime' => '',
+			)
+		);
+
+		$is_predicted = ! empty( $expectation['predictedDeliveryDate'] );
+		$date         = wc_clean( $is_predicted ? $expectation['predictedDeliveryDate'] : $expectation['expectedDeliveryDate'] );
+
+		if ( empty( $date ) || ! preg_match( '/^\d{4}-\d{2}-\d{2}/', $date ) ) {
+			return null;
+		}
+
+		$date = substr( $date, 0, 10 );
+		$time = '23:59:59';
+
+		if ( $is_predicted && ! empty( $expectation['predictedDeliveryWindowEndTime'] ) ) {
+			$window_end = strtotime( '1970-01-01 ' . wc_clean( $expectation['predictedDeliveryWindowEndTime'] ) . ' UTC' );
+
+			if ( false !== $window_end ) {
+				$time = gmdate( 'H:i:s', $window_end );
+			}
+		}
+
+		$timezone = wp_timezone();
+
+		if ( ! empty( $latest_event['GMTOffset'] ) && preg_match( '/^([+-])?(\d{1,2}):?(\d{2})$/', trim( $latest_event['GMTOffset'] ), $matches ) ) {
+			try {
+				$timezone = new \DateTimeZone( sprintf( '%s%02d:%s', '-' === $matches[1] ? '-' : '+', $matches[2], $matches[3] ) );
+			} catch ( \Exception $e ) {
+				$timezone = wp_timezone();
+			}
+		}
+
+		$local = \DateTime::createFromFormat( 'Y-m-d H:i:s', "{$date} {$time}", $timezone );
+
+		if ( ! $local ) {
+			return null;
+		}
+
+		$estimated = new \WC_DateTime( '@' . $local->getTimestamp() );
+		$estimated->setTimezone( new \DateTimeZone( 'UTC' ) );
+
+		return $estimated;
 	}
 
 	/**

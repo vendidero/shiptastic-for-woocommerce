@@ -1,8 +1,8 @@
 <?php
 /**
- * Plugin Name: Shiptastic integration for USPS
+ * Plugin Name: Shiptastic integration for USPS – WooCommerce Shipping Labels & Tracking
  * Plugin URI: https://vendidero.com/doc/shiptastic/integrate-with-usps
- * Description: Seamlessly integrate USPS with Shiptastic and create labels from within your admin dashboard.
+ * Description: Create USPS domestic, international and return labels and track your shipments via Shiptastic and the official USPS APIs.
  * Author: vendidero
  * Author URI: https://vendidero.com
  * Version: 1.0.0
