@@ -14,6 +14,47 @@ window.shiptastic.admin = window.shiptastic.admin || {};
 
             $( document ).on( 'change', '.shipments-create-label #product_id', self.onChangeLabelProductId );
             $( document ).on( 'change', '.label-service-list input[type=checkbox]', self.onChangeLabelService );
+            $( document ).on( 'click', '.wc-stc-apply-address-suggestion', self.onApplyAddressSuggestion );
+        },
+
+        /**
+         * Apply the suggested address of the address check and reload the label form.
+         */
+        onApplyAddressSuggestion: function( event ) {
+            var $button = $( this ),
+                modal   = $button.parents().filter( function() {
+                    return !! $( this ).data( 'self' );
+                } ).first().data( 'self' );
+
+            event.preventDefault();
+
+            if ( ! modal || ! modal.doAjax ) {
+                return false;
+            }
+
+            modal.doAjax( {
+                'action'      : 'woocommerce_stc_apply_address_suggestion',
+                'reference_id': $button.data( 'shipment' ),
+                'security'    : $button.data( 'nonce' )
+            }, function( data, self ) {
+                /**
+                 * Update the address fields of the order edit screen (if available) to make sure
+                 * the corrected address is not overridden while saving the order.
+                 */
+                if ( data.order_address && data.order_address.type && data.order_address.fields ) {
+                    $.each( data.order_address.fields, function( field, value ) {
+                        var $field = $( '#_' + data.order_address.type + '_' + field );
+
+                        if ( $field.length > 0 ) {
+                            $field.val( value ).trigger( 'change' );
+                        }
+                    } );
+                }
+
+                self.onLoadSuccess( data, self );
+            } );
+
+            return false;
         },
 
         onChangeLabelService: function() {

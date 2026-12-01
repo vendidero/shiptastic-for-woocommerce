@@ -2,6 +2,7 @@
 
 namespace Vendidero\Shiptastic\USPS\Api;
 
+use Vendidero\Shiptastic\AddressValidation\Result as AddressValidationResult;
 use Vendidero\Shiptastic\API\Response;
 use Vendidero\Shiptastic\API\REST;
 use Vendidero\Shiptastic\USPS\Label\Simple;
@@ -589,6 +590,240 @@ class Api extends REST {
 		}
 
 		return true;
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Address validation
+	 * ------------------------------------------------------------------- */
+
+	/**
+	 * Check (standardize) a domestic address via the USPS Addresses API 3.0. Requires the "addresses" scope.
+	 *
+	 * @see https://developers.usps.com/addressesv3
+	 *
+	 * @param array $address company, address_1, address_2, city, state, postcode, country
+	 *
+	 * @return AddressValidationResult
+	 */
+	public function validate_address( $address ) {
+		$country  = strtoupper( (string) $address['country'] );
+		$postcode = preg_replace( '/[^0-9]/', '', (string) $address['postcode'] );
+		$request  = array(
+			'firm'             => $address['company'],
+			'streetAddress'    => $address['address_1'],
+			'secondaryAddress' => $address['address_2'],
+			'city'             => $address['city'],
+			'state'            => $this->get_domestic_state( $country, $address['state'] ),
+			'ZIPCode'          => substr( $postcode, 0, 5 ),
+			'ZIPPlus4'         => strlen( $postcode ) >= 9 ? substr( $postcode, 5, 4 ) : '',
+		);
+
+		$response = $this->get( 'addresses/v3/address', $this->clean_request( apply_filters( 'woocommerce_shiptastic_usps_address_validation_request', $request, $address, $this ) ) );
+		$messages = array();
+
+		if ( $response->is_error() ) {
+			if ( $error = $response->get_error() ) {
+				$messages = $error->get_error_messages();
+			}
+
+			/**
+			 * The address could not be matched (e.g. not found, invalid city/state, multiple matches).
+			 */
+			return new AddressValidationResult(
+				array(
+					'status'    => in_array( $response->get_code(), array( 400, 404 ), true ) ? AddressValidationResult::STATUS_INVALID : AddressValidationResult::STATUS_UNVERIFIED,
+					'messages'  => $messages,
+					'validator' => 'usps',
+				)
+			);
+		}
+
+		$body = wp_parse_args(
+			(array) $response->get_body(),
+			array(
+				'address'        => array(),
+				'additionalInfo' => array(),
+				'warnings'       => array(),
+			)
+		);
+
+		$standardized = wp_parse_args(
+			(array) $body['address'],
+			array(
+				'streetAddress'    => '',
+				'secondaryAddress' => '',
+				'city'             => '',
+				'state'            => '',
+				'ZIPCode'          => '',
+				'ZIPPlus4'         => '',
+			)
+		);
+
+		$info = wp_parse_args(
+			(array) $body['additionalInfo'],
+			array(
+				'DPVConfirmation'         => '',
+				'DPVEnhancedConfirmation' => '',
+				'DPVBusiness'             => '',
+				'DPVVacant'               => '',
+				'DPVCMRA'                 => '',
+				'carrierRoute'            => '',
+			)
+		);
+
+		$suggestion = array(
+			'address_1' => wc_clean( (string) $standardized['streetAddress'] ),
+			'address_2' => wc_clean( (string) $standardized['secondaryAddress'] ),
+			'city'      => wc_clean( (string) $standardized['city'] ),
+			// Territories are countries within WooCommerce - keep the original state in that case.
+			'state'     => 'US' === $country ? wc_clean( (string) $standardized['state'] ) : $address['state'],
+			'postcode'  => wc_clean( (string) $standardized['ZIPCode'] ) . ( ! empty( $standardized['ZIPPlus4'] ) ? '-' . wc_clean( (string) $standardized['ZIPPlus4'] ) : '' ),
+		);
+
+		$dpv      = strtoupper( (string) $info['DPVConfirmation'] );
+		$enhanced = strtoupper( (string) $info['DPVEnhancedConfirmation'] );
+		$status   = AddressValidationResult::STATUS_VALID;
+
+		/**
+		 * DPV confirmation: Y = confirmed, D = primary confirmed, secondary (apartment/suite) missing,
+		 * S = primary confirmed, secondary not confirmed, N = not confirmed. The enhanced confirmation R indicates that
+		 * the address is confirmed but not deliverable by USPS.
+		 */
+		if ( 'R' === $enhanced ) {
+			$status     = AddressValidationResult::STATUS_INVALID;
+			$messages[] = _x( 'The address exists but USPS does not deliver to it.', 'usps', 'shiptastic-integration-for-usps' );
+		} elseif ( 'N' === $dpv ) {
+			$status     = AddressValidationResult::STATUS_INVALID;
+			$messages[] = _x( 'The address could not be confirmed as a deliverable address.', 'usps', 'shiptastic-integration-for-usps' );
+		} elseif ( 'D' === $dpv ) {
+			$status     = AddressValidationResult::STATUS_INCOMPLETE;
+			$messages[] = _x( 'The building was found but the apartment, suite or unit number is missing.', 'usps', 'shiptastic-integration-for-usps' );
+		} elseif ( 'S' === $dpv ) {
+			$status     = AddressValidationResult::STATUS_INCOMPLETE;
+			$messages[] = _x( 'The building was found but the apartment, suite or unit number could not be confirmed.', 'usps', 'shiptastic-integration-for-usps' );
+		} elseif ( ! $this->addresses_match( $address, $suggestion ) ) {
+			$status = AddressValidationResult::STATUS_CORRECTED;
+		}
+
+		if ( 'Y' === strtoupper( (string) $info['DPVVacant'] ) ) {
+			$messages[] = _x( 'USPS reports the address as vacant.', 'usps', 'shiptastic-integration-for-usps' );
+		}
+
+		foreach ( (array) $body['warnings'] as $warning ) {
+			if ( is_string( $warning ) && '' !== $warning ) {
+				$messages[] = $warning;
+			}
+		}
+
+		/**
+		 * Offer the standardized address in case it differs (incl. ZIP+4), unless the address is not deliverable.
+		 */
+		$has_suggestion = ! empty( $suggestion['address_1'] ) && AddressValidationResult::STATUS_INVALID !== $status && ! $this->addresses_match( $address, $suggestion, true );
+
+		return new AddressValidationResult(
+			array(
+				'status'     => $status,
+				'suggestion' => $has_suggestion ? $suggestion : array(),
+				'messages'   => array_unique( $messages ),
+				'validator'  => 'usps',
+				'meta'       => array(
+					'dpv_confirmation' => $dpv,
+					'is_business'      => 'Y' === strtoupper( (string) $info['DPVBusiness'] ),
+					'is_vacant'        => 'Y' === strtoupper( (string) $info['DPVVacant'] ),
+					'is_cmra'          => 'Y' === strtoupper( (string) $info['DPVCMRA'] ),
+					'carrier_route'    => wc_clean( (string) $info['carrierRoute'] ),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Compare an address with the USPS standardized address. Case, punctuation and common abbreviations
+	 * (e.g. Street vs. ST) are ignored.
+	 *
+	 * @param array $address
+	 * @param array $standardized
+	 * @param bool $strict Whether to compare the ZIP+4 code too (in case the original address contains one).
+	 *
+	 * @return bool
+	 */
+	protected function addresses_match( $address, $standardized, $strict = false ) {
+		foreach ( array( 'address_1', 'address_2', 'city', 'state', 'postcode' ) as $field ) {
+			$original = isset( $address[ $field ] ) ? (string) $address[ $field ] : '';
+			$new      = isset( $standardized[ $field ] ) ? (string) $standardized[ $field ] : '';
+
+			if ( 'postcode' === $field ) {
+				$original = preg_replace( '/[^0-9]/', '', $original );
+				$new      = preg_replace( '/[^0-9]/', '', $new );
+
+				if ( ! $strict ) {
+					$original = substr( $original, 0, 5 );
+					$new      = substr( $new, 0, 5 );
+				}
+			} else {
+				$original = $this->normalize_address_line( $original );
+				$new      = $this->normalize_address_line( $new );
+			}
+
+			if ( $original !== $new ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * @param string $line
+	 *
+	 * @return string Uppercase address line without punctuation, using USPS street suffix/unit abbreviations.
+	 */
+	protected function normalize_address_line( $line ) {
+		$line = strtoupper( remove_accents( (string) $line ) );
+		$line = preg_replace( '/[^A-Z0-9 ]/', ' ', $line );
+		$line = trim( preg_replace( '/\s+/', ' ', $line ) );
+
+		if ( '' === $line ) {
+			return '';
+		}
+
+		$abbreviations = array(
+			'STREET'    => 'ST',
+			'AVENUE'    => 'AVE',
+			'ROAD'      => 'RD',
+			'DRIVE'     => 'DR',
+			'BOULEVARD' => 'BLVD',
+			'LANE'      => 'LN',
+			'COURT'     => 'CT',
+			'PLACE'     => 'PL',
+			'TERRACE'   => 'TER',
+			'PARKWAY'   => 'PKWY',
+			'HIGHWAY'   => 'HWY',
+			'CIRCLE'    => 'CIR',
+			'SQUARE'    => 'SQ',
+			'APARTMENT' => 'APT',
+			'SUITE'     => 'STE',
+			'BUILDING'  => 'BLDG',
+			'FLOOR'     => 'FL',
+			'NORTH'     => 'N',
+			'SOUTH'     => 'S',
+			'EAST'      => 'E',
+			'WEST'      => 'W',
+			'NORTHEAST' => 'NE',
+			'NORTHWEST' => 'NW',
+			'SOUTHEAST' => 'SE',
+			'SOUTHWEST' => 'SW',
+		);
+
+		$words = explode( ' ', $line );
+
+		foreach ( $words as $key => $word ) {
+			if ( isset( $abbreviations[ $word ] ) ) {
+				$words[ $key ] = $abbreviations[ $word ];
+			}
+		}
+
+		return implode( ' ', $words );
 	}
 
 	/* ---------------------------------------------------------------------

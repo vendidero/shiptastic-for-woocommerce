@@ -48,6 +48,7 @@ class Ajax {
 			'edit_shipping_provider_status',
 			'create_shipment_label_load',
 			'create_shipment_label_submit',
+			'apply_address_suggestion',
 			'preview_shipment_load',
 			'remove_shipment_label',
 			'upload_shipment_attachment',
@@ -305,6 +306,56 @@ class Ajax {
 		);
 
 		wp_send_json( $response );
+	}
+
+	/**
+	 * Apply the suggested address of the last address check to the shipment (and order) and refresh the label form.
+	 */
+	public static function apply_address_suggestion() {
+		check_ajax_referer( 'apply-address-suggestion', 'security' );
+
+		if ( ! current_user_can( 'edit_shop_orders' ) || ! isset( $_POST['reference_id'] ) ) {
+			wp_die( -1 );
+		}
+
+		$shipment_id = absint( $_POST['reference_id'] );
+
+		if ( ! $shipment = wc_stc_get_shipment( $shipment_id ) ) {
+			wp_send_json(
+				array(
+					'success'  => false,
+					'messages' => array( 'error' => array( _x( 'This shipment does not exist.', 'shipments', 'shiptastic-for-woocommerce' ) ) ),
+				)
+			);
+		}
+
+		$result = \Vendidero\Shiptastic\AddressValidation\Helper::apply_suggestion( $shipment );
+
+		if ( is_wp_error( $result ) ) {
+			wp_send_json(
+				array(
+					'success'  => false,
+					'messages' => array( 'error' => $result->get_error_messages() ),
+				)
+			);
+		}
+
+		$html = '';
+
+		if ( $shipment->supports_label() && $shipment->needs_label() ) {
+			$html = $shipment->get_label_settings_html();
+		}
+
+		wp_send_json(
+			array(
+				'fragments'     => array(
+					'.wc-stc-shipment-create-label' => '<div class="wc-stc-shipment-create-label">' . $html . '</div>',
+				),
+				'shipment_id'   => $shipment_id,
+				'order_address' => $result,
+				'success'       => true,
+			)
+		);
 	}
 
 	public static function upload_shipment_attachment() {

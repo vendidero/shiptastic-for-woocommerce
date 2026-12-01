@@ -278,7 +278,7 @@ class USPS extends Auto {
 			array(
 				'title'             => _x( 'Consumer key', 'usps', 'shiptastic-integration-for-usps' ),
 				'type'              => 'text',
-				'desc'              => '<div class="wc-shiptastic-additional-desc">' . _x( 'Your USPS app consumer key. Create an app at developer.usps.com and request access to the Payments, Domestic Labels, International Labels and Tracking APIs.', 'usps', 'shiptastic-integration-for-usps' ) . '</div>',
+				'desc'              => '<div class="wc-shiptastic-additional-desc">' . _x( 'Your USPS app consumer key. Create an app at developer.usps.com and request access to the Payments, Domestic Labels, International Labels, Addresses and Tracking APIs.', 'usps', 'shiptastic-integration-for-usps' ) . '</div>',
 				'id'                => 'api_client_id',
 				'default'           => '',
 				'value'             => $this->get_setting( 'api_client_id', '' ),
@@ -346,6 +346,43 @@ class USPS extends Auto {
 
 	protected function get_secret_setting_keys() {
 		return array_merge( parent::get_secret_setting_keys(), array( 'api_client_secret' ) );
+	}
+
+	/**
+	 * Addresses within the US (incl. territories and military mail) can be checked via the USPS Addresses API.
+	 *
+	 * @param array $address
+	 *
+	 * @return bool
+	 */
+	public function supports_address_validation( $address = array() ) {
+		if ( empty( $address ) ) {
+			return true;
+		}
+
+		$country = isset( $address['country'] ) ? strtoupper( (string) $address['country'] ) : '';
+
+		/**
+		 * US territories are separate countries within WooCommerce (see Package::get_domestic_territories()).
+		 */
+		if ( is_callable( array( '\Vendidero\Shiptastic\Package', 'get_domestic_country' ) ) ) {
+			$country = \Vendidero\Shiptastic\Package::get_domestic_country( $country );
+		}
+
+		return 'US' === $country;
+	}
+
+	/**
+	 * @param array $address
+	 *
+	 * @return \Vendidero\Shiptastic\AddressValidation\Result|null
+	 */
+	protected function fetch_address_validation( $address ) {
+		if ( $api = Package::get_api() ) {
+			return $api->validate_address( $address );
+		}
+
+		return null;
 	}
 
 	/**
