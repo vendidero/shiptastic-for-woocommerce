@@ -18,16 +18,16 @@ The plugin is an add-on for [Shiptastic for WooCommerce](https://wordpress.org/p
 
 = Features =
 
-* **UPS shipping labels** – Create UPS labels (PDF) for your WooCommerce shipments with a single click, individually or in bulk.
-* **UPS return labels** – Create return labels for customer returns and send them to your customers.
-* **UPS Access Point™ delivery** – Let customers pick a nearby UPS Access Point™ as their delivery location directly within your checkout (UPS Access Point Economy, where available).
-* **Shipment tracking** – Tracking numbers and links are added to your shipments automatically. Shipment status, delivery date and time are synced from UPS.
+* **UPS shipping labels** – Create UPS labels (PDF) for your WooCommerce shipments right from your admin panel and void them if needed.
+* **UPS return labels** – Create return labels for customer returns using UPS Print Return Label, Electronic Return Label, Print and Mail, Return Service 1-Attempt/3-Attempt or Exchange Print Return Label.
+* **UPS Access Point™ delivery** – Let customers search for and pick a nearby UPS Access Point™ as their delivery location directly within your checkout (parcels up to 20 kg).
+* **Shipment tracking** – Tracking numbers and links are added to your shipments automatically. Shipment status, delivery date, time and location are retrieved from the UPS Tracking API.
 * **Customer notifications** – Optionally let UPS notify your customers via email about their shipment.
 * **International shipping & customs** – Customs data, commercial invoices, incoterms and reasons for export are transmitted to UPS for international shipments.
 * **Negotiated rates** – Your UPS account's negotiated rates are used for label creation by default.
 * **Label references** – Add custom references (e.g. shipment and order number) to your labels using placeholders.
 * **Sandbox mode** – Test your setup with the UPS sandbox before going live.
-* **Secure OAuth connection** – Connects to the current UPS REST API using your own Client ID and Client Secret.
+* **Easy & secure connection** – Connect your UPS account via OAuth in a few clicks – no developer account needed. Optionally connect your own UPS developer app (Client ID and Client Secret) instead.
 
 = Supported UPS services =
 
@@ -41,11 +41,23 @@ Available services depend on the country your store ships from:
 = How it works =
 
 1. Install and activate [Shiptastic for WooCommerce](https://wordpress.org/plugins/shiptastic-for-woocommerce/) and this plugin.
-2. Create an app in the [UPS Developer Portal](https://developer.ups.com/) to get your Client ID and Client Secret.
-3. Navigate to WooCommerce > Settings > Shiptastic > Shipping Service Providers > UPS, enter your credentials and UPS account number.
+2. Navigate to WooCommerce > Settings > Shiptastic > Shipping Service Providers > UPS and enter your UPS account number.
+3. Connect your UPS account via OAuth.
 4. Create UPS labels for your shipments and returns right from the order screen.
 
 A detailed setup guide is available in our [documentation](https://vendidero.com/doc/shiptastic/integrate-with-ups).
+
+= Using your own UPS developer app =
+
+By default, the plugin connects to UPS via a built-in OAuth flow – no UPS developer account required. Alternatively, you may connect using your own app registered within the [UPS Developer Portal](https://developer.ups.com/):
+
+1. Create an app in the UPS Developer Portal, link it to your UPS account and add the following APIs: Authorization (OAuth), Shipping, Tracking, Track Alert and Locator.
+2. Add the following constant to your wp-config.php: `define( 'WC_STC_UPS_ENABLE_CUSTOM_API', true );`
+3. Navigate to WooCommerce > Settings > Shiptastic > Shipping Service Providers > UPS. Instead of the OAuth connect button, the settings now show the Client ID and Client Secret fields. Enter the credentials of your app along with your UPS account number.
+
+The plugin authenticates using the OAuth client credentials flow, so no redirect URL needs to be configured within your app. Instead of saving your credentials within the database, you may also define them via `WC_STC_UPS_API_CLIENT_ID` and `WC_STC_UPS_API_CLIENT_SECRET` constants in your wp-config.php.
+
+Using your own app additionally enables real-time (push) shipment status updates via UPS Track Alert. With the built-in connection, shipment status is retrieved periodically via the UPS Tracking API instead.
 
 = Disclaimer =
 
@@ -59,7 +71,7 @@ This plugin is developed by vendidero and is not affiliated with, endorsed or sp
 * WooCommerce (newest version recommended)
 * [Shiptastic for WooCommerce](https://wordpress.org/plugins/shiptastic-for-woocommerce/)
 * PHP Version 7.0 or newer
-* A UPS account and UPS API credentials (Client ID and Client Secret)
+* A UPS account (account number)
 
 = Automatic Installation =
 
@@ -69,17 +81,17 @@ This plugin is developed by vendidero and is not affiliated with, endorsed or sp
 
 == Frequently Asked Questions ==
 
-= How do I get UPS API credentials (Client ID and Client Secret)? =
-Log in to the [UPS Developer Portal](https://developer.ups.com/) with your UPS account, create a new app and add the APIs needed (e.g. Authorization, Shipping, Tracking, Locator). UPS will then display your Client ID and Client Secret. See our [documentation](https://vendidero.com/doc/shiptastic/integrate-with-ups) for a step-by-step guide.
+= Do I need to register an app in the UPS Developer Portal? =
+No. By default, you simply connect your UPS account via OAuth from within the UPS settings. If you prefer to use your own UPS developer app (Client ID and Client Secret), see "Using your own UPS developer app" within the description.
 
 = Do I need a UPS account number? =
 Yes. Labels are created and billed through your own UPS account. Your negotiated rates are applied by default.
 
 = Can I create UPS return labels? =
-Yes. Shiptastic lets you create return shipments for orders, and this plugin creates the matching UPS return labels for most UPS services.
+Yes. Shiptastic lets you (and, if enabled, your customers) create return shipments for orders, and this plugin creates the matching UPS return labels for most UPS services. You may choose the UPS return service (e.g. Print Return Label or Electronic Return Label) within your return label settings.
 
 = Can customers choose a UPS Access Point™ at checkout? =
-Yes, in countries where UPS offers Access Point delivery (e.g. within the EU and Canada). Customers can search for and select a nearby UPS Access Point™ while checking out.
+Yes. Customers can search for and select a nearby UPS Access Point™ while checking out. Access Point delivery is available for parcels up to 20 kg and may be disabled for certain payment methods (e.g. cash on delivery).
 
 = Which countries are supported? =
 You can ship from any country UPS offers API access in. The list of available UPS services is adjusted automatically based on your store's base country – see the list of supported services above.
@@ -92,14 +104,6 @@ Yes. Enable the sandbox mode within the UPS settings to create test labels using
 
 = Where do I report security bugs found in this plugin? =
 Please report security bugs found in the source code of the Shiptastic Integration for UPS plugin through the [Patchstack Vulnerability Disclosure Program](https://patchstack.com/database/vdp/bd96dfc3-1bae-4a0a-8596-1ced3ae0ab20). The Patchstack team will assist you with verification, CVE assignment, and notify the developers of this plugin.
-
-== Screenshots ==
-
-1. Connect your store to the UPS API and configure default label settings.
-2. Create a UPS shipping label for a shipment right from the WooCommerce order screen.
-3. Customers choose a UPS Access Point™ within the checkout.
-4. Tracking information and shipment status synced from UPS.
-5. Create UPS return labels for customer returns.
 
 == Changelog ==
 = 1.2.0 =
