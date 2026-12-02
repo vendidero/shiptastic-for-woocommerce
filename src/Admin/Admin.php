@@ -2726,6 +2726,30 @@ class Admin {
 		return $screen_ids;
 	}
 
+	/**
+	 * Whether the current screen belongs to Shiptastic: its own pages (shipments, returns, handovers, packaging,
+	 * warehouses, setup) and its settings tabs - e.g. for notices, which should not show up on other pages.
+	 *
+	 * @param string[] $exclude Screen ids to leave out, e.g. the setup wizard.
+	 *
+	 * @return bool
+	 */
+	public static function is_shiptastic_screen( $exclude = array() ) {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+
+		if ( ! $screen ) {
+			return false;
+		}
+
+		if ( 'woocommerce_page_wc-settings' === $screen->id ) {
+			$tab = isset( $_GET['tab'] ) ? wc_clean( wp_unslash( $_GET['tab'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+
+			return 'shiptastic' === $tab || 0 === strpos( $tab, 'shiptastic-' );
+		}
+
+		return in_array( $screen->id, array_diff( self::get_core_screen_ids(), (array) $exclude ), true );
+	}
+
 	public static function get_screen_ids() {
 		$other_screen_ids = array(
 			'woocommerce_page_wc-settings',

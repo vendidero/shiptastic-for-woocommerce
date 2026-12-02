@@ -89,17 +89,7 @@ class ReviewNotice {
 	}
 
 	protected static function is_shiptastic_screen() {
-		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-
-		if ( ! $screen ) {
-			return false;
-		}
-
-		if ( 'woocommerce_page_wc-settings' === $screen->id ) {
-			return isset( $_GET['tab'] ) && 'shiptastic' === wc_clean( wp_unslash( $_GET['tab'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		}
-
-		return in_array( $screen->id, Admin::get_core_screen_ids(), true ) && ! in_array( $screen->id, array( 'wc-shiptastic-setup', 'woocommerce_page_' . TrackingImport::PAGE ), true );
+		return Admin::is_shiptastic_screen( array( 'wc-shiptastic-setup', 'woocommerce_page_' . TrackingImport::PAGE ) );
 	}
 
 	protected static function get_action_url( $type ) {
@@ -124,9 +114,9 @@ class ReviewNotice {
 			<?php /* translators: %d number of shipments */ ?>
 			<p><strong><?php echo esc_html( sprintf( _x( 'You have shipped more than %d shipments with Shiptastic!', 'shipments', 'shiptastic-for-woocommerce' ), self::get_threshold() ) ); ?></strong></p>
 			<p><?php echo esc_html_x( 'Would you mind leaving a short review on WordPress.org? It takes a minute and helps other shop owners find Shiptastic - and helps us to keep improving it for free.', 'shipments', 'shiptastic-for-woocommerce' ); ?></p>
-			<p>
+			<p class="wc-stc-notice-actions">
 				<a class="button button-primary" href="<?php echo esc_url( self::get_action_url( 'review' ) ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html_x( 'Leave a review', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
-				<a class="button" href="<?php echo esc_url( self::get_action_url( 'later' ) ); ?>"><?php echo esc_html_x( 'Maybe later', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
+				<a href="<?php echo esc_url( self::get_action_url( 'later' ) ); ?>"><?php echo esc_html_x( 'Maybe later', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
 			</p>
 		</div>
 		<?php

@@ -9,7 +9,8 @@ defined( 'ABSPATH' ) || exit;
  * is stored via ajax (per notice key, nonce protected), e.g. the tracking import and review notices.
  *
  * Usage: `<div class="notice notice-info is-dismissible" <?php echo DismissibleNotices::get_attributes( 'my_notice' ); ?>>`
- * and handle the dismissal via the `woocommerce_shiptastic_dismiss_notice_my_notice` action.
+ * and handle the dismissal via the `woocommerce_shiptastic_dismiss_notice_my_notice` action. Actions go into
+ * `<p class="wc-stc-notice-actions">` (primary button, secondary actions as plain links).
  */
 class DismissibleNotices {
 
@@ -39,6 +40,9 @@ class DismissibleNotices {
 		} );";
 
 		wp_add_inline_script( 'common', $script );
+
+		// Action row (primary button + secondary link) separated from the notice text.
+		wp_add_inline_style( 'common', '.notice p.wc-stc-notice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 15px; }' );
 	}
 
 	public static function dismiss() {

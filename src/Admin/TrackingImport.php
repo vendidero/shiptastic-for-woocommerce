@@ -62,28 +62,25 @@ class TrackingImport {
 	 * Shiptastic screens: tracking numbers of other tracking plugins may be imported.
 	 */
 	public static function migration_notice() {
-		$screen = get_current_screen();
-
-		if ( ! $screen || ! current_user_can( 'edit_others_shop_orders' ) || 'yes' === get_option( 'woocommerce_shiptastic_tracking_migration_notice_dismissed' ) ) {
+		if ( ! current_user_can( 'edit_others_shop_orders' ) || 'yes' === get_option( 'woocommerce_shiptastic_tracking_migration_notice_dismissed' ) ) {
 			return;
 		}
 
-		$is_settings = 'woocommerce_page_wc-settings' === $screen->id && isset( $_GET['tab'] ) && 'shiptastic' === wc_clean( wp_unslash( $_GET['tab'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-
-		if ( ! $is_settings && ! in_array( $screen->id, array( 'woocommerce_page_wc-stc-shipments', 'woocommerce_page_' . self::PAGE ), true ) ) {
+		// Not within the import itself and the setup wizard.
+		if ( ! Admin::is_shiptastic_screen( array( 'wc-shiptastic-setup', 'woocommerce_page_' . self::PAGE ) ) ) {
 			return;
 		}
 
 		$state = Migration::get_state();
 
-		if ( 'idle' !== $state['status'] || 'woocommerce_page_' . self::PAGE === $screen->id || Migration::get_pending_count() <= 0 ) {
+		if ( 'idle' !== $state['status'] || Migration::get_pending_count() <= 0 ) {
 			return;
 		}
 		?>
 		<div class="notice notice-info is-dismissible" <?php echo DismissibleNotices::get_attributes( 'tracking_import' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>>
 			<?php /* translators: 1: number of orders 2: plugin name, e.g. Advanced Shipment Tracking */ ?>
 			<p><?php echo esc_html( sprintf( _nx( '%1$d order contains tracking numbers added by %2$s. Import them as shipments to show tracking within Shiptastic, the customer account and returns.', '%1$d orders contain tracking numbers added by %2$s. Import them as shipments to show tracking within Shiptastic, the customer account and returns.', Migration::get_pending_count(), 'shipments', 'shiptastic-for-woocommerce' ), Migration::get_pending_count(), Migration::get_source_title() ) ); ?></p>
-			<p>
+			<p class="wc-stc-notice-actions">
 				<a class="button button-primary" href="<?php echo esc_url( self::get_url() ); ?>"><?php echo esc_html_x( 'Review import', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
 			</p>
 		</div>
