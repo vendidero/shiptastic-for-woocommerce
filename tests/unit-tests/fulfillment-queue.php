@@ -409,6 +409,24 @@ class FulfillmentQueueTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTes
 		$this->assertEquals( 'error', $entries['pack'] );
 	}
 
+	/**
+	 * Results of renamed actions (mark_ready became update_shipment_status) count as done when claiming - otherwise
+	 * items done with the former action would be claimed again and again (and completed right away by the runner).
+	 */
+	public function test_renamed_action_counts_as_done() {
+		$order    = $this->create_order( array( array( $this->create_product(), 1 ) ) );
+		$item     = current( $this->sync( $order ) );
+		$workflow = $this->create_workflow( array( 'pick', 'update_shipment_status' ) );
+
+		StepLog::record( $item->get_id(), 'pick', array( 'workflow_id' => $workflow->get_id() ) );
+		StepLog::record( $item->get_id(), 'mark_ready', array( 'workflow_id' => $workflow->get_id() ) );
+
+		$this->assertCount( 0, Queue::claim( $workflow, array( 'user_id' => 1 ) ) );
+
+		// Another open step: claimed.
+		$this->assertCount( 1, Queue::claim( $this->create_workflow( array( 'pick', 'update_shipment_status', 'pack' ) ), array( 'user_id' => 1 ) ) );
+	}
+
 	public function test_locked_item_becomes_stale() {
 		$order = $this->create_order( array( array( $this->create_product(), 1 ) ) );
 		$this->sync( $order );

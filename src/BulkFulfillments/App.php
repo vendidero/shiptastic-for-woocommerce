@@ -208,19 +208,23 @@ JS;
 	 */
 	public static function get_pro_actions() {
 		$actions = array(
-			'create_invoice'          => array(
+			'create_invoice'       => array(
 				'title'       => _x( 'Create invoice', 'shipments-pro-action', 'shiptastic-for-woocommerce' ),
 				'description' => _x( 'Create and finalize the invoice of the order (Germanized Pro).', 'shipments-pro-action', 'shiptastic-for-woocommerce' ),
 			),
-			'create_picking_list'     => array(
+			'create_picking_list'  => array(
 				'title'       => _x( 'Create picking list', 'shipments-pro-action', 'shiptastic-for-woocommerce' ),
 				'description' => _x( 'One picking list for the batch, sorted along the walking path.', 'shipments-pro-action', 'shiptastic-for-woocommerce' ),
 			),
-			'create_carrier_manifest' => array(
-				'title'       => _x( 'Create carrier manifests', 'shipments-pro-action', 'shiptastic-for-woocommerce' ),
-				'description' => _x( 'One carrier manifest per shipping provider at the end of the run, signed on pickup.', 'shipments-pro-action', 'shiptastic-for-woocommerce' ),
+			'create_handover_list' => array(
+				'title'       => _x( 'Create handover lists', 'shipments-pro-action', 'shiptastic-for-woocommerce' ),
+				'description' => _x( 'One handover list per shipping provider at the end of the run, signed on pickup.', 'shipments-pro-action', 'shiptastic-for-woocommerce' ),
 			),
-			'print_documents'         => array(
+			'hand_over'            => array(
+				'title'       => _x( 'Hand over', 'shipments-pro-action', 'shiptastic-for-woocommerce' ),
+				'description' => _x( 'Book the pickup and/or close the handovers incl. the manifest at the end of the run.', 'shipments-pro-action', 'shiptastic-for-woocommerce' ),
+			),
+			'print_documents'      => array(
 				'title'       => _x( 'Print documents', 'shipments-pro-action', 'shiptastic-for-woocommerce' ),
 				'description' => _x( 'Print labels and documents to your printers (cloud printing).', 'shipments-pro-action', 'shiptastic-for-woocommerce' ),
 			),
@@ -574,8 +578,16 @@ JS;
 						'failed'  => _x( '%s failed (start of batch):', 'shipments', 'shiptastic-for-woocommerce' ),
 						'resumed' => _x( 'The orders of this batch continue.', 'shipments', 'shiptastic-for-woocommerce' ),
 					),
+					'handovers'         => array(
+						/* translators: %d number of shipments */
+						'shipments' => _x( '%d shipment(s)', 'shipments', 'shiptastic-for-woocommerce' ),
+						'notClosed' => _x( 'Not closed yet', 'shipments', 'shiptastic-for-woocommerce' ),
+						'booked'    => _x( 'Pickup booked', 'shipments', 'shiptastic-for-woocommerce' ),
+						'cancelled' => _x( 'Pickup cancelled', 'shipments', 'shiptastic-for-woocommerce' ),
+						'closed'    => _x( 'Handover closed', 'shipments', 'shiptastic-for-woocommerce' ),
+					),
 					'runs'              => array(
-						'listTitle'         => _x( 'Finished runs', 'shipments', 'shiptastic-for-woocommerce' ),
+						'listTitle'         => _x( 'History', 'shipments-runs', 'shiptastic-for-woocommerce' ),
 						/* translators: %d shipment id */
 						'shipment'          => _x( 'Shipment #%d', 'shipments', 'shiptastic-for-woocommerce' ),
 						'moreRuns'          => _x( 'Show more', 'shipments', 'shiptastic-for-woocommerce' ),
@@ -670,12 +682,45 @@ JS;
 	/**
 	 * @return array
 	 */
+	/**
+	 * Tabs of the overview, in display order: handovers (last) only in case a provider supports them.
+	 *
+	 * @return string[]
+	 */
+	public static function get_overview_tabs() {
+		$tabs = array( 'workflows', 'queue', 'runs' );
+
+		if ( ! empty( \Vendidero\Shiptastic\Handovers\Helper::get_providers() ) ) {
+			$tabs[] = 'handovers';
+		}
+
+		return apply_filters( 'woocommerce_shiptastic_fulfillment_app_overview_tabs', $tabs );
+	}
+
 	protected static function get_initial_state() {
 		$workflows = array();
+		$tabs      = self::get_overview_tabs();
+		$tab       = self::get_route_param( 'tab' );
 
 		foreach ( FulfillmentWorkflow::get_workflow_ids() as $workflow_id ) {
 			$workflows[] = FulfillmentController::prepare_workflow( new Workflow( $workflow_id ) );
 		}
+
+		// Overview order: most orders waiting first, then the priority and the id (the stored order, see workflows.js sortWorkflows()).
+		usort(
+			$workflows,
+			function ( $a, $b ) {
+				if ( (int) $a['open_count'] !== (int) $b['open_count'] ) {
+					return (int) $b['open_count'] - (int) $a['open_count'];
+				}
+
+				if ( (int) $a['priority'] !== (int) $b['priority'] ) {
+					return (int) $b['priority'] - (int) $a['priority'];
+				}
+
+				return (int) $a['id'] - (int) $b['id'];
+			}
+		);
 
 		return apply_filters(
 			'woocommerce_shiptastic_fulfillment_app_state',
@@ -684,6 +729,9 @@ JS;
 				'screen'            => self::get_route_param( 'run' ) ? 'loading' : 'overview',
 				// Plain flag (getters are not available while rendering on the server): the loading view shows right away.
 				'routeLoading'      => '' !== self::get_route_param( 'run' ),
+				// Overview tabs (workflows, queue, handovers, runs), the current one follows the URL (&tab=).
+				'overviewTabs'      => $tabs,
+				'overviewTab'       => in_array( $tab, $tabs, true ) ? $tab : 'workflows',
 				// Active interactive runs of the user (continued instead of started anew).
 				'sessions'          => array_map(
 					function ( $run ) {
@@ -789,6 +837,28 @@ JS;
 				),
 				// Runs listed in the overview, the run shown on the report screen.
 				'runs'              => array(),
+				// Handovers of the overview (handovers.js): open ones and the ones closed today, the sheet booking a pickup/closing.
+				'handovers'         => array(
+					'enabled' => ! empty( \Vendidero\Shiptastic\Handovers\Helper::get_providers() ),
+					'items'   => array(),
+					'loading' => true,
+					'notice'  => '',
+					'sheet'   => array(
+						'open'   => false,
+						'mode'   => '',
+						'id'     => 0,
+						'saving' => false,
+						'error'  => '',
+						'form'   => array(
+							'date'         => '',
+							'ready_time'   => '',
+							'close_time'   => '',
+							'location'     => '',
+							'instructions' => '',
+							'manifest'     => true,
+						),
+					),
+				),
 				'report'            => array(
 					'run'           => null,
 					'loading'       => false,

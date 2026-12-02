@@ -140,6 +140,112 @@ key `''` (packages, shipments, queue), so single-warehouse shops are unchanged. 
   `woocommerce_shiptastic_fulfillment_documents_paper_format`, via StoreaBill's `storeabill_mpdf_setup_args`).
 - Later: carrier label integrations for the US/UK (USPS, FedEx, Royal Mail Click & Drop or a multi-carrier API).
 
+### Handovers (replaces dispatches, decided 2026-12-01)
+
+A **handover** = the parcels handed over to a shipping provider at one address (warehouse) on one day. It replaces the
+USPS-shaped dispatch (open → close day → manifest, pickup as a dispatch prop). "Pickup" keeps its meaning: booking a
+collection, one optional part of a handover. "Manifest" means the carrier close-out only (USPS SCAN Form, Austrian
+Post Tagesabschluss); Pro's printable list for the driver is the **handover list**.
+
+- **Methods** (how parcels get to the carrier, provider default setting, changeable per handover):
+  - `booked`: a collection is booked via API (UPS on-call, USPS Carrier Pickup, DHL Express pickup request), with a
+    confirmation number. Only offered in case the provider `supports_pickups()`.
+  - `regular`: the carrier collects daily by contract (nothing to book).
+  - `drop_off`: the parcels are brought to a counter/access point (nothing to book).
+  Manifests and handover lists work for all methods (e.g. a SCAN Form for a drop-off at the post office).
+- **Model** `Handovers\Handover` (tables `stc_handovers` + `stc_handovermeta`, nothing released - the dispatch
+  tables are dropped): provider, address key (hash of the normalized handover address), location (warehouse name in
+  case all shipments belong to one warehouse, `''` = default or several warehouses), method, status (`open` →
+  `closed`), date (the handover day), date created/closed; meta: shipment ids + tracking numbers, address (snapshot of
+  the sender address), pickup (status scheduled/cancelled, confirmation, parcel location, instructions, ready/close
+  time, provider data), manifest (number, file). Shipments point to their handover (`_handover_id`).
+- **Assignment**: a shipment's label of a provider supporting handovers (`supports_pickups() || supports_manifests()`,
+  filter) assigns the shipment to the open handover of (provider, sender address, handover date), created on demand.
+  Bundled per address, not per warehouse: warehouses without an address of their own (shipper address) or sharing an
+  address share the handover - one pickup, one manifest, one handover list.
+  Handover date = today in case it is a handover day (provider setting "Handover days", ISO weekdays, default
+  `get_default_handover_weekdays()`: Mon-Fri, USPS Mon-Sat - e.g. Mon + Thu for a collection twice a week), no holiday
+  (`Package::is_holiday()`) and before the close time, otherwise the next such day - labels are bundled to the next
+  handover day. Deleting the label removes the shipment from its (open) handover. Shipments without a handover (older
+  labels) can be added via the shipments bulk action.
+- **Carry-over** (`Helper::can_carry_over()`, `carry_over()`, decided 2026-12-02): an open handover of a past day
+  which may not have been handed over (drop-off, booked without a pickup - regular pickups take place on every
+  handover day) - it moves to the next handover day incl. its shipments (merged into an
+  open handover of that day, the empty past one is deleted). Happens when a new label is assigned (no second handover
+  is created) and in the hourly housekeeping. Incl. handovers waiting for a manifest: it is created when closing on the
+  day the parcels are actually handed over (a late USPS SCAN Form/Austrian Post Tagesabschluss would be wrong).
+- **Pickups** (`booked`): booked from the handovers page, from the label form ("Book pickup" checkbox, default via
+  setting "Book automatically" - shown while the handover has no pickup) or Pro's fulfillment step. Booking today needs
+  `get_pickup_lead_time()` minutes before the close time (UPS 60, DHL Express 120). Adding shipments to a booked
+  handover calls `update_pickup()` (USPS updates the package count, UPS/DHL Express: no-op, the driver collects all).
+  UPS returns the same confirmation for the same address: handovers sharing a confirmation are flagged when cancelling.
+- **Manifest** = an optional step when closing a handover (checkbox, default via setting "Create manifest"). Scope per
+  provider (`get_manifest_scope()`): `handover` (USPS, several per day possible) or `day` (Austrian Post: closes all
+  labels of the account for the day). A manifested handover is closed; later labels go to a new handover.
+- **DHL Paket** (2026-12-02): manifests via `POST /manifests` (Tagesabschluss per shipment number, max. 30 per
+  request, 207 = status per shipment) instead of the automatic closing of the business customer portal - setting off by
+  default (`get_default_handover_manifest()`). Manifest number = day of the closing, file = `GET /manifests` PDF of the
+  day per billing number (merged). Labels get `shipDate` = next handover day (filter
+  `woocommerce_shiptastic_dhl_label_api_ship_date`; past dates are rejected by DHL, future ones accepted).
+- **Closing**: from the handovers page, automatically or via Pro's fulfillment step. "Close automatically" (free since
+  2026-12-02, provider setting, default on for regular/booked pickups, off for drop-offs -
+  `get_default_handover_automation()`): the hourly housekeeping closes the handovers of the day (incl. the manifest, in
+  case enabled) once the close time passed - one cutoff, labels created afterwards belong to the next handover day
+  already. Failed closings are retried hourly. Open handovers of past days: regular and booked pickups were handed over
+  and are closed (unless the manifest is still to be created - the user decides), drop-offs and booked handovers
+  without a pickup are carried over (`can_carry_over()`, filter `woocommerce_shiptastic_handover_can_carry_over`).
+- **Provider API** (`Auto`): `supports_pickups()`, `supports_manifests()`, `supports_handovers()`,
+  `get_manifest_scope()`, `get_handover_methods()`, `get_handover_method()`, `get_handover_dates()`,
+  `get_pickup_lead_time()`, `get_pickup_location_options()`, `schedule_pickup( $handover )`, `update_pickup()`,
+  `cancel_pickup()`, `create_manifest( $handover )`. Settings section "Handover": method, book automatically, parcel
+  location, instructions, handover days, close time, create manifest, close automatically.
+- **Free vs Pro** (decided): free = handovers page, label form, bulk action, fulfillment app panel and closing
+  automatically at the close time (moved from Pro 2026-12-02). Pro = the fulfillment step "Hand over" (end of run: assign the
+  run's labelled shipments, optionally book the pickup and/or close with manifest; confirmation + manifest PDF in the
+  run report/files).
+- **Pro handover lists**: `create_carrier_manifest`/`carrier_manifest` renamed to `create_handover_list`/
+  `handover_list` (nothing released). Lists are grouped by handover (incl. method, date, pickup confirmation) where
+  shipments have one; "Print handover list" on the handovers page.
+- **Integrations** (moved over now): UPS (booked/regular/drop-off, no manifest), USPS (all methods + SCAN Form,
+  scope handover), DHL Express Pro (booked/drop-off; replaces the provider-level `_pickup_request` and the label's
+  pickup request fields), Austrian Post Pro (regular/drop-off + Tagesabschluss, scope day).
+- **Fulfillment app**: handovers panel (today's handovers per provider/location: shipments, method, pickup state, book,
+  close/manifest, handover list in Pro) via REST (`handovers`, `handovers/{id}/pickup|close`).
+
+Order of work: 1. core model/helper/admin/provider API + tests, 2. UPS/USPS, 3. Pro (DHL Express, Austrian Post,
+handover lists, automation + fulfillment step), 4. REST + app panel.
+
+Status (2026-12-01): ✅ 1-3 (`Handovers\Handover`, `Handovers\Helper`, `Handovers\Admin` + `Table`,
+`DataStores\Handover`, tests/unit-tests/handovers.php; Pro: `Automation\HandOver`, handover lists incl. data migration
+of carrier manifests (`FulfillmentDocuments\Install`), "Handover list" button on the handovers page). Verified against
+sandboxes: UPS book/cancel, Austrian Post Tagesabschluss PDF. Open:
+- ✅ DHL Express: booked (PRG261202000934) and cancelled via the fulfillment app in the sandbox (earlier next-day
+  attempts failed with the generic sandbox error 100101, same-day ones with the cutoff error 5001).
+- Austrian Post: closing fails in case the day was closed already (SN#10120) - close without manifest then.
+- ✅ 4. REST + fulfillment app (2026-12-01): `Rest\HandoversController` (wc/v3/shiptastic/fulfillment/handovers: GET open
+  + closed today, POST {id}/pickup, DELETE {id}/pickup, POST {id}/close; read: edit_shop_orders, changes:
+  edit_others_shop_orders like the handovers page). Prepared data: title/method text (shared with the admin table via
+  `Helper::get_title()`, `get_method_text()`, `get_pickup_details()`), `can` (book/cancel/close), `booking` (dates,
+  times, parcel locations), `manifest` (supported, default, covers_day), `links` (manifest; filter
+  `woocommerce_shiptastic_fulfillment_handover`, Pro adds the handover list). App: overview section "Handovers"
+  (handovers.js, view handovers.php) between workflows and finished runs - cards (title, method incl. booked pickup,
+  shipment count linking to the filtered shipments table, links, status), Book pickup / Close in a sheet, Cancel pickup;
+  disabled while offline. Tests: `HandoversTest::test_rest`.
+- ✅ App overview with tabs (2026-12-01): Workflows · Queue · History · Handovers (last, providers supporting handovers only) ·
+  runs = "History" (DE: "Verlauf", title via the `runsListTitle` hook), counts in the tabs (workflows, open orders, open handovers), one panel each
+  with a toolbar for its actions (new workflow, queue workflow filter, all handovers). The tab follows the URL (`&tab=`,
+  replaced, not a history entry), rendered server side (`App::get_overview_tabs()`, filter
+  `woocommerce_shiptastic_fulfillment_app_overview_tabs`, state `overviewTabs`/`overviewTab`). Switching to handovers,
+  runs or the queue refreshes the list. The workflow editor sheet stays outside the panels.
+- ✅ Admin UI (2026-12-01): no menu entry - Shipments > "Handovers" (title action, hidden sub page like the tracking
+  import), laid out like the shipments table (status views, provider filter, title + meta line, status marks, icon
+  actions: book pickup / close (modals), cancel pickup, manifest download, Pro: print handover list via
+  `woocommerce_shiptastic_handovers_table_actions`). Shipments are not listed nor removable: the count links to the
+  shipments table filtered by `handover_id` (filter label within the table filters). Title = "day via provider
+  (warehouse)" (warehouse non-default only, no id), method below ("Booked pickup: day, window (confirmation)"), sorted by day (newest first, sortable: title/day, status), screen options (columns,
+  per page), the method below the title incl. the booked pickup (day, window, confirmation), which is also the tooltip
+  of the "Booked" badge. Header/footer cells get the shipments table's row height (40px, no checkbox column).
+
 ## 1. Goals (original brief)
 
 - **One loop**: a single, regularly synced, FIFO queue of orders that are ready to ship. All workflows work on this queue,

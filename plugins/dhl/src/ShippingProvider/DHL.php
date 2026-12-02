@@ -54,6 +54,116 @@ class DHL extends Auto {
 		return $this->get_meta( 'account_number', true );
 	}
 
+	/**
+	 * End-of-day closing (Tagesabschluss) via the API instead of the time configured in the business customer portal.
+	 *
+	 * @return bool
+	 */
+	public function supports_manifests() {
+		return true;
+	}
+
+	/**
+	 * The shipments of the handover are manifested (by shipment number), the document covers the whole day.
+	 *
+	 * @return string
+	 */
+	public function get_manifest_scope() {
+		return 'handover';
+	}
+
+	/**
+	 * Most accounts use the automatic closing of the business customer portal.
+	 *
+	 * @return string
+	 */
+	public function get_default_handover_manifest() {
+		return 'no';
+	}
+
+	protected function get_handover_settings() {
+		$settings = parent::get_handover_settings();
+
+		foreach ( $settings as $key => $setting ) {
+			if ( isset( $setting['id'] ) && 'handover_manifest' === $setting['id'] ) {
+				$settings[ $key ]['desc'] = _x( 'Trigger the end-of-day closing (Tagesabschluss) for the shipments while closing a handover.', 'dhl', 'shiptastic-integration-for-dhl' ) . '<div class="wc-shiptastic-additional-desc">' . _x( 'Otherwise the shipments are closed automatically at the time configured in your DHL business customer portal.', 'dhl', 'shiptastic-integration-for-dhl' ) . '</div>';
+			}
+		}
+
+		return $settings;
+	}
+
+	/**
+	 * @param \Vendidero\Shiptastic\Handovers\Handover $handover
+	 *
+	 * @return true|\Vendidero\Shiptastic\ShipmentError
+	 */
+	public function create_manifest( $handover ) {
+		$shipment_numbers = array();
+		$billing_numbers  = array();
+
+		foreach ( $handover->get_shipments() as $shipment ) {
+			$label = $shipment->get_label();
+
+			if ( ! $label || ! is_a( $label, '\Vendidero\Shiptastic\DHL\Label\DHL' ) || ! $label->get_number() ) {
+				continue;
+			}
+
+			$shipment_numbers[] = $label->get_number();
+
+			try {
+				$billing_numbers[] = wc_stc_dhl_get_billing_number(
+					$label->get_product_id(),
+					array(
+						'api_type'   => 'dhl.com',
+						'services'   => $label->get_services(),
+						'is_sandbox' => Package::is_debug_mode(),
+					)
+				);
+			} catch ( \Exception $e ) {
+				continue;
+			}
+		}
+
+		if ( empty( $shipment_numbers ) ) {
+			return new \Vendidero\Shiptastic\ShipmentError( 'dhl_manifest', _x( 'None of the shipments has a DHL label to be manifested.', 'dhl', 'shiptastic-integration-for-dhl' ) );
+		}
+
+		try {
+			$api = Package::get_api()->get_label_rest_api();
+		} catch ( \Exception $e ) {
+			return new \Vendidero\Shiptastic\ShipmentError( 'dhl_manifest', $e->getMessage() );
+		}
+
+		$result = $api->create_manifest( $shipment_numbers );
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		if ( empty( $result['manifested'] ) ) {
+			return wc_stc_shipment_wp_error_has_errors( $result['errors'] ) ? $result['errors'] : new \Vendidero\Shiptastic\ShipmentError( 'dhl_manifest', _x( 'The shipments could not be manifested.', 'dhl', 'shiptastic-integration-for-dhl' ) );
+		}
+
+		$date = Package::get_date_de_timezone( 'Y-m-d' );
+
+		// DHL does not number end-of-day closings: the day of the closing identifies it.
+		$handover->set_manifest_number( $date );
+
+		if ( $file = $api->get_manifest_file( $billing_numbers, $date ) ) {
+			$handover->upload_manifest_file( $file, 'pdf' );
+		}
+
+		/**
+		 * Some shipments failed (e.g. already closed): the handover is closed anyway, the errors are logged.
+		 */
+		if ( wc_stc_shipment_wp_error_has_errors( $result['errors'] ) ) {
+			Package::log( 'Manifest of handover #' . $handover->get_id() . ': ' . implode( ', ', $result['errors']->get_error_messages() ) );
+		}
+
+		return true;
+	}
+
 	public function get_label_classname( $type ) {
 		if ( 'return' === $type ) {
 			return '\Vendidero\Shiptastic\DHL\Label\DHLReturn';

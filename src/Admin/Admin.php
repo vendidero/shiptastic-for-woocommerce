@@ -2329,6 +2329,9 @@ class Admin {
 		<div class="wrap">
 			<h1 class="wp-heading-inline"><?php echo esc_html_x( 'Shipments', 'shipments', 'shiptastic-for-woocommerce' ); ?></h1>
 			<a class="page-title-action" href="<?php echo esc_url( TrackingImport::get_url() ); ?>"><?php echo esc_html_x( 'Import tracking numbers', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
+			<?php if ( ! empty( \Vendidero\Shiptastic\Handovers\Helper::get_providers() ) ) : ?>
+				<a class="page-title-action" href="<?php echo esc_url( \Vendidero\Shiptastic\Handovers\Helper::get_admin_url() ); ?>"><?php echo esc_html_x( 'Handovers', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
+			<?php endif; ?>
 			<hr class="wp-header-end" />
 
 			<div class="wc-stc-table-notices">
@@ -2716,6 +2719,7 @@ class Admin {
 			'woocommerce_page_shipment-packaging-report',
 			'woocommerce_page_' . WarehouseSettings::PAGE,
 			'woocommerce_page_' . TrackingImport::PAGE,
+			'woocommerce_page_' . \Vendidero\Shiptastic\Handovers\Admin::PAGE,
 			'wc-shiptastic-setup',
 		);
 

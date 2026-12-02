@@ -27,6 +27,7 @@ class ReviewNotice {
 		if ( is_admin() ) {
 			add_action( 'admin_notices', array( __CLASS__, 'render' ) );
 			add_action( 'admin_post_' . self::ACTION, array( __CLASS__, 'handle' ) );
+			add_action( 'woocommerce_shiptastic_dismiss_notice_review', array( __CLASS__, 'dismiss' ) );
 		}
 	}
 
@@ -119,17 +120,25 @@ class ReviewNotice {
 			return;
 		}
 		?>
-		<div class="notice notice-info wc-stc-review-notice">
+		<div class="notice notice-info is-dismissible wc-stc-review-notice" <?php echo DismissibleNotices::get_attributes( 'review' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>>
 			<?php /* translators: %d number of shipments */ ?>
 			<p><strong><?php echo esc_html( sprintf( _x( 'You have shipped more than %d shipments with Shiptastic!', 'shipments', 'shiptastic-for-woocommerce' ), self::get_threshold() ) ); ?></strong></p>
 			<p><?php echo esc_html_x( 'Would you mind leaving a short review on WordPress.org? It takes a minute and helps other shop owners find Shiptastic - and helps us to keep improving it for free.', 'shipments', 'shiptastic-for-woocommerce' ); ?></p>
 			<p>
 				<a class="button button-primary" href="<?php echo esc_url( self::get_action_url( 'review' ) ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html_x( 'Leave a review', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
 				<a class="button" href="<?php echo esc_url( self::get_action_url( 'later' ) ); ?>"><?php echo esc_html_x( 'Maybe later', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
-				<a class="button-link" style="margin-left: 8px;" href="<?php echo esc_url( self::get_action_url( 'dismiss' ) ); ?>"><?php echo esc_html_x( 'I already did', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
 			</p>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Dismissed via WordPress' dismiss button (see DismissibleNotices): not asked again.
+	 */
+	public static function dismiss() {
+		if ( current_user_can( 'manage_woocommerce' ) ) {
+			update_option( self::STATE_OPTION, 'dismissed', false );
+		}
 	}
 
 	public static function handle() {

@@ -1,7 +1,7 @@
 /**
  * URLs + browser history of the fulfillment app (query args of the admin page):
  *
- * - overview:                     ?page=wc-shiptastic-fulfillment
+ * - overview:                     ?page=wc-shiptastic-fulfillment (tab other than workflows: &tab={queue|handovers|runs})
  * - workflow editor:              &workflow={id|new}
  * - run (interactive run or report screen): &run={id}
  * - order + step within a run:    &run={id}&item={queue id}&step={step key, e.g. pack:123}
@@ -14,7 +14,8 @@ import { store } from '@wordpress/interactivity';
 import * as hooks from './hooks.js';
 
 const NAMESPACE = 'shiptastic/fulfillment';
-const PARAMS = [ 'run', 'item', 'step', 'workflow' ];
+const PARAMS = [ 'run', 'item', 'step', 'workflow', 'tab' ];
+const DEFAULT_TAB = 'workflows';
 
 /**
  * @return {Object} run, item, step, workflow of the current URL (empty strings in case missing).
@@ -58,7 +59,7 @@ function screenKey( route ) {
  * @return {Object|null} The route of the current state, null while it is in transition (e.g. a run starting).
  */
 function routeFromState() {
-    const empty = { run: '', item: '', step: '', workflow: '' };
+    const empty = { run: '', item: '', step: '', workflow: '', tab: '' };
 
     if ( 'run' === state.screen ) {
         // E.g. fixing an order a run of an extension failed on: the URL refers to that run.
@@ -80,7 +81,7 @@ function routeFromState() {
 
     const editor = state.workflowEditor;
 
-    return { ...empty, workflow: editor.open ? String( editor.form.id || 'new' ) : '' };
+    return { ...empty, workflow: editor.open ? String( editor.form.id || 'new' ) : '', tab: DEFAULT_TAB !== state.overviewTab ? state.overviewTab : '' };
 }
 
 /**
@@ -144,6 +145,8 @@ const { state, actions } = store( NAMESPACE, {
                 } else if ( 'overview' !== state.screen ) {
                     yield actions.goToOverview( false );
                 }
+
+                state.overviewTab = state.overviewTabs.includes( route.tab ) ? route.tab : DEFAULT_TAB;
 
                 if ( route.workflow ) {
                     const id = 'new' === route.workflow ? 0 : parseInt( route.workflow, 10 );

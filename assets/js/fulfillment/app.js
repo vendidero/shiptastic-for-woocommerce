@@ -32,8 +32,9 @@ import { applyLayout, mapShipmentIds, mapStepKey } from './offline-layout.js';
 import './checklist.js';
 import './shipments.js';
 import './report.js';
+import './handovers.js';
 import './order.js';
-import { preloadChoices } from './workflows.js';
+import { preloadChoices, sortWorkflows } from './workflows.js';
 import { getRoute } from './router.js';
 import { preloadCountries } from './countries.js';
 
@@ -255,6 +256,10 @@ const { state, actions, callbacks } = store( NAMESPACE, {
                 return 'workflow';
             }
 
+            if ( state.handovers && state.handovers.sheet && state.handovers.sheet.open ) {
+                return 'handover';
+            }
+
             return '';
         },
         get isRunScreen() {
@@ -289,6 +294,42 @@ const { state, actions, callbacks } = store( NAMESPACE, {
         },
         get hasWorkflows() {
             return state.workflows.length > 0;
+        },
+        // Overview tabs (workflows, queue, handovers, runs): the tab of the context or the current one.
+        get isActiveOverviewTab() {
+            return getContext().tab === state.overviewTab;
+        },
+        get isWorkflowsTab() {
+            return 'workflows' === state.overviewTab;
+        },
+        get isQueueTab() {
+            return 'queue' === state.overviewTab;
+        },
+        get isHandoversTab() {
+            return 'handovers' === state.overviewTab;
+        },
+        get isRunsTab() {
+            return 'runs' === state.overviewTab;
+        },
+        get isOverviewTabAvailable() {
+            return state.overviewTabs.includes( getContext().tab );
+        },
+        /**
+         * @return {string} Number shown within the tab (empty: hidden), e.g. the open orders of the queue.
+         */
+        get overviewTabCount() {
+            const tab = getContext().tab;
+            let count = 0;
+
+            if ( 'workflows' === tab ) {
+                count = state.workflows.length;
+            } else if ( 'queue' === tab ) {
+                count = state.counts.pending || 0;
+            } else if ( 'handovers' === tab ) {
+                count = ( state.handovers.items || [] ).filter( ( handover ) => 'open' === handover.status ).length;
+            }
+
+            return count > 0 ? String( count ) : '';
         },
         get workflowStepsText() {
             const { workflow } = getContext();
@@ -677,6 +718,13 @@ const { state, actions, callbacks } = store( NAMESPACE, {
                         workflow.open_count = data.open_counts[ workflow.id ];
                     }
                 } );
+
+                // Most orders waiting first (e.g. after a run or saving a workflow).
+                const sorted = sortWorkflows( state.workflows );
+
+                if ( sorted.some( ( workflow, index ) => workflow.id !== state.workflows[ index ].id ) ) {
+                    state.workflows = sorted;
+                }
             } catch ( error ) {
                 if ( request === queueRequest ) {
                     actions.handleError( error );
@@ -785,6 +833,27 @@ const { state, actions, callbacks } = store( NAMESPACE, {
 
             if ( saved && saved.id === run.id && saved.items ) {
                 state.run = saved;
+
+                /*
+                 * The local copy may be stale (e.g. orders finished on another device or their locks expired): online,
+                 * keep the orders the run still holds on the server (with their current lock) and the ones with
+                 * unsynced changes, add orders claimed elsewhere.
+                 */
+                if ( state.online ) {
+                    try {
+                        const data = yield api.request( `runs/${ run.id }/items` );
+                        const server = new Map( data.items.map( ( item ) => [ item.id, item ] ) );
+                        const kept = state.run.items
+                            .filter( ( item ) => server.has( item.id ) || outbox.hasItem( item.id ) )
+                            .map( ( item ) => ( server.has( item.id ) && ! outbox.hasItem( item.id ) ? { ...item, lock_token: server.get( item.id ).lock_token || item.lock_token } : item ) );
+                        const known = kept.map( ( item ) => item.id );
+
+                        state.run.items = [ ...kept, ...data.items.filter( ( item ) => ! known.includes( item.id ) ) ];
+                        applyRunExport( data.run );
+                    } catch ( error ) {
+                        // E.g. a flaky connection: continue with the local copy.
+                    }
+                }
             } else {
                 state.run = { id: run.id, workflowId: run.workflow_id, items: [], skipped: [], waiting: [], total: 0, done: 0, exhausted: false, exportFiles: run.export_files || 0, exportUrl: run.export_url || '' };
 
@@ -891,7 +960,18 @@ const { state, actions, callbacks } = store( NAMESPACE, {
         *ensureCurrent() {
             const item = state.currentItem;
 
-            if ( ! state.isRunScreen || ! item || item.current ) {
+            if ( ! state.isRunScreen || ! item ) {
+                return;
+            }
+
+            // Completed already (e.g. a stale local copy of the run, restored after the next order's lock was lost):
+            // continue with the next order instead of showing an order without a step.
+            if ( item.current && 'completed' === item.current.status && ! outbox.hasItem( item.id ) ) {
+                yield actions.finishCurrent();
+                return;
+            }
+
+            if ( item.current ) {
                 return;
             }
 
@@ -1535,6 +1615,26 @@ const { state, actions, callbacks } = store( NAMESPACE, {
          * Escape closes the top-most sheet (document settings, order details, shipments, workflow editor), unless an
          * element within it handled the key already (e.g. the step picker or an autocomplete).
          */
+        /**
+         * Switches the overview tab (the URL follows, see router.js). Lists which change in the background are refreshed.
+         */
+        showOverviewTab() {
+            const tab = getContext().tab;
+
+            if ( ! state.overviewTabs.includes( tab ) || tab === state.overviewTab ) {
+                return;
+            }
+
+            state.overviewTab = tab;
+
+            if ( 'handovers' === tab ) {
+                actions.handovers.load();
+            } else if ( 'runs' === tab ) {
+                actions.report.loadRuns();
+            } else if ( 'queue' === tab && state.online ) {
+                actions.loadQueue();
+            }
+        },
         closeSheetOnEscape: withSyncEvent( ( event ) => {
             if ( 'Escape' !== event.key || event.defaultPrevented || state.stepListOpen ) {
                 return;
@@ -1556,6 +1656,8 @@ const { state, actions, callbacks } = store( NAMESPACE, {
                 actions.shipments.close();
             } else if ( 'workflow' === sheet ) {
                 actions.workflowEditor.close();
+            } else if ( 'handover' === sheet ) {
+                actions.handovers.closeSheet();
             }
         } ),
         *reopenStep() {
@@ -1865,6 +1967,7 @@ const { state, actions, callbacks } = store( NAMESPACE, {
             }
 
             actions.report.loadRuns();
+            actions.handovers.load();
             yield actions.loadQueue();
         },
         *heartbeat() {
@@ -2001,6 +2104,7 @@ const { state, actions, callbacks } = store( NAMESPACE, {
             window.setInterval( () => actions.sync(), SYNC_INTERVAL * 1000 );
 
             actions.report.loadRuns();
+            actions.handovers.load();
 
             const route = getRoute();
             const saved = state.online ? null : yield db.get( runKey() );

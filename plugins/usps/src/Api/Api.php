@@ -1254,23 +1254,23 @@ class Api extends REST {
 	}
 
 	/* ---------------------------------------------------------------------
-	 * Dispatches: SCAN Forms (manifests) and Carrier Pickups
+	 * Handovers: SCAN Forms (manifests) and Carrier Pickups
 	 * ------------------------------------------------------------------- */
 
 	/**
-	 * Create a SCAN Form (PS Form 5630) linking the labels of a dispatch via the USPS SCAN Form API 3.0. USPS scans
+	 * Create a SCAN Form (PS Form 5630) linking the labels of a handover via the USPS SCAN Form API 3.0. USPS scans
 	 * the form at acceptance which creates an acceptance event for each label. Requires the "scan-forms" scope.
 	 *
 	 * @see https://developers.usps.com/scanv3
 	 *
-	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 * @param \Vendidero\Shiptastic\Handovers\Handover $handover
 	 * @param string[] $tracking_numbers
 	 *
 	 * @return array|ShipmentError manifest_number, file (PDF)
 	 */
-	public function create_scan_form( $dispatch, $tracking_numbers ) {
-		$sender   = $this->get_dispatch_sender_address( $dispatch );
-		$date     = $dispatch->get_date_dispatch() ? $dispatch->get_date_dispatch() : new \WC_DateTime( 'now', wp_timezone() );
+	public function create_scan_form( $handover, $tracking_numbers ) {
+		$sender   = $this->get_handover_sender_address( $handover );
+		$date     = $handover->get_date_handover() ? $handover->get_date_handover() : new \WC_DateTime( 'now', wp_timezone() );
 		$postcode = preg_replace( '/[^0-9]/', '', (string) $sender['postcode'] );
 		$request  = array(
 			'imageInfo'                    => array(
@@ -1303,11 +1303,11 @@ class Api extends REST {
 		/**
 		 * Tie the SCAN Form to the items of the pickup.
 		 */
-		if ( $dispatch->has_pickup() && $dispatch->get_pickup_confirmation() ) {
-			$request['pickupConfirmationNumber'] = $dispatch->get_pickup_confirmation();
+		if ( $handover->has_pickup() && $handover->get_pickup_confirmation() ) {
+			$request['pickupConfirmationNumber'] = $handover->get_pickup_confirmation();
 		}
 
-		$response = $this->post( 'scan-forms/v3/scan-form', apply_filters( 'woocommerce_shiptastic_usps_scan_form_request', $request, $dispatch, $this ), array( 'Accept' => 'multipart/form-data' ) );
+		$response = $this->post( 'scan-forms/v3/scan-form', apply_filters( 'woocommerce_shiptastic_usps_scan_form_request', $request, $handover, $this ), array( 'Accept' => 'multipart/form-data' ) );
 
 		if ( $response->is_error() ) {
 			return $response->get_error();
@@ -1343,12 +1343,12 @@ class Api extends REST {
 	 *
 	 * @see https://developers.usps.com/carrierpickupv3
 	 *
-	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 * @param \Vendidero\Shiptastic\Handovers\Handover $handover
 	 *
 	 * @return array|ShipmentError confirmation_number, pickup_date, etag
 	 */
-	public function schedule_pickup( $dispatch ) {
-		$response = $this->post( 'pickup/v3/carrier-pickup', apply_filters( 'woocommerce_shiptastic_usps_carrier_pickup_request', $this->get_pickup_request( $dispatch ), $dispatch, $this ) );
+	public function schedule_pickup( $handover ) {
+		$response = $this->post( 'pickup/v3/carrier-pickup', apply_filters( 'woocommerce_shiptastic_usps_carrier_pickup_request', $this->get_pickup_request( $handover ), $handover, $this ) );
 
 		if ( $response->is_error() ) {
 			return $response->get_error();
@@ -1371,12 +1371,12 @@ class Api extends REST {
 	 * Update a scheduled pickup (e.g. the packages after shipments have been added). Updates require the current ETag
 	 * (If-Match header, valid for an hour) which is retrieved first.
 	 *
-	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 * @param \Vendidero\Shiptastic\Handovers\Handover $handover
 	 *
 	 * @return true|ShipmentError
 	 */
-	public function update_pickup( $dispatch ) {
-		$confirmation = rawurlencode( $dispatch->get_pickup_confirmation() );
+	public function update_pickup( $handover ) {
+		$confirmation = rawurlencode( $handover->get_pickup_confirmation() );
 		$current      = $this->get( "pickup/v3/carrier-pickup/{$confirmation}" );
 
 		if ( $current->is_error() ) {
@@ -1386,7 +1386,7 @@ class Api extends REST {
 		$body = (array) $current->get_body();
 		$etag = $this->get_response_header( $current, 'etag' );
 
-		$body['carrierPickupRequest'] = $this->get_pickup_request( $dispatch, isset( $body['pickupDate'] ) ? $body['pickupDate'] : '' );
+		$body['carrierPickupRequest'] = $this->get_pickup_request( $handover, isset( $body['pickupDate'] ) ? $body['pickupDate'] : '' );
 
 		$response = $this->put( "pickup/v3/carrier-pickup/{$confirmation}", $body, array_filter( array( 'If-Match' => $etag ) ) );
 
@@ -1398,12 +1398,12 @@ class Api extends REST {
 	}
 
 	/**
-	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 * @param \Vendidero\Shiptastic\Handovers\Handover $handover
 	 *
 	 * @return true|ShipmentError
 	 */
-	public function cancel_pickup( $dispatch ) {
-		$response = $this->delete( 'pickup/v3/carrier-pickup/' . rawurlencode( $dispatch->get_pickup_confirmation() ) );
+	public function cancel_pickup( $handover ) {
+		$response = $this->delete( 'pickup/v3/carrier-pickup/' . rawurlencode( $handover->get_pickup_confirmation() ) );
 
 		if ( $response->is_error() && 404 !== $response->get_code() ) {
 			return $response->get_error();
@@ -1413,18 +1413,18 @@ class Api extends REST {
 	}
 
 	/**
-	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
-	 * @param string $pickup_date Y-m-d, defaults to the pickup date of the dispatch.
+	 * @param \Vendidero\Shiptastic\Handovers\Handover $handover
+	 * @param string $pickup_date Y-m-d, defaults to the pickup date (handover day).
 	 *
 	 * @return array SchedulePickupRequest
 	 */
-	protected function get_pickup_request( $dispatch, $pickup_date = '' ) {
-		$sender   = $this->get_dispatch_sender_address( $dispatch );
+	protected function get_pickup_request( $handover, $pickup_date = '' ) {
+		$sender   = $this->get_handover_sender_address( $handover );
 		$postcode = preg_replace( '/[^0-9]/', '', (string) $sender['postcode'] );
 		$packages = array();
 		$weight   = 0.0;
 
-		foreach ( $dispatch->get_shipments() as $shipment ) {
+		foreach ( $handover->get_shipments() as $shipment ) {
 			$label = $shipment->get_label();
 			$type  = $this->get_pickup_package_type( $shipment, $label );
 
@@ -1445,8 +1445,8 @@ class Api extends REST {
 			$weight += $label ? (float) $label->get_weight() : (float) wc_get_weight( (float) $shipment->get_total_weight(), 'kg', $shipment->get_weight_unit() );
 		}
 
-		$location     = $dispatch->get_pickup_location() ? $dispatch->get_pickup_location() : 'FRONT_DOOR';
-		$instructions = $dispatch->get_pickup_instructions();
+		$location     = $handover->get_pickup_location() ? $handover->get_pickup_location() : 'FRONT_DOOR';
+		$instructions = $handover->get_pickup_instructions();
 
 		// Special instructions are required for the OTHER package location.
 		if ( 'OTHER' === $location && empty( $instructions ) ) {
@@ -1454,7 +1454,7 @@ class Api extends REST {
 		}
 
 		if ( empty( $pickup_date ) ) {
-			$pickup_date = $dispatch->get_pickup_date() ? $dispatch->get_pickup_date()->date_i18n( 'Y-m-d' ) : '';
+			$pickup_date = $handover->get_date_handover() ? $handover->get_date_handover()->date_i18n( 'Y-m-d' ) : '';
 		}
 
 		$contact = array();
@@ -1523,13 +1523,13 @@ class Api extends REST {
 	}
 
 	/**
-	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 * @param \Vendidero\Shiptastic\Handovers\Handover $handover
 	 *
 	 * @return array
 	 */
-	protected function get_dispatch_sender_address( $dispatch ) {
+	protected function get_handover_sender_address( $handover ) {
 		return wp_parse_args(
-			(array) $dispatch->get_sender_address(),
+			(array) $handover->get_address(),
 			array(
 				'first_name' => '',
 				'last_name'  => '',

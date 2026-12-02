@@ -277,7 +277,7 @@ class LabelRest extends PaketRest {
 			'product'       => $label->get_product_id(),
 			'billingNumber' => $account_number,
 			'refNo'         => wc_shiptastic_substring( wc_stc_dhl_get_label_customer_reference( $label, $shipment ), 0, 35 ),
-			'shipDate'      => Package::get_date_de_timezone( 'Y-m-d' ),
+			'shipDate'      => $this->get_ship_date( $label, $shipment ),
 			'shipper'       => array(),
 			'consignee'     => array(),
 			'details'       => array(
@@ -797,6 +797,155 @@ class LabelRest extends PaketRest {
 		} else {
 			return 'en-US';
 		}
+	}
+
+	/**
+	 * The date the parcel is handed over to DHL (shipDate, must not be in the past): the next handover day of the
+	 * provider (handover days, close time, holidays), e.g. tomorrow for labels created after the close time.
+	 *
+	 * @param \Vendidero\Shiptastic\DHL\Label\DHL $label
+	 * @param Shipment $shipment
+	 *
+	 * @return string Y-m-d
+	 */
+	protected function get_ship_date( $label, $shipment ) {
+		$today     = Package::get_date_de_timezone( 'Y-m-d' );
+		$ship_date = $today;
+		$provider  = Package::get_dhl_shipping_provider();
+
+		if ( $provider && $provider->supports_handovers() && ( $next = $provider->get_next_handover_date() ) ) {
+			$ship_date = max( $today, $next->date_i18n( 'Y-m-d' ) );
+		}
+
+		/**
+		 * Filter the date (Y-m-d, Europe/Berlin, today or later) the parcel is handed over to DHL.
+		 *
+		 * @param string $ship_date
+		 * @param \Vendidero\Shiptastic\DHL\Label\DHL $label
+		 * @param Shipment $shipment
+		 */
+		$ship_date = apply_filters( 'woocommerce_shiptastic_dhl_label_api_ship_date', $ship_date, $label, $shipment );
+
+		return max( $today, $ship_date );
+	}
+
+	/**
+	 * Marks shipments as manifested (end-of-day closing, Tagesabschluss) instead of waiting for the automatic closing
+	 * configured in the DHL business customer portal. DHL accepts up to 30 shipment numbers per request.
+	 *
+	 * @param string[] $shipment_numbers
+	 *
+	 * @return array|ShipmentError array( 'manifested' => string[], 'errors' => ShipmentError (failed shipments) )
+	 */
+	public function create_manifest( $shipment_numbers ) {
+		$shipment_numbers = array_values( array_unique( array_filter( array_map( 'strval', $shipment_numbers ) ) ) );
+		$manifested       = array();
+		$errors           = new ShipmentError();
+
+		foreach ( array_chunk( $shipment_numbers, 30 ) as $chunk ) {
+			$response = $this->post(
+				'manifests',
+				array(
+					'profile'         => $this->get_profile(),
+					'shipmentNumbers' => $chunk,
+				)
+			);
+
+			$body = $response->get_body_raw();
+			$body = is_array( $body ) ? $body : json_decode( (string) $body, true );
+
+			// 207: status per shipment.
+			if ( ! in_array( $response->get_code(), array( 200, 207 ), true ) ) {
+				return $response->is_error() ? $response->get_error() : new ShipmentError( 'dhl-manifest', _x( 'The shipments could not be manifested.', 'dhl', 'shiptastic-integration-for-dhl' ) );
+			}
+
+			if ( empty( $body['items'] ) ) {
+				$manifested = array_merge( $manifested, $chunk );
+				continue;
+			}
+
+			foreach ( $body['items'] as $item ) {
+				$number = isset( $item['shipmentNo'] ) ? (string) $item['shipmentNo'] : ''; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+				$status = isset( $item['sstatus']['statusCode'] ) ? absint( $item['sstatus']['statusCode'] ) : 200;
+
+				if ( $status >= 200 && $status < 300 ) {
+					$manifested[] = $number;
+				} else {
+					$detail = isset( $item['sstatus']['detail'] ) ? $item['sstatus']['detail'] : _x( 'Unknown DHL API error.', 'dhl', 'shiptastic-integration-for-dhl' );
+
+					$errors->add( 'dhl-manifest-' . $number, sprintf( _x( '%1$s: %2$s', 'dhl-manifest-error', 'shiptastic-integration-for-dhl' ), $number, $detail ) );
+				}
+			}
+		}
+
+		return array(
+			'manifested' => array_values( array_filter( $manifested ) ),
+			'errors'     => $errors,
+		);
+	}
+
+	/**
+	 * The manifest (end-of-day closing document) of a day as PDF, merged in case several billing numbers are involved.
+	 *
+	 * @param string[] $billing_numbers
+	 * @param string $date Y-m-d, defaults to today.
+	 *
+	 * @return string|false PDF contents.
+	 */
+	public function get_manifest_file( $billing_numbers, $date = '' ) {
+		$date  = $date ? $date : Package::get_date_de_timezone( 'Y-m-d' );
+		$files = array();
+
+		foreach ( array_unique( array_filter( $billing_numbers ) ) as $billing_number ) {
+			$response = $this->get(
+				'manifests',
+				array(
+					'billingNumber' => $billing_number,
+					'date'          => $date,
+				)
+			);
+
+			$body = $response->get_body_raw();
+			$body = is_array( $body ) ? $body : json_decode( (string) $body, true );
+
+			if ( $response->is_error() || empty( $body['manifest'] ) ) {
+				continue;
+			}
+
+			foreach ( (array) $body['manifest'] as $document ) {
+				if ( ! empty( $document['b64'] ) && ( $pdf = base64_decode( $document['b64'] ) ) ) { // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+					$files[] = $pdf;
+				}
+			}
+		}
+
+		if ( count( $files ) <= 1 ) {
+			return empty( $files ) ? false : $files[0];
+		}
+
+		$merger = new PDFMerger();
+		$tmp    = array();
+
+		foreach ( $files as $pdf ) {
+			$path = wp_tempnam( 'dhl-manifest' );
+
+			if ( $path && false !== file_put_contents( $path, $pdf ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+				$tmp[] = $path;
+				$merger->add( $path );
+			}
+		}
+
+		try {
+			$merged = $merger->output( 'manifest.pdf', 'S' );
+		} catch ( \Exception $e ) {
+			$merged = $files[0];
+		}
+
+		foreach ( $tmp as $path ) {
+			wp_delete_file( $path );
+		}
+
+		return $merged;
 	}
 
 	public function test_connection() {

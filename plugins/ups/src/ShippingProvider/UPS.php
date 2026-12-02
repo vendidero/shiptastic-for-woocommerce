@@ -495,6 +495,60 @@ class UPS extends Auto {
 		return Package::get_api()->test_connection();
 	}
 
+	/**
+	 * On-Call Pickups. UPS does not offer end-of-day manifests: shipment data is transmitted while creating labels.
+	 *
+	 * @return bool
+	 */
+	public function supports_pickups() {
+		return true;
+	}
+
+	public function schedule_pickup( $handover ) {
+		$result = Package::get_api()->schedule_pickup( $handover );
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		$handover->set_pickup_confirmation( $result['prn'] );
+
+		return true;
+	}
+
+	public function cancel_pickup( $handover ) {
+		return Package::get_api()->cancel_pickup( $handover );
+	}
+
+	/**
+	 * Keys are the (english) pickup points transmitted to UPS (max. 11 chars).
+	 *
+	 * @return array
+	 */
+	public function get_pickup_location_options() {
+		return array(
+			'Front Door' => _x( 'Front door', 'ups', 'shiptastic-integration-for-ups' ),
+			'Back Door'  => _x( 'Back door', 'ups', 'shiptastic-integration-for-ups' ),
+			'Side Door'  => _x( 'Side door', 'ups', 'shiptastic-integration-for-ups' ),
+			'Reception'  => _x( 'Reception', 'ups', 'shiptastic-integration-for-ups' ),
+			'Mail Room'  => _x( 'Mail room', 'ups', 'shiptastic-integration-for-ups' ),
+			'Office'     => _x( 'Office', 'ups', 'shiptastic-integration-for-ups' ),
+			'Warehouse'  => _x( 'Warehouse', 'ups', 'shiptastic-integration-for-ups' ),
+			'Dock'       => _x( 'Loading dock', 'ups', 'shiptastic-integration-for-ups' ),
+		);
+	}
+
+	/**
+	 * @param string $location Handover pickup location (option key).
+	 *
+	 * @return string PickupPoint transmitted to UPS.
+	 */
+	public function get_pickup_point( $location ) {
+		$location = (string) $location;
+
+		return array_key_exists( $location, $this->get_pickup_location_options() ) ? $location : '';
+	}
+
 	public function supports_pickup_locations() {
 		return true;
 	}

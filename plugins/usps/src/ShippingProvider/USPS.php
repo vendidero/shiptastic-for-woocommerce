@@ -383,12 +383,21 @@ class USPS extends Auto {
 	}
 
 	/**
-	 * USPS picks up parcels Monday to Saturday.
+	 * USPS accepts (and picks up) parcels Monday to Saturday.
 	 *
 	 * @return int[]
 	 */
-	public function get_pickup_weekdays() {
+	public function get_default_handover_weekdays() {
 		return array( 1, 2, 3, 4, 5, 6 );
+	}
+
+	/**
+	 * Carrier Pickups are available starting the next delivery day.
+	 *
+	 * @return bool
+	 */
+	public function supports_same_day_pickup() {
+		return false;
 	}
 
 	public function get_pickup_location_options() {
@@ -420,14 +429,14 @@ class USPS extends Auto {
 	}
 
 	/**
-	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 * @param \Vendidero\Shiptastic\Handovers\Handover $handover
 	 *
 	 * @return true|\Vendidero\Shiptastic\ShipmentError
 	 */
-	public function create_manifest( $dispatch ) {
+	public function create_manifest( $handover ) {
 		$tracking_numbers = array();
 
-		foreach ( $dispatch->get_shipments() as $shipment ) {
+		foreach ( $handover->get_shipments() as $shipment ) {
 			if ( $this->supports_scan_form_shipment( $shipment ) ) {
 				$tracking_numbers[] = $shipment->get_tracking_id();
 			}
@@ -437,49 +446,49 @@ class USPS extends Auto {
 			return new \Vendidero\Shiptastic\ShipmentError( 'usps_scan_form', _x( 'None of the shipments may be added to a SCAN Form.', 'usps', 'shiptastic-integration-for-usps' ) );
 		}
 
-		$result = Package::get_api()->create_scan_form( $dispatch, $tracking_numbers );
+		$result = Package::get_api()->create_scan_form( $handover, $tracking_numbers );
 
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
 
-		$dispatch->set_manifest_number( $result['manifest_number'] );
+		$handover->set_manifest_number( $result['manifest_number'] );
 
 		if ( ! empty( $result['file'] ) ) {
-			$dispatch->upload_manifest_file( $result['file'], 'pdf' );
+			$handover->upload_manifest_file( $result['file'], 'pdf' );
 		}
 
 		return true;
 	}
 
 	/**
-	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 * @param \Vendidero\Shiptastic\Handovers\Handover $handover
 	 *
 	 * @return true|\Vendidero\Shiptastic\ShipmentError
 	 */
-	public function schedule_pickup( $dispatch ) {
-		$result = Package::get_api()->schedule_pickup( $dispatch );
+	public function schedule_pickup( $handover ) {
+		$result = Package::get_api()->schedule_pickup( $handover );
 
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
 
-		$dispatch->set_pickup_confirmation( $result['confirmation_number'] );
-		$dispatch->set_pickup_data( array( 'etag' => $result['etag'] ) );
+		$handover->set_pickup_confirmation( $result['confirmation_number'] );
+		$handover->set_pickup_data( array( 'etag' => $result['etag'] ) );
 
 		if ( ! empty( $result['pickup_date'] ) ) {
-			$dispatch->set_pickup_date( new \WC_DateTime( $result['pickup_date'] . ' 00:00:00', wp_timezone() ) );
+			$handover->set_date_handover( new \WC_DateTime( $result['pickup_date'] . ' 00:00:00', wp_timezone() ) );
 		}
 
 		return true;
 	}
 
-	public function update_pickup( $dispatch ) {
-		return Package::get_api()->update_pickup( $dispatch );
+	public function update_pickup( $handover ) {
+		return Package::get_api()->update_pickup( $handover );
 	}
 
-	public function cancel_pickup( $dispatch ) {
-		return Package::get_api()->cancel_pickup( $dispatch );
+	public function cancel_pickup( $handover ) {
+		return Package::get_api()->cancel_pickup( $handover );
 	}
 
 	/**

@@ -102,6 +102,16 @@ function loadSelectedTagLabels() {
  * Loads the editor choices in the background once the browser is idle (app start, managers only), so that opening
  * the workflow editor does not wait for them.
  */
+/**
+ * Overview order: most orders waiting first, then the priority (high first) and the id - like the stored order.
+ *
+ * @param {Object[]} workflows
+ * @return {Object[]} A sorted copy.
+ */
+export function sortWorkflows( workflows ) {
+    return [ ...workflows ].sort( ( a, b ) => ( b.open_count || 0 ) - ( a.open_count || 0 ) || ( b.priority || 0 ) - ( a.priority || 0 ) || a.id - b.id );
+}
+
 export function preloadChoices() {
     const load = () => loadChoices().catch( () => {} );
 

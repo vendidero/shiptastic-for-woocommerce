@@ -35,6 +35,7 @@ class TrackingImport {
 		add_action( 'admin_post_' . self::RUN_ACTION, array( __CLASS__, 'handle_run' ) );
 		add_action( 'admin_post_' . self::MIGRATION_ACTION, array( __CLASS__, 'handle_migration' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'migration_notice' ) );
+		add_action( 'woocommerce_shiptastic_dismiss_notice_tracking_import', array( __CLASS__, 'dismiss_migration_notice' ) );
 	}
 
 	public static function handle_migration() {
@@ -42,16 +43,19 @@ class TrackingImport {
 			wp_die( '', 403 );
 		}
 
-		if ( isset( $_POST['dismiss'] ) ) {
-			update_option( 'woocommerce_shiptastic_tracking_migration_notice_dismissed', 'yes', false );
-			wp_safe_redirect( wp_get_referer() ? wp_get_referer() : self::get_url() );
-			exit;
-		}
-
 		Migration::start();
 
 		wp_safe_redirect( self::get_url() );
 		exit;
+	}
+
+	/**
+	 * The notice was dismissed via WordPress' dismiss button (see DismissibleNotices).
+	 */
+	public static function dismiss_migration_notice() {
+		if ( current_user_can( 'edit_others_shop_orders' ) ) {
+			update_option( 'woocommerce_shiptastic_tracking_migration_notice_dismissed', 'yes', false );
+		}
 	}
 
 	/**
@@ -76,17 +80,12 @@ class TrackingImport {
 			return;
 		}
 		?>
-		<div class="notice notice-info">
+		<div class="notice notice-info is-dismissible" <?php echo DismissibleNotices::get_attributes( 'tracking_import' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>>
 			<?php /* translators: 1: number of orders 2: plugin name, e.g. Advanced Shipment Tracking */ ?>
 			<p><?php echo esc_html( sprintf( _nx( '%1$d order contains tracking numbers added by %2$s. Import them as shipments to show tracking within Shiptastic, the customer account and returns.', '%1$d orders contain tracking numbers added by %2$s. Import them as shipments to show tracking within Shiptastic, the customer account and returns.', Migration::get_pending_count(), 'shipments', 'shiptastic-for-woocommerce' ), Migration::get_pending_count(), Migration::get_source_title() ) ); ?></p>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<input type="hidden" name="action" value="<?php echo esc_attr( self::MIGRATION_ACTION ); ?>" />
-				<?php wp_nonce_field( self::MIGRATION_ACTION ); ?>
-				<p>
-					<a class="button button-primary" href="<?php echo esc_url( self::get_url() ); ?>"><?php echo esc_html_x( 'Review import', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
-					<button type="submit" class="button-link" name="dismiss" value="1"><?php echo esc_html_x( 'Dismiss', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
-				</p>
-			</form>
+			<p>
+				<a class="button button-primary" href="<?php echo esc_url( self::get_url() ); ?>"><?php echo esc_html_x( 'Review import', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
+			</p>
 		</div>
 		<?php
 	}

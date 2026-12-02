@@ -487,9 +487,15 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 		return $settings;
 	}
 
+	/*
+	|--------------------------------------------------------------------------
+	| Handovers (pickups & manifests)
+	|--------------------------------------------------------------------------
+	*/
+
 	/**
-	 * Whether the provider supports creating a manifest (e.g. an end-of-day close-out document such as the USPS SCAN
-	 * Form) for a dispatch.
+	 * Whether the provider supports creating a manifest (carrier close-out, e.g. a USPS SCAN Form or the Austrian Post
+	 * end-of-day closing) for a handover.
 	 *
 	 * @return bool
 	 */
@@ -498,7 +504,7 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 	}
 
 	/**
-	 * Whether the provider supports scheduling a pickup (carrier collection) for a dispatch.
+	 * Whether the provider supports booking a pickup (carrier collection) for a handover.
 	 *
 	 * @return bool
 	 */
@@ -506,114 +512,246 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 		return false;
 	}
 
-	public function supports_dispatches() {
-		return $this->supports_manifests() || $this->supports_pickups();
-	}
-
-	protected function get_dispatch_title() {
-		if ( $this->supports_manifests() && $this->supports_pickups() ) {
-			return _x( 'Pickups & Manifests', 'shipments', 'shiptastic-for-woocommerce' );
-		} elseif ( $this->supports_pickups() ) {
-			return _x( 'Pickups', 'shipments', 'shiptastic-for-woocommerce' );
-		}
-
-		return _x( 'Manifests', 'shipments', 'shiptastic-for-woocommerce' );
+	/**
+	 * Whether the shipments (with labels) of this provider are bundled to handovers.
+	 *
+	 * @return bool
+	 */
+	public function supports_handovers() {
+		return apply_filters( "{$this->get_general_hook_prefix()}supports_handovers", $this->supports_manifests() || $this->supports_pickups(), $this );
 	}
 
 	/**
-	 * Whether a shipment may be added to a dispatch (e.g. has a label of the provider which supports manifests).
+	 * @return string handover: a manifest per handover (several per day possible), day: the manifest covers all labels of
+	 *                the account for the day (e.g. the Austrian Post end-of-day closing).
+	 */
+	public function get_manifest_scope() {
+		return 'handover';
+	}
+
+	/**
+	 * Whether a shipment may be added to a handover (a label of the provider).
 	 *
 	 * @param \Vendidero\Shiptastic\Shipment $shipment
 	 *
 	 * @return bool
 	 */
-	public function supports_dispatch_shipment( $shipment ) {
+	public function supports_handover_shipment( $shipment ) {
 		return 'simple' === $shipment->get_type() && $shipment->get_shipping_provider() === $this->get_name() && $shipment->has_label();
 	}
 
 	/**
-	 * Create the manifest for a dispatch, e.g. set the manifest number and store the manifest file
-	 * (Dispatch::upload_manifest_file()).
-	 *
-	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
-	 *
-	 * @return true|\Vendidero\Shiptastic\ShipmentError
+	 * @return array method => title, the ways the parcels get to the provider.
 	 */
-	public function create_manifest( $dispatch ) {
-		return new \Vendidero\Shiptastic\ShipmentError( 'not_supported', _x( 'Manifests are not supported by this shipping provider.', 'shipments', 'shiptastic-for-woocommerce' ) );
+	public function get_handover_methods() {
+		$methods = \Vendidero\Shiptastic\Handovers\Handover::get_methods();
+
+		if ( ! $this->supports_pickups() ) {
+			unset( $methods['booked'] );
+		}
+
+		return apply_filters( "{$this->get_general_hook_prefix()}handover_methods", $methods, $this );
 	}
 
 	/**
-	 * Schedule a pickup for a dispatch (Dispatch::get_pickup_date(), get_pickup_location(), get_pickup_instructions())
-	 * and store the confirmation (Dispatch::set_pickup_confirmation()).
+	 * Reads the meta directly: get_setting() calls get_{$key}() in case it exists (recursion).
 	 *
-	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 * @param string $context
 	 *
-	 * @return true|\Vendidero\Shiptastic\ShipmentError
+	 * @return string The default handover method (booked, regular, drop_off).
 	 */
-	public function schedule_pickup( $dispatch ) {
-		return new \Vendidero\Shiptastic\ShipmentError( 'not_supported', _x( 'Pickups are not supported by this shipping provider.', 'shipments', 'shiptastic-for-woocommerce' ) );
+	public function get_handover_method( $context = 'view' ) {
+		$method  = (string) $this->get_meta( 'handover_method', true, $context );
+		$methods = $this->get_handover_methods();
+
+		if ( 'view' === $context && ! array_key_exists( $method, $methods ) ) {
+			$method = array_key_exists( 'regular', $methods ) ? 'regular' : (string) key( $methods );
+		}
+
+		return $method;
 	}
 
 	/**
-	 * Update a scheduled pickup, e.g. after shipments have been added to the dispatch.
+	 * @param string $context
 	 *
-	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
-	 *
-	 * @return true|\Vendidero\Shiptastic\ShipmentError
+	 * @return string Local time (H:i) from which the parcels are ready (pickup window start).
 	 */
-	public function update_pickup( $dispatch ) {
-		return true;
+	public function get_handover_ready_time( $context = 'view' ) {
+		$time = $this->get_meta( 'handover_ready_time', true, $context );
+
+		return preg_match( '/^\d{2}:\d{2}$/', (string) $time ) ? $time : '09:00';
 	}
 
 	/**
-	 * @param \Vendidero\Shiptastic\Dispatches\Dispatch $dispatch
+	 * Labels created after the close time are handed over the next day.
 	 *
-	 * @return true|\Vendidero\Shiptastic\ShipmentError
+	 * @param string $context
+	 *
+	 * @return string Local time (H:i) until which the parcels are handed over (pickup window end).
 	 */
-	public function cancel_pickup( $dispatch ) {
-		return new \Vendidero\Shiptastic\ShipmentError( 'not_supported', _x( 'Pickups are not supported by this shipping provider.', 'shipments', 'shiptastic-for-woocommerce' ) );
+	public function get_handover_close_time( $context = 'view' ) {
+		$time = $this->get_meta( 'handover_close_time', true, $context );
+
+		return preg_match( '/^\d{2}:\d{2}$/', (string) $time ) ? $time : '18:00';
 	}
 
 	/**
-	 * Weekdays (ISO-8601, 1 = Monday) the provider picks up shipments.
+	 * @return bool Whether to book a pickup by default while creating labels (handovers without a pickup).
+	 */
+	public function enable_handover_auto_booking() {
+		return $this->supports_pickups() && wc_string_to_bool( $this->get_setting( 'handover_auto_book', 'yes' ) );
+	}
+
+	/**
+	 * @return string yes|no Whether the manifest is created by default while closing a handover unless configured.
+	 */
+	public function get_default_handover_manifest() {
+		return 'yes';
+	}
+
+	/**
+	 * @return bool Whether to create the manifest by default while closing a handover.
+	 */
+	public function enable_handover_manifest() {
+		return $this->supports_manifests() && wc_string_to_bool( $this->get_setting( 'handover_manifest', $this->get_default_handover_manifest() ) );
+	}
+
+	/**
+	 * Closing automatically by default: parcels collected at a known time (regular or booked pickups) are handed over by
+	 * the close time, drop-offs are closed by the user once handed over (or carried over to the next handover day).
+	 *
+	 * @return string yes|no
+	 */
+	public function get_default_handover_automation() {
+		return 'drop_off' === $this->get_handover_method() ? 'no' : 'yes';
+	}
+
+	/**
+	 * Close the handovers of the day automatically (incl. the manifest, in case enabled) at the close time.
+	 *
+	 * @return bool
+	 */
+	public function enable_handover_automation() {
+		return wc_string_to_bool( $this->get_setting( 'handover_automation', $this->get_default_handover_automation() ) );
+	}
+
+	/**
+	 * Weekdays (ISO-8601, 1 = Monday) the provider accepts parcels by default (e.g. USPS: Monday to Saturday).
 	 *
 	 * @return int[]
 	 */
-	public function get_pickup_weekdays() {
+	public function get_default_handover_weekdays() {
 		return array( 1, 2, 3, 4, 5 );
 	}
 
 	/**
-	 * Whether a pickup may still be scheduled for the current day.
+	 * Weekdays (ISO-8601, 1 = Monday) parcels are handed over (setting, e.g. Monday and Thursday for a collection twice
+	 * a week): labels are bundled to the next handover day. Reads the meta directly: get_setting() calls
+	 * get_{$key}() in case it exists (recursion).
 	 *
-	 * @return bool
+	 * @param string $context
+	 *
+	 * @return int[]
 	 */
-	protected function supports_same_day_pickup() {
-		return false;
+	public function get_handover_weekdays( $context = 'view' ) {
+		$weekdays = $this->get_meta( 'handover_weekdays', true, $context );
+		$weekdays = array_values(
+			array_unique(
+				array_filter(
+					array_map( 'absint', (array) $weekdays ),
+					function ( $weekday ) {
+						return $weekday >= 1 && $weekday <= 7;
+					}
+				)
+			)
+		);
+
+		if ( 'view' !== $context ) {
+			return $weekdays;
+		}
+
+		if ( empty( $weekdays ) ) {
+			$weekdays = $this->get_default_handover_weekdays();
+		}
+
+		sort( $weekdays );
+
+		return apply_filters( "{$this->get_general_hook_prefix()}handover_weekdays", $weekdays, $this );
 	}
 
 	/**
-	 * Next available pickup dates (site timezone, start of day).
+	 * @return array ISO-8601 weekday => name, Monday first.
+	 */
+	protected function get_handover_weekday_options() {
+		global $wp_locale;
+
+		$options = array();
+
+		for ( $weekday = 1; $weekday <= 7; $weekday++ ) {
+			$options[ $weekday ] = $wp_locale ? $wp_locale->get_weekday( $weekday % 7 ) : (string) $weekday;
+		}
+
+		return $options;
+	}
+
+	/**
+	 * @param \WC_DateTime $date
+	 *
+	 * @return bool
+	 */
+	public function is_handover_day( $date ) {
+		return in_array( (int) $date->format( 'N' ), $this->get_handover_weekdays(), true ) && ! \Vendidero\Shiptastic\Package::is_holiday( $date );
+	}
+
+	/**
+	 * Minutes a pickup needs to be booked before the close time to be collected on the same day.
+	 *
+	 * @return int
+	 */
+	public function get_pickup_lead_time() {
+		return absint( apply_filters( "{$this->get_general_hook_prefix()}pickup_lead_time", 60, $this ) );
+	}
+
+	/**
+	 * Whether a pickup may be booked for the current day (before the close time minus the lead time).
+	 *
+	 * @return bool
+	 */
+	public function supports_same_day_pickup() {
+		return true;
+	}
+
+	/**
+	 * Next handover dates (site timezone, start of day): today in case it is a handover day and the close time has not
+	 * passed yet (for pickups: minus the lead time), otherwise the next handover days.
 	 *
 	 * @param int $count
+	 * @param bool $for_pickup Consider the pickup lead time for today.
 	 *
 	 * @return \WC_DateTime[]
 	 */
-	public function get_pickup_dates( $count = 7 ) {
+	public function get_handover_dates( $count = 7, $for_pickup = false ) {
+		$now   = new \WC_DateTime( 'now', wp_timezone() );
+		$date  = clone $now;
+		$close = clone $now;
+		$time  = explode( ':', $this->get_handover_close_time() );
 		$dates = array();
-		$date  = new \WC_DateTime( 'now', wp_timezone() );
-		$date->setTime( 0, 0, 0 );
 
-		if ( ! $this->supports_same_day_pickup() ) {
+		$date->setTime( 0, 0, 0 );
+		$close->setTime( absint( $time[0] ), isset( $time[1] ) ? absint( $time[1] ) : 0 );
+
+		if ( $for_pickup ) {
+			$close->modify( '-' . $this->get_pickup_lead_time() . ' minutes' );
+		}
+
+		if ( $now >= $close || ( $for_pickup && ! $this->supports_same_day_pickup() ) ) {
 			$date->modify( '+1 day' );
 		}
 
-		$weekdays = $this->get_pickup_weekdays();
-		$found    = 0;
+		$found = 0;
 
-		for ( $i = 0; $i < 30 && $found < $count; $i++ ) {
-			if ( in_array( (int) $date->format( 'N' ), $weekdays, true ) ) {
+		for ( $i = 0; $i < 60 && $found < $count; $i++ ) {
+			if ( $this->is_handover_day( $date ) ) {
 				$dates[] = clone $date;
 				++$found;
 			}
@@ -621,7 +759,16 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 			$date->modify( '+1 day' );
 		}
 
-		return apply_filters( "{$this->get_general_hook_prefix()}pickup_dates", $dates, $this );
+		return apply_filters( "{$this->get_general_hook_prefix()}handover_dates", $dates, $count, $for_pickup, $this );
+	}
+
+	/**
+	 * @return \WC_DateTime|null The next handover date (start of day, site timezone).
+	 */
+	public function get_next_handover_date() {
+		$dates = $this->get_handover_dates( 1 );
+
+		return ! empty( $dates ) ? $dates[0] : null;
 	}
 
 	/**
@@ -634,14 +781,22 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 	}
 
 	/**
-	 * The dispatch getters read the meta directly: get_setting() calls get_{$key}() in case it exists (recursion).
-	 *
 	 * @param string $context
 	 *
 	 * @return string
 	 */
-	public function get_dispatch_pickup_location( $context = 'view' ) {
-		return (string) $this->get_meta( 'dispatch_pickup_location', true, $context );
+	public function get_handover_pickup_location( $context = 'view' ) {
+		$location = (string) $this->get_meta( 'handover_pickup_location', true, $context );
+
+		/**
+		 * Default to the first option (as shown within the settings) in case the setting has not been saved yet.
+		 */
+		if ( '' === $location && 'view' === $context && ( $options = $this->get_pickup_location_options() ) ) {
+			$keys     = array_keys( $options );
+			$location = (string) $keys[0];
+		}
+
+		return $location;
 	}
 
 	/**
@@ -649,138 +804,170 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 	 *
 	 * @return string
 	 */
-	public function get_dispatch_pickup_instructions( $context = 'view' ) {
-		return (string) $this->get_meta( 'dispatch_pickup_instructions', true, $context );
+	public function get_handover_pickup_instructions( $context = 'view' ) {
+		return (string) $this->get_meta( 'handover_pickup_instructions', true, $context );
 	}
 
 	/**
-	 * Whether to close dispatches automatically at the end of the day (create the manifest and/or schedule a pickup
-	 * for the shipments with labels which have not been dispatched yet).
+	 * Create the manifest for a handover, e.g. set the manifest number and store the manifest file
+	 * (Handover::upload_manifest_file()).
 	 *
-	 * @return bool
+	 * @param \Vendidero\Shiptastic\Handovers\Handover $handover
+	 *
+	 * @return true|\Vendidero\Shiptastic\ShipmentError
 	 */
-	public function enable_dispatch_automation() {
-		return $this->supports_dispatches() && wc_string_to_bool( $this->get_setting( 'dispatch_automation', 'no' ) );
+	public function create_manifest( $handover ) {
+		return new \Vendidero\Shiptastic\ShipmentError( 'not_supported', _x( 'Manifests are not supported by this shipping provider.', 'shipments', 'shiptastic-for-woocommerce' ) );
 	}
 
 	/**
-	 * @param string $context
+	 * Book a pickup for a handover (Handover::get_pickup_datetime(), get_pickup_location(), get_pickup_instructions())
+	 * and store the confirmation (Handover::set_pickup_confirmation()).
 	 *
-	 * @return string Local time (H:i) to close the day automatically.
+	 * @param \Vendidero\Shiptastic\Handovers\Handover $handover
+	 *
+	 * @return true|\Vendidero\Shiptastic\ShipmentError
 	 */
-	public function get_dispatch_automation_time( $context = 'view' ) {
-		$time = $this->get_meta( 'dispatch_automation_time', true, $context );
-
-		return preg_match( '/^\d{2}:\d{2}$/', (string) $time ) ? $time : '17:00';
+	public function schedule_pickup( $handover ) {
+		return new \Vendidero\Shiptastic\ShipmentError( 'not_supported', _x( 'Pickups are not supported by this shipping provider.', 'shipments', 'shiptastic-for-woocommerce' ) );
 	}
 
-	public function enable_dispatch_automation_pickup() {
-		return $this->supports_pickups() && wc_string_to_bool( $this->get_setting( 'dispatch_automation_pickup', 'yes' ) );
+	/**
+	 * Update a booked pickup, e.g. after shipments have been added to the handover.
+	 *
+	 * @param \Vendidero\Shiptastic\Handovers\Handover $handover
+	 *
+	 * @return true|\Vendidero\Shiptastic\ShipmentError
+	 */
+	public function update_pickup( $handover ) {
+		return true;
 	}
 
-	public function enable_dispatch_label_field() {
-		return wc_string_to_bool( $this->get_setting( 'dispatch_label_pickup', 'yes' ) );
+	/**
+	 * @param \Vendidero\Shiptastic\Handovers\Handover $handover
+	 *
+	 * @return true|\Vendidero\Shiptastic\ShipmentError
+	 */
+	public function cancel_pickup( $handover ) {
+		return new \Vendidero\Shiptastic\ShipmentError( 'not_supported', _x( 'Pickups are not supported by this shipping provider.', 'shipments', 'shiptastic-for-woocommerce' ) );
 	}
 
-	protected function get_dispatch_settings() {
-		$settings = array(
+	protected function get_handover_settings() {
+		$methods      = $this->get_handover_methods();
+		$method_keys  = array_keys( $methods );
+		$booked_attrs = array( 'data-show_if_handover_method' => 'booked' );
+		$settings     = array(
 			array(
-				'title' => $this->get_dispatch_title(),
+				'title' => _x( 'Handover', 'shipments', 'shiptastic-for-woocommerce' ),
 				'type'  => 'title',
-				'id'    => 'shipping_provider_dispatch_options',
-				'desc'  => sprintf( _x( 'Dispatches bundle the shipments handed over to %1$s on a certain day. Close a dispatch to create the manifest and/or schedule a pickup via WooCommerce > Shipments > Dispatches.', 'shipments', 'shiptastic-for-woocommerce' ), $this->get_title() ),
+				'id'    => 'shipping_provider_handover_options',
+				'desc'  => sprintf( _x( 'Shipments with labels are bundled to handovers per address and day - the parcels you hand over to %1$s. Manage them via WooCommerce > Handovers.', 'shipments', 'shiptastic-for-woocommerce' ), $this->get_title() ),
+			),
+			array(
+				'title'   => _x( 'Method', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc'    => _x( 'How your parcels get to the shipping provider. May be changed per handover.', 'shipments', 'shiptastic-for-woocommerce' ),
+				'type'    => 'select',
+				'id'      => 'handover_method',
+				'options' => $methods,
+				'default' => in_array( 'regular', $method_keys, true ) ? 'regular' : $method_keys[0],
+				'value'   => $this->get_handover_method(),
+				'class'   => 'wc-enhanced-select',
 			),
 		);
 
 		if ( $this->supports_pickups() ) {
+			$settings[] = array(
+				'title'             => _x( 'Book automatically', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc'              => _x( 'Book a pickup by default while creating the first label of a handover.', 'shipments', 'shiptastic-for-woocommerce' ),
+				'id'                => 'handover_auto_book',
+				'type'              => 'shiptastic_toggle',
+				'default'           => 'yes',
+				'value'             => wc_bool_to_string( $this->enable_handover_auto_booking() ),
+				'custom_attributes' => $booked_attrs,
+			);
+
 			if ( $options = $this->get_pickup_location_options() ) {
-				$option_keys = array_keys( $options );
-				$settings[]  = array(
-					'title'   => _x( 'Parcel location', 'shipments', 'shiptastic-for-woocommerce' ),
-					'desc'    => _x( 'Where the driver will find the parcels.', 'shipments', 'shiptastic-for-woocommerce' ),
-					'type'    => 'select',
-					'id'      => 'dispatch_pickup_location',
-					'options' => $options,
-					'default' => $option_keys[0],
-					'value'   => $this->get_setting( 'dispatch_pickup_location', $option_keys[0] ),
-					'class'   => 'wc-enhanced-select',
+				$settings[] = array(
+					'title'             => _x( 'Parcel location', 'shipments', 'shiptastic-for-woocommerce' ),
+					'desc'              => _x( 'Where the driver will find the parcels.', 'shipments', 'shiptastic-for-woocommerce' ),
+					'type'              => 'select',
+					'id'                => 'handover_pickup_location',
+					'options'           => $options,
+					'default'           => $this->get_handover_pickup_location(),
+					'value'             => $this->get_handover_pickup_location(),
+					'class'             => 'wc-enhanced-select',
+					'custom_attributes' => $booked_attrs,
 				);
 			}
 
-			$settings = array_merge(
-				$settings,
-				array(
-					array(
-						'title'             => _x( 'Instructions', 'shipments', 'shiptastic-for-woocommerce' ),
-						'desc_tip'          => _x( 'Additional instructions for the driver.', 'shipments', 'shiptastic-for-woocommerce' ),
-						'type'              => 'text',
-						'id'                => 'dispatch_pickup_instructions',
-						'default'           => '',
-						'value'             => $this->get_setting( 'dispatch_pickup_instructions', '' ),
-						'custom_attributes' => array( 'maxlength' => 100 ),
-					),
-					array(
-						'title'   => _x( 'Label creation', 'shipments', 'shiptastic-for-woocommerce' ),
-						'desc'    => _x( 'Offer adding shipments to a pickup while creating labels.', 'shipments', 'shiptastic-for-woocommerce' ),
-						'id'      => 'dispatch_label_pickup',
-						'type'    => 'shiptastic_toggle',
-						'default' => 'yes',
-						'value'   => wc_bool_to_string( $this->enable_dispatch_label_field() ),
-					),
-					array(
-						'title'             => _x( 'Default', 'shipments', 'shiptastic-for-woocommerce' ),
-						'desc'              => _x( 'Add shipments to a pickup by default while creating labels.', 'shipments', 'shiptastic-for-woocommerce' ),
-						'id'                => 'dispatch_label_pickup_default',
-						'type'              => 'shiptastic_toggle',
-						'default'           => 'no',
-						'value'             => wc_bool_to_string( $this->get_setting( 'dispatch_label_pickup_default', 'no' ) ),
-						'custom_attributes' => array( 'data-show_if_dispatch_label_pickup' => '' ),
-					),
-				)
-			);
-		}
-
-		$settings = array_merge(
-			$settings,
-			array(
-				array(
-					'title'   => _x( 'Close automatically', 'shipments', 'shiptastic-for-woocommerce' ),
-					'desc'    => _x( 'Close the day automatically and dispatch all shipments with labels which have not been dispatched yet.', 'shipments', 'shiptastic-for-woocommerce' ),
-					'id'      => 'dispatch_automation',
-					'type'    => 'shiptastic_toggle',
-					'default' => 'no',
-					'value'   => wc_bool_to_string( $this->enable_dispatch_automation() ),
-				),
-				array(
-					'title'             => _x( 'Time', 'shipments', 'shiptastic-for-woocommerce' ),
-					'desc_tip'          => _x( 'The day is closed within an hour after this time (store timezone).', 'shipments', 'shiptastic-for-woocommerce' ),
-					'id'                => 'dispatch_automation_time',
-					'type'              => 'time',
-					'default'           => '17:00',
-					'value'             => $this->get_dispatch_automation_time(),
-					'custom_attributes' => array( 'data-show_if_dispatch_automation' => '' ),
-				),
-			)
-		);
-
-		if ( $this->supports_pickups() ) {
 			$settings[] = array(
-				'title'             => _x( 'Schedule pickup', 'shipments', 'shiptastic-for-woocommerce' ),
-				'desc'              => _x( 'Schedule a pickup for the next available day while closing the day automatically (in case no pickup has been scheduled yet).', 'shipments', 'shiptastic-for-woocommerce' ),
-				'id'                => 'dispatch_automation_pickup',
-				'type'              => 'shiptastic_toggle',
-				'default'           => 'yes',
-				'value'             => wc_bool_to_string( $this->enable_dispatch_automation_pickup() ),
-				'custom_attributes' => array( 'data-show_if_dispatch_automation' => '' ),
+				'title'             => _x( 'Instructions', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc_tip'          => _x( 'Additional instructions for the driver.', 'shipments', 'shiptastic-for-woocommerce' ),
+				'type'              => 'text',
+				'id'                => 'handover_pickup_instructions',
+				'default'           => '',
+				'value'             => $this->get_handover_pickup_instructions(),
+				'custom_attributes' => array_merge( $booked_attrs, array( 'maxlength' => 100 ) ),
+			);
+
+			$settings[] = array(
+				'title'             => _x( 'Ready time', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc_tip'          => _x( 'The time from which the parcels are ready for the pickup (store timezone).', 'shipments', 'shiptastic-for-woocommerce' ),
+				'id'                => 'handover_ready_time',
+				'type'              => 'time',
+				'default'           => '09:00',
+				'value'             => $this->get_handover_ready_time(),
+				'custom_attributes' => $booked_attrs,
 			);
 		}
 
 		$settings[] = array(
-			'type' => 'sectionend',
-			'id'   => 'shipping_provider_dispatch_options',
+			'title'    => _x( 'Handover days', 'shipments', 'shiptastic-for-woocommerce' ),
+			'desc'     => _x( 'The days your parcels are handed over to the shipping provider, e.g. collected twice a week. Labels are bundled to the next handover day, open handovers of past days move to the next one.', 'shipments', 'shiptastic-for-woocommerce' ),
+			'desc_tip' => true,
+			'id'       => 'handover_weekdays',
+			'type'     => 'multiselect',
+			'options'  => $this->get_handover_weekday_options(),
+			'default'  => array_map( 'strval', $this->get_default_handover_weekdays() ),
+			'value'    => array_map( 'strval', $this->get_handover_weekdays() ),
+			'class'    => 'wc-enhanced-select',
 		);
 
-		return $settings;
+		$settings[] = array(
+			'title'    => _x( 'Close time', 'shipments', 'shiptastic-for-woocommerce' ),
+			'desc_tip' => _x( 'The latest time the parcels are handed over (store timezone). Labels created afterwards are handed over the next handover day.', 'shipments', 'shiptastic-for-woocommerce' ),
+			'id'       => 'handover_close_time',
+			'type'     => 'time',
+			'default'  => '18:00',
+			'value'    => $this->get_handover_close_time(),
+		);
+
+		if ( $this->supports_manifests() ) {
+			$settings[] = array(
+				'title'   => _x( 'Manifest', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc'    => _x( 'Create the manifest by default while closing a handover.', 'shipments', 'shiptastic-for-woocommerce' ) . ( 'day' === $this->get_manifest_scope() ? '<div class="wc-shiptastic-additional-desc">' . _x( 'The manifest covers all labels of your account created on the day of the handover.', 'shipments', 'shiptastic-for-woocommerce' ) . '</div>' : '' ),
+				'id'      => 'handover_manifest',
+				'type'    => 'shiptastic_toggle',
+				'default' => $this->get_default_handover_manifest(),
+				'value'   => wc_bool_to_string( $this->enable_handover_manifest() ),
+			);
+		}
+
+		$settings[] = array(
+			'title'   => _x( 'Close automatically', 'shipments', 'shiptastic-for-woocommerce' ),
+			'desc'    => ( $this->supports_manifests() ? _x( 'Close the handovers of the day at the close time (incl. the manifest, in case enabled).', 'shipments', 'shiptastic-for-woocommerce' ) : _x( 'Close the handovers of the day at the close time.', 'shipments', 'shiptastic-for-woocommerce' ) ) . '<div class="wc-shiptastic-additional-desc">' . _x( 'Recommended in case your parcels are collected at a fixed time. Otherwise close the handovers once handed over - open handovers move to the next handover day.', 'shipments', 'shiptastic-for-woocommerce' ) . '</div>',
+			'id'      => 'handover_automation',
+			'type'    => 'shiptastic_toggle',
+			'default' => $this->get_default_handover_automation(),
+			'value'   => wc_bool_to_string( $this->enable_handover_automation() ),
+		);
+
+		$settings[] = array(
+			'type' => 'sectionend',
+			'id'   => 'shipping_provider_handover_options',
+		);
+
+		return apply_filters( "{$this->get_general_hook_prefix()}handover_settings", $settings, $this );
 	}
 
 	protected function get_address_validation_settings() {
@@ -1694,11 +1881,11 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 			);
 		}
 
-		if ( $this->supports_dispatches() ) {
+		if ( $this->supports_handovers() ) {
 			$sections = array_merge(
 				$sections,
 				array(
-					'dispatch' => $this->get_dispatch_title(),
+					'handover' => _x( 'Handover', 'shipments', 'shiptastic-for-woocommerce' ),
 				)
 			);
 		}
@@ -1730,8 +1917,8 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 		if ( ! is_wp_error( $label_fields ) ) {
 			$label_fields = array_merge( $label_fields, $this->get_label_service_fields( $shipment ) );
 
-			if ( 'simple' === $shipment->get_type() && $this->supports_pickups() && $this->enable_dispatch_label_field() ) {
-				$label_fields = array_merge( $label_fields, $this->get_dispatch_label_fields( $shipment ) );
+			if ( 'simple' === $shipment->get_type() && $this->supports_pickups() && $this->supports_handovers() ) {
+				$label_fields = array_merge( $label_fields, $this->get_handover_label_fields( $shipment ) );
 			}
 
 			/**
@@ -1752,29 +1939,33 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 	}
 
 	/**
-	 * Label form field to add the shipment to the (next) scheduled pickup.
+	 * Label form field to book a pickup for the shipment's handover (booked method, no pickup booked yet).
 	 *
 	 * @param \Vendidero\Shiptastic\Shipment $shipment
 	 *
 	 * @return array
 	 */
-	protected function get_dispatch_label_fields( $shipment ) {
-		$dispatch = \Vendidero\Shiptastic\Dispatches\Helper::get_open_dispatch( $this, false );
+	protected function get_handover_label_fields( $shipment ) {
+		$method   = $this->get_handover_method();
+		$handover = \Vendidero\Shiptastic\Handovers\Helper::get_current_handover( $this, $shipment, false );
 
-		if ( $dispatch && $dispatch->has_pickup() && $dispatch->get_pickup_date() ) {
-			$desc = sprintf( _x( 'Add to the pickup scheduled for %s.', 'shipments', 'shiptastic-for-woocommerce' ), wc_format_datetime( $dispatch->get_pickup_date() ) );
-		} else {
-			$dates = $this->get_pickup_dates();
-			$desc  = empty( $dates ) ? _x( 'Schedule a pickup for this shipment.', 'shipments', 'shiptastic-for-woocommerce' ) : sprintf( _x( 'Schedule a pickup on %s (or add to an existing one).', 'shipments', 'shiptastic-for-woocommerce' ), wc_format_datetime( $dates[0] ) );
+		if ( $handover ) {
+			$method = $handover->get_method();
 		}
+
+		if ( 'booked' !== $method || ( $handover && $handover->has_pickup() ) ) {
+			return array();
+		}
+
+		$date = $handover ? $handover->get_date_handover() : $this->get_next_handover_date();
 
 		return array(
 			array(
-				'id'          => 'dispatch_pickup',
+				'id'          => 'handover_pickup',
 				'label'       => _x( 'Pickup', 'shipments', 'shiptastic-for-woocommerce' ),
-				'description' => $desc,
+				'description' => $date ? sprintf( _x( 'Book a pickup on %s.', 'shipments', 'shiptastic-for-woocommerce' ), wc_format_datetime( $date ) ) : _x( 'Book a pickup.', 'shipments', 'shiptastic-for-woocommerce' ),
 				'desc_tip'    => false,
-				'value'       => wc_bool_to_string( $this->get_setting( 'dispatch_label_pickup_default', 'no' ) ),
+				'value'       => wc_bool_to_string( $this->enable_handover_auto_booking() ),
 				'type'        => 'checkbox',
 			),
 		);

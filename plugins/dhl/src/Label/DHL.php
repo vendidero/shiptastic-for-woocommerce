@@ -342,7 +342,7 @@ class DHL extends Label {
 		);
 	}
 
-	public function get_filename( $file_type = '' ) {
+	public function get_filename( $file_type = '', $file_format = '' ) {
 		if ( 'default' === $file_type ) {
 			return $this->get_default_filename();
 		} elseif ( 'export' === $file_type ) {
@@ -350,7 +350,7 @@ class DHL extends Label {
 		} elseif ( 'inlay_return' === $file_type ) {
 			return $this->get_inlay_return_filename();
 		} else {
-			return parent::get_filename( $file_type );
+			return parent::get_filename( $file_type, $file_format );
 		}
 	}
 

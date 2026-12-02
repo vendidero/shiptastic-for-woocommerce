@@ -457,6 +457,7 @@ class Api {
 		$controller['wc/v3']['shipments']              = ShipmentsController::class;
 		$controller['wc/v3']['shiptastic-fulfillment'] = \Vendidero\Shiptastic\Rest\FulfillmentController::class;
 		$controller['wc/v3']['shiptastic-warehouses']  = \Vendidero\Shiptastic\Rest\WarehousesController::class;
+		$controller['wc/v3']['shiptastic-handovers']   = \Vendidero\Shiptastic\Rest\HandoversController::class;
 
 		return $controller;
 	}

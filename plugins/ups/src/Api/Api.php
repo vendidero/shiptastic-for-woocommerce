@@ -1081,6 +1081,245 @@ class Api extends REST {
 		}
 	}
 
+	/* ---------------------------------------------------------------------
+	 * Handovers: On-Call Pickups
+	 * ------------------------------------------------------------------- */
+
+	protected function get_pickup_api_version() {
+		return 'v2409';
+	}
+
+	/**
+	 * Schedule an On-Call Pickup for the shipments of a handover via the UPS Pickup API. UPS does not offer
+	 * updating a pickup: the pickup request is informational, the driver collects all parcels at the pickup address.
+	 *
+	 * @see https://developer.ups.com/tag/Pickup
+	 *
+	 * @param \Vendidero\Shiptastic\Handovers\Handover $handover
+	 *
+	 * @return array|ShipmentError prn
+	 */
+	public function schedule_pickup( $handover ) {
+		$request = $this->get_pickup_request( $handover );
+
+		if ( is_a( $request, '\Vendidero\Shiptastic\ShipmentError' ) ) {
+			return $request;
+		}
+
+		$response = $this->post( 'pickupcreation/' . $this->get_pickup_api_version() . '/pickup', array( 'PickupCreationRequest' => apply_filters( 'shiptastic_ups_pickup_creation_request', $request, $handover, $this ) ) );
+
+		if ( $response->is_error() ) {
+			return $response->get_error();
+		}
+
+		$body = (array) $response->get_body();
+
+		if ( empty( $body['PickupCreationResponse']['PRN'] ) ) {
+			return new ShipmentError( 'ups_pickup', _x( 'UPS did not return a pickup request number.', 'ups', 'shiptastic-integration-for-ups' ) );
+		}
+
+		return array(
+			'prn' => wc_clean( $body['PickupCreationResponse']['PRN'] ),
+		);
+	}
+
+	/**
+	 * @param \Vendidero\Shiptastic\Handovers\Handover $handover
+	 *
+	 * @return true|ShipmentError
+	 */
+	public function cancel_pickup( $handover ) {
+		$response = $this->delete( 'shipments/' . $this->get_pickup_api_version() . '/pickup/02', array(), array( 'Prn' => $handover->get_pickup_confirmation() ) );
+
+		if ( $response->is_error() ) {
+			return $response->get_error();
+		}
+
+		$body = (array) $response->get_body();
+
+		if ( isset( $body['PickupCancelResponse']['Response']['ResponseStatus']['Code'] ) && 1 === absint( $body['PickupCancelResponse']['Response']['ResponseStatus']['Code'] ) ) {
+			return true;
+		}
+
+		return new ShipmentError( 'ups_pickup', _x( 'There was an error while cancelling the pickup.', 'ups', 'shiptastic-integration-for-ups' ) );
+	}
+
+	/**
+	 * UPS rejects the whole pickup request in case a tracking number fails the check digit validation (e.g. the
+	 * placeholder numbers returned by the sandbox).
+	 *
+	 * @param string $tracking_number
+	 *
+	 * @return bool Whether the tracking number is a valid 1Z number.
+	 */
+	protected function is_valid_tracking_number( $tracking_number ) {
+		$tracking_number = strtoupper( (string) $tracking_number );
+
+		if ( ! preg_match( '/^1Z[0-9A-Z]{15}[0-9]$/', $tracking_number ) ) {
+			return false;
+		}
+
+		$sum = 0;
+
+		for ( $i = 2; $i < 17; $i++ ) {
+			$char  = $tracking_number[ $i ];
+			$value = ctype_digit( $char ) ? (int) $char : ( ord( $char ) - 63 ) % 10;
+			$sum  += ( 1 === $i % 2 ) ? $value * 2 : $value;
+		}
+
+		return ( ( 10 - $sum % 10 ) % 10 ) === (int) $tracking_number[17];
+	}
+
+	/**
+	 * @param \Vendidero\Shiptastic\Handovers\Handover $handover
+	 *
+	 * @return array|ShipmentError PickupCreationRequest
+	 */
+	protected function get_pickup_request( $handover ) {
+		$provider = $handover->get_shipping_provider_instance();
+		$sender   = wp_parse_args(
+			(array) $handover->get_address(),
+			array(
+				'first_name' => '',
+				'last_name'  => '',
+				'company'    => '',
+				'address_1'  => '',
+				'address_2'  => '',
+				'city'       => '',
+				'state'      => '',
+				'postcode'   => '',
+				'country'    => '',
+				'phone'      => '',
+			)
+		);
+
+		$phone = $this->format_phone_number( $sender['phone'] );
+
+		if ( empty( $phone ) ) {
+			return new ShipmentError( 'ups_pickup_phone', _x( 'UPS requires a phone number of the sender to schedule a pickup.', 'ups', 'shiptastic-integration-for-ups' ) );
+		}
+
+		$date         = $handover->get_date_handover() ? $handover->get_date_handover() : new \WC_DateTime( 'now', wp_timezone() );
+		$is_us        = 'US' === $sender['country'];
+		$weight_unit  = $is_us ? 'LBS' : 'KGS';
+		$max_weight   = $is_us ? 70 : 32;
+		$total_weight = 0.0;
+		$overweight   = false;
+		$pieces       = array();
+		$tracking     = array();
+		$full_name    = trim( $sender['first_name'] . ' ' . $sender['last_name'] );
+
+		foreach ( $handover->get_shipments() as $shipment ) {
+			$label        = $shipment->get_label();
+			$weight       = $label ? (float) $label->get_weight() : (float) wc_get_weight( (float) $shipment->get_total_weight(), 'kg', $shipment->get_weight_unit() );
+			$weight       = 'LBS' === $weight_unit ? wc_get_weight( $weight, 'lbs', 'kg' ) : $weight;
+			$service_code = $label ? str_pad( str_replace( 'ups_', '', $label->get_product_id() ), 3, '0', STR_PAD_LEFT ) : '011';
+			$destination  = $shipment->get_country();
+			$key          = $service_code . '_' . $destination;
+
+			$total_weight += $weight;
+
+			if ( $weight > $max_weight ) {
+				$overweight = true;
+			}
+
+			if ( ! isset( $pieces[ $key ] ) ) {
+				$pieces[ $key ] = array(
+					'ServiceCode'            => $service_code,
+					'Quantity'               => 0,
+					'DestinationCountryCode' => $destination,
+					'ContainerCode'          => '01',
+				);
+			}
+
+			++$pieces[ $key ]['Quantity'];
+
+			if ( $this->is_valid_tracking_number( $shipment->get_tracking_id() ) && count( $tracking ) < 30 ) {
+				$tracking[] = array( 'TrackingNumber' => $shipment->get_tracking_id() );
+			}
+		}
+
+		$pieces = array_values(
+			array_map(
+				function ( $piece ) {
+					$piece['Quantity'] = (string) min( 999, $piece['Quantity'] );
+
+					return $piece;
+				},
+				$pieces
+			)
+		);
+
+		$pickup_point = $provider && is_callable( array( $provider, 'get_pickup_point' ) ) ? $provider->get_pickup_point( $handover->get_pickup_location() ) : '';
+
+		$request = array(
+			'Request'                   => array(
+				'TransactionReference' => array(
+					'CustomerContext' => 'Handover ' . $handover->get_id(),
+				),
+			),
+			'RatePickupIndicator'       => 'N',
+			'Shipper'                   => array(
+				'Account' => array(
+					'AccountNumber'      => Package::get_account_number(),
+					'AccountCountryCode' => $sender['country'],
+				),
+			),
+			'PickupDateInfo'            => array(
+				'ReadyTime'  => str_replace( ':', '', $handover->get_pickup_ready_time() ),
+				'CloseTime'  => str_replace( ':', '', $handover->get_pickup_close_time() ),
+				'PickupDate' => $date->date_i18n( 'Ymd' ),
+			),
+			'PickupAddress'             => array(
+				'CompanyName'          => $this->limit_length( $sender['company'] ? $sender['company'] : $full_name, 27 ),
+				'ContactName'          => $this->limit_length( $full_name ? $full_name : $sender['company'], 22 ),
+				'AddressLine'          => array( $this->limit_length( trim( $sender['address_1'] . ' ' . $sender['address_2'] ), 73 ) ),
+				'City'                 => $this->limit_length( $sender['city'], 50 ),
+				'PostalCode'           => $this->limit_length( $sender['postcode'], 8 ),
+				'CountryCode'          => $sender['country'],
+				'ResidentialIndicator' => empty( $sender['company'] ) ? 'Y' : 'N',
+				'Phone'                => array(
+					'Number' => $this->limit_length( $phone, 25 ),
+				),
+			),
+			/**
+			 * Pick up the parcels at the sender address of the shipments which may differ from the address stored
+			 * within the UPS account profile (e.g. a warehouse).
+			 */
+			'AlternateAddressIndicator' => 'Y',
+			'PickupPiece'               => $pieces,
+			'TotalWeight'               => array(
+				'Weight'            => (string) max( 0.1, ceil( $total_weight * 10 ) / 10 ),
+				'UnitOfMeasurement' => $weight_unit,
+			),
+			'OverweightIndicator'       => $overweight ? 'Y' : 'N',
+			'PaymentMethod'             => '01',
+			'ShippingLabelsAvailable'   => 'Y',
+			'ReferenceNumber'           => $this->limit_length( 'Handover ' . $handover->get_id(), 35 ),
+		);
+
+		/**
+		 * The state is required for US, CA and VN only - WooCommerce uses custom codes for many other countries.
+		 */
+		if ( in_array( $sender['country'], array( 'US', 'CA', 'VN' ), true ) && ! empty( $sender['state'] ) ) {
+			$request['PickupAddress']['StateProvince'] = $this->limit_length( $sender['state'], 50 );
+		}
+
+		if ( ! empty( $pickup_point ) ) {
+			$request['PickupAddress']['PickupPoint'] = $this->limit_length( $pickup_point, 11 );
+		}
+
+		if ( ! empty( $tracking ) ) {
+			$request['TrackingData'] = $tracking;
+		}
+
+		if ( $instructions = $handover->get_pickup_instructions() ) {
+			$request['SpecialInstruction'] = $this->limit_length( $instructions, 57 );
+		}
+
+		return $request;
+	}
+
 	protected function get_timeout( $request_type = 'GET' ) {
 		return 'GET' === $request_type ? 30 : 100;
 	}

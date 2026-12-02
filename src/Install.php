@@ -867,26 +867,32 @@ CREATE TABLE {$wpdb->prefix}woocommerce_stc_packaging (
   packaging_inner_height decimal(20,2) unsigned NOT NULL DEFAULT 0,
   PRIMARY KEY  (packaging_id)
 ) $collate;
-CREATE TABLE {$wpdb->prefix}woocommerce_stc_dispatches (
-  dispatch_id bigint(20) unsigned NOT NULL auto_increment,
-  dispatch_shipping_provider varchar(191) NOT NULL DEFAULT '',
-  dispatch_status varchar(50) NOT NULL DEFAULT 'open',
-  dispatch_date_created datetime default NULL,
-  dispatch_date_created_gmt datetime default NULL,
-  dispatch_date datetime default NULL,
-  dispatch_date_gmt datetime default NULL,
-  PRIMARY KEY  (dispatch_id),
-  KEY dispatch_shipping_provider (dispatch_shipping_provider),
-  KEY dispatch_status (dispatch_status),
-  KEY dispatch_date (dispatch_date)
+CREATE TABLE {$wpdb->prefix}woocommerce_stc_handovers (
+  handover_id bigint(20) unsigned NOT NULL auto_increment,
+  handover_shipping_provider varchar(191) NOT NULL DEFAULT '',
+  handover_location varchar(191) NOT NULL DEFAULT '',
+  handover_address_key varchar(32) NOT NULL DEFAULT '',
+  handover_method varchar(50) NOT NULL DEFAULT 'regular',
+  handover_status varchar(50) NOT NULL DEFAULT 'open',
+  handover_date_created datetime default NULL,
+  handover_date_created_gmt datetime default NULL,
+  handover_date datetime default NULL,
+  handover_date_gmt datetime default NULL,
+  handover_date_closed datetime default NULL,
+  handover_date_closed_gmt datetime default NULL,
+  PRIMARY KEY  (handover_id),
+  KEY handover_shipping_provider (handover_shipping_provider),
+  KEY handover_status (handover_status),
+  KEY handover_address_key (handover_address_key),
+  KEY handover_date (handover_date)
 ) $collate;
-CREATE TABLE {$wpdb->prefix}woocommerce_stc_dispatchmeta (
+CREATE TABLE {$wpdb->prefix}woocommerce_stc_handovermeta (
   meta_id bigint(20) unsigned NOT NULL auto_increment,
-  stc_dispatch_id bigint(20) unsigned NOT NULL,
+  stc_handover_id bigint(20) unsigned NOT NULL,
   meta_key varchar(255) default NULL,
   meta_value longtext NULL,
   PRIMARY KEY  (meta_id),
-  KEY stc_dispatch_id (stc_dispatch_id),
+  KEY stc_handover_id (stc_handover_id),
   KEY meta_key (meta_key(32))
 ) $collate;
 CREATE TABLE {$wpdb->prefix}woocommerce_stc_packagingmeta (

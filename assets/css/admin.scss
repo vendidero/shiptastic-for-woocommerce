@@ -964,9 +964,17 @@ a.button.wc-stc-shipment-action-button {
   &.edit::after {
     content: "\f464";
   }
+
+  &.pickup::after {
+    content: "\f145";
+  }
+
+  &.print::after {
+    content: "\f193";
+  }
 }
 
-.woocommerce_page_wc-stc-shipments, .woocommerce_page_wc-stc-return-shipments {
+.woocommerce_page_wc-stc-shipments, .woocommerce_page_wc-stc-return-shipments, .woocommerce_page_wc-stc-handovers {
   .tablenav {
     .actions {
       overflow: visible;
@@ -3196,5 +3204,74 @@ table.wc-stc-shipping-providers {
       display: block;
       color: #1e1e1e;
     }
+  }
+}
+
+/**
+ * Handovers (Shipments > Handovers).
+ */
+.woocommerce_page_wc-stc-handovers {
+  .wp-list-table {
+    // Same header height as the shipments table (which gets it from its checkbox column).
+    thead th, tfoot th {
+      height: 40px;
+    }
+
+    tfoot th.sortable a, tfoot th.sorted a {
+      padding: 0;
+    }
+
+    .column-title {
+      width: 30ch;
+    }
+
+    .column-status, .column-shipments, .column-pickup, .column-manifest {
+      width: 14ch;
+    }
+
+    .handover-title-meta {
+      margin: 0;
+      font-weight: normal;
+      color: #999;
+      font-size: 12px;
+
+      &.handover-title-meta-warning {
+        color: #b32d2e;
+      }
+    }
+  }
+}
+
+.wc-stc-handover-modal-content {
+  .wc-backbone-modal-main article {
+    .form-field {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 1em;
+
+      > label:first-child:not(:only-child) {
+        flex: 0 0 140px;
+      }
+    }
+  }
+}
+
+.woocommerce_page_wc-stc-shipments .tablenav .wc-stc-handover-filter {
+  float: left;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  margin: 1px 6px 4px 1px;
+  padding: 0 8px;
+  border: 1px solid #8c8f94;
+  border-radius: 3px;
+  background: #fff;
+
+  .wc-stc-handover-filter-remove {
+    text-decoration: none;
+    font-size: 16px;
+    color: #b32d2e;
   }
 }

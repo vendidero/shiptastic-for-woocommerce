@@ -69,8 +69,9 @@ class Bootstrap {
 		$this->container->get( Tracking\Helper::class )::init();
 		Tracking\Migration::init();
 		\Vendidero\Shiptastic\Admin\ReviewNotice::init();
+		\Vendidero\Shiptastic\Admin\DismissibleNotices::init();
 		$this->container->get( Caches\Helper::class )::init();
-		$this->container->get( Dispatches\Helper::class )::init();
+		$this->container->get( Handovers\Helper::class )::init();
 		$this->container->get( AddressValidation\Helper::class )::init();
 
 		if ( Package::load_blocks() ) {
@@ -211,9 +212,9 @@ class Bootstrap {
 			}
 		);
 		$this->container->register(
-			Dispatches\Helper::class,
+			Handovers\Helper::class,
 			function ( $container ) {
-				return Dispatches\Helper::class;
+				return Handovers\Helper::class;
 			}
 		);
 		$this->container->register(

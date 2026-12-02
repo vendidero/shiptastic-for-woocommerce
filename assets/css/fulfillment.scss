@@ -45,6 +45,8 @@
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  // Full width backgrounds (e.g. the step header band) must not cause horizontal scrolling. clip keeps sticky working.
+  overflow-x: clip;
 
   &.is-busy {
     cursor: progress;
@@ -58,7 +60,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-  padding: 12px max(16px, calc((100% - 760px) / 2));
+  // Aligned with the content (.stc-main: max. 760px incl. 12px padding).
+  padding: 12px max(12px, calc((100% - 760px) / 2 + 12px));
   padding-top: calc(12px + env(safe-area-inset-top));
   border-bottom: 1px solid #f0f0f0;
   background: var(--stc-color-surface);
@@ -731,7 +734,8 @@ select.stc-input {
 
 /* Shipments overlay: full viewport, content centered with the app's max width. */
 .stc-sheet {
-  --stc-sheet-gutter: max(12px, calc((100% - 760px) / 2));
+  // Aligned with the content of the app (.stc-main: max. 760px incl. 12px padding).
+  --stc-sheet-gutter: max(12px, calc((100% - 760px) / 2 + 12px));
 
   position: fixed;
   inset: 0;
@@ -1007,11 +1011,41 @@ select.stc-input {
 
 /* Step navigation: summary + segmented progress, full list on demand (scales to many steps). */
 .stc-step-nav {
-  position: relative;
-  // Header area of the run (step title + progress), separated from the step's content below.
-  margin-bottom: 20px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--stc-color-border);
+  // Header band of the order: white like the page header (full width), sticky while scrolling the step's content.
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  margin: -16px -12px 24px;
+  padding: 4px 12px 14px;
+
+  // Full width background behind the band (the app clips the horizontal overflow).
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: -100vmax;
+    bottom: 0;
+    left: -100vmax;
+    z-index: -1;
+    border-bottom: 1px solid var(--stc-color-border);
+    background: var(--stc-color-surface);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .04);
+  }
+}
+
+.stc-step-nav-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  .stc-step-summary {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .stc-run-export[hidden] {
+    display: none;
+  }
 }
 
 .stc-step-summary {
@@ -1988,6 +2022,8 @@ option.is-unfit {
 }
 
 .stc-range-filter {
+  // Full width (within the filter grid): "from - to" fits on one row.
+  grid-column: 1 / -1;
   display: grid;
   gap: 6px;
   margin: 0;
@@ -2006,14 +2042,14 @@ option.is-unfit {
 
 .stc-range {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
 .stc-range-input {
   display: flex;
-  flex: 1 1 160px;
+  flex: 1 1 0;
+  min-width: 0;
   align-items: center;
   min-height: var(--stc-touch);
   overflow: hidden;
@@ -2087,9 +2123,7 @@ option.is-unfit {
 }
 
 .stc-run-export {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 8px;
+  flex-shrink: 0;
 }
 
 /* Action bar: steps running automatically once the current step is submitted. */
@@ -3112,4 +3146,136 @@ option.is-unfit {
   font-weight: 600;
   letter-spacing: .02em;
   text-transform: uppercase;
+}
+
+/* Handovers (overview): parcels handed over to a provider at an address on a day, booking pickups and closing. */
+.stc-badge.is-success {
+  background: #c6e1c6;
+  color: #2c4700;
+}
+
+.stc-handovers {
+  .stc-card.stc-handover {
+    flex-wrap: wrap;
+  }
+
+  .stc-handover-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 4px;
+    font-size: 13px;
+  }
+
+  > .stc-hint {
+    margin: 0 0 8px;
+  }
+}
+
+.stc-handover-sheet {
+  .stc-handover-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 12px;
+  }
+
+  .stc-card-title {
+    margin: 0;
+    font-weight: 600;
+  }
+}
+
+@media (max-width: 600px) {
+  .stc-handovers .stc-card.stc-handover .stc-card-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+/* Overview: tabs (workflows, queue, handovers, runs) with one panel each. */
+.stc-overview-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 16px;
+  border-bottom: 1px solid var(--stc-color-border);
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  .stc-overview-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--stc-touch);
+    margin-bottom: -1px;
+    padding: 0 14px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--stc-color-muted);
+    font: inherit;
+    font-size: 15px;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &[hidden] {
+      display: none;
+    }
+
+    &:hover {
+      color: var(--stc-color-text);
+    }
+
+    &.is-active {
+      border-bottom-color: var(--stc-color-primary);
+      color: var(--stc-color-text);
+      font-weight: 600;
+    }
+
+    .stc-count {
+      min-width: 20px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: #f0f0f0;
+      color: var(--stc-color-muted);
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 20px;
+      text-align: center;
+    }
+
+    &.is-active .stc-count {
+      background: var(--stc-color-primary);
+      color: #fff;
+    }
+  }
+}
+
+.stc-overview-panel {
+  &[hidden] {
+    display: none;
+  }
+}
+
+/* Actions of a panel (e.g. a new workflow, the queue's workflow filter, all handovers). */
+.stc-panel-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0 0 12px;
+
+  .stc-queue-filter {
+    max-width: 100%;
+  }
+}
+
+/* Workflow editor: placeholders as small as the hints and range placeholders (13px), typed values keep the input size
+   (16px, avoiding the iOS zoom on focus). */
+.stc-workflow-sheet .stc-input::placeholder {
+  font-size: 13px;
 }

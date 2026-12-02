@@ -220,10 +220,31 @@ class Queue {
 			return '1=0';
 		}
 
+		/**
+		 * Results of renamed actions count for their successor (like Runner::get_log()), otherwise items done with the
+		 * former action would be claimed again and again (and completed right away).
+		 */
+		$renamed = array_intersect( self::get_renamed_actions(), $actions );
+		$logged  = array_values( array_unique( array_merge( $actions, array_keys( $renamed ) ) ) );
+		$action  = 'steps.step_action';
+
+		foreach ( $renamed as $former => $successor ) {
+			$action = $wpdb->prepare( "( CASE WHEN steps.step_action = %s THEN %s ELSE {$action} END )", $former, $successor ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		}
+
 		return $wpdb->prepare(
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.NotPrepared
-			"( SELECT COUNT( DISTINCT steps.step_action ) FROM {$wpdb->stc_fulfillment_steps} AS steps WHERE steps.step_queue_id = {$table}.queue_id AND steps.step_shipment_id = 0 AND steps.step_status = 'done' AND steps.step_action IN (" . implode( ',', array_fill( 0, count( $actions ), '%s' ) ) . ') ) < %d',
-			array_merge( $actions, array( count( $actions ) ) )
+			"( SELECT COUNT( DISTINCT {$action} ) FROM {$wpdb->stc_fulfillment_steps} AS steps WHERE steps.step_queue_id = {$table}.queue_id AND steps.step_shipment_id = 0 AND steps.step_status = 'done' AND steps.step_action IN (" . implode( ',', array_fill( 0, count( $logged ), '%s' ) ) . ') ) < %d',
+			array_merge( $logged, array( count( $actions ) ) )
+		);
+	}
+
+	/**
+	 * @return array former action => successor, e.g. mark_ready became update_shipment_status.
+	 */
+	public static function get_renamed_actions() {
+		return array(
+			'mark_ready' => 'update_shipment_status',
 		);
 	}
 
