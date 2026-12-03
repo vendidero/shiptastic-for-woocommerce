@@ -18,6 +18,19 @@ const WEDGE_MAX_INTERVAL = 50;
 const WEDGE_MIN_LENGTH = 3;
 let wedge = { code: '', last: 0 };
 
+/**
+ * Codes are compared case-insensitively, numeric codes without leading zeros: scanners send a UPC-A (12 digits) as
+ * EAN-13 with a leading 0.
+ *
+ * @param {string} code
+ * @return {string}
+ */
+const normalizeCode = ( code ) => {
+    const value = String( code || '' ).trim().toLowerCase();
+
+    return /^\d+$/.test( value ) ? value.replace( /^0+(?=\d)/, '' ) : value;
+};
+
 const isEditable = ( element ) => !! element && ( element.isContentEditable || [ 'INPUT', 'TEXTAREA', 'SELECT' ].includes( element.tagName ) );
 
 // Haptic feedback (devices supporting it, e.g. Android scanners/phones).
@@ -40,6 +53,11 @@ const { state, actions, callbacks } = store( NAMESPACE, {
             get isItemScanned() {
                 const { item } = getContext();
                 return state.checklist.scanned === String( item.id );
+            },
+            // Items matching an ambiguous scan (several items share the code): the user picks the right one.
+            get isItemAmbiguous() {
+                const { item } = getContext();
+                return ( state.checklist.ambiguous || [] ).includes( String( item.id ) );
             },
             get isItemComplete() {
                 const { item } = getContext();
@@ -91,6 +109,7 @@ const { state, actions, callbacks } = store( NAMESPACE, {
     actions: {
         checklist: {
             set( item, quantity ) {
+                state.checklist.ambiguous = [];
                 state.form.counted = { ...state.form.counted, [ item.id ]: Math.max( 0, Math.min( item.quantity, quantity ) ) };
             },
             increment() {
@@ -115,19 +134,31 @@ const { state, actions, callbacks } = store( NAMESPACE, {
              * @param {string} scanned
              */
             scan( scanned ) {
-                const code = String( scanned || '' ).trim().toLowerCase();
+                const code = normalizeCode( scanned );
                 const i18n = getConfig( NAMESPACE ).i18n;
 
                 if ( ! code ) {
                     return;
                 }
 
-                const matches = ( state.view.items || [] ).filter( ( item ) => [ item.sku, item.gtin ].filter( Boolean ).map( ( value ) => String( value ).toLowerCase() ).includes( code ) );
-                const item = matches.find( ( candidate ) => ( state.form.counted[ candidate.id ] || 0 ) < candidate.quantity ) || matches[ 0 ];
+                const matches = ( state.view.items || [] ).filter( ( item ) => [ item.sku, item.gtin ].filter( Boolean ).map( normalizeCode ).includes( code ) );
+                const open = matches.filter( ( candidate ) => ( state.form.counted[ candidate.id ] || 0 ) < candidate.quantity );
+                const item = open[ 0 ] || matches[ 0 ];
 
                 if ( ! item ) {
                     vibrate( [ 80, 40, 80 ] );
-                    actions.notify( i18n.unknownCode, 'error', 3000 );
+                    actions.notify( i18n.unknownCode.replace( '%s', String( scanned ).trim() ), 'error', 3000 );
+                    return;
+                }
+
+                /*
+                 * Several open items share the code (e.g. variations inheriting the parent's SKU, inner boxes of a
+                 * product): counting the first one could verify the wrong item. The user picks the item instead.
+                 */
+                if ( open.length > 1 ) {
+                    vibrate( [ 80, 40, 80 ] );
+                    actions.notify( i18n.ambiguousCode.replace( '%s', open.map( ( candidate ) => candidate.name ).join( ', ' ) ), 'error', 5000 );
+                    state.checklist.ambiguous = open.map( ( candidate ) => String( candidate.id ) );
                     return;
                 }
 

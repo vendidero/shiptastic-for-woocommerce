@@ -6,6 +6,7 @@ use Vendidero\Shiptastic\BulkFulfillments\Queue;
 use Vendidero\Shiptastic\BulkFulfillments\QueueSync;
 use Vendidero\Shiptastic\BulkFulfillments\Run;
 use Vendidero\Shiptastic\BulkFulfillments\RunExport;
+use Vendidero\Shiptastic\BulkFulfillments\RunItems;
 use Vendidero\Shiptastic\BulkFulfillments\Runner;
 use Vendidero\Shiptastic\BulkFulfillments\ShipmentLayout;
 use Vendidero\Shiptastic\BulkFulfillments\StepLog;
@@ -758,5 +759,168 @@ class FulfillmentRunnerTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTe
 		remove_filter( 'woocommerce_shiptastic_fulfillment_can_edit_shipment', '__return_false' );
 
 		$this->assertEquals( 'Hamburg', wc_stc_get_shipment( $shipment->get_id() )->get_city() );
+	}
+
+	/**
+	 * Orders cancelled (refunded, deleted, ...) while locked: no further steps run (e.g. no label is bought), the item
+	 * leaves the queue.
+	 */
+	public function test_cancelled_order_stops_execution() {
+		$order    = $this->create_order( 1 );
+		$workflow = $this->create_workflow( array( 'test_label' ) );
+		$item     = current( Queue::claim( $workflow, array( 'user_id' => 1 ) ) );
+		$token    = $item->get_lock_token();
+
+		$order->update_status( 'cancelled' );
+
+		$result = Runner::execute( $item->get_id(), $workflow, $token );
+
+		$this->assertEquals( 'error', $result['status'] );
+		$this->assertEquals( 'order_not_eligible', $result['code'] );
+		$this->assertStringContainsString( 'Cancelled', $result['message'] );
+		$this->assertEquals( 0, Test_Fulfillment_Label_Action::$runs );
+		$this->assertEquals( 'removed', Queue::get( $item->get_id() )->get_status() );
+
+		// Statuses set by the workflow itself keep the item going.
+		$order    = $this->create_order( 1 );
+		$workflow = $this->create_workflow(
+			array(
+				array(
+					'action'   => 'update_order_status',
+					'settings' => array(
+						'status' => 'on-hold',
+						'phase'  => 'item',
+					),
+				),
+				'test_label',
+			)
+		);
+		$item     = current( Queue::claim( $workflow, array( 'user_id' => 1 ) ) );
+		$result   = Runner::execute( $item->get_id(), $workflow, $item->get_lock_token() );
+
+		$this->assertEquals( 'completed', $result['status'] );
+		$this->assertEquals( 'on-hold', wc_get_order( $order->get_id() )->get_status() );
+		$this->assertEquals( 1, Test_Fulfillment_Label_Action::$runs );
+	}
+
+	/**
+	 * Orders with several packages: the order status is only updated with the last package, otherwise the remaining
+	 * packages would leave the queue.
+	 */
+	public function test_order_status_waits_for_other_packages() {
+		global $wpdb;
+
+		$order = $this->create_order( 1 );
+
+		// Another package of the order (e.g. from another warehouse), still open.
+		$wpdb->insert(
+			$wpdb->stc_fulfillment_queue,
+			array(
+				'queue_order_id'          => $order->get_id(),
+				'queue_package_key'       => 'other-package',
+				'queue_location'          => 'other',
+				'queue_status'            => 'pending',
+				'queue_item_count'        => 1,
+				'queue_date_queued_gmt'   => gmdate( 'Y-m-d H:i:s', time() + 3600 ),
+				'queue_date_modified_gmt' => gmdate( 'Y-m-d H:i:s' ),
+			)
+		);
+		$other_id = $wpdb->insert_id;
+
+		$workflow = $this->create_workflow( array( 'update_order_status' ) );
+		$item     = current( Queue::claim( $workflow, array( 'user_id' => 1, 'limit' => 1 ) ) );
+
+		$this->assertNotEquals( $other_id, $item->get_id() );
+
+		$result = Runner::execute( $item->get_id(), $workflow, $item->get_lock_token() );
+
+		$this->assertEquals( 'completed', $result['status'] );
+		$this->assertEquals( 'processing', wc_get_order( $order->get_id() )->get_status() );
+
+		$entry = current( wp_list_filter( StepLog::get_entries( $item->get_id() ), array( 'action' => 'update_order_status' ) ) );
+		$this->assertTrue( $entry['data']['deferred'] );
+
+		// The other package was fulfilled: the order status is updated.
+		$wpdb->update( $wpdb->stc_fulfillment_queue, array( 'queue_status' => 'done' ), array( 'queue_id' => $other_id ) );
+		$order = $this->create_order( 1 );
+		$item  = current( Queue::get_by_order( $order->get_id() ) );
+		$item  = current( Queue::claim( $workflow, array( 'user_id' => 1, 'limit' => 1 ) ) );
+		Runner::execute( $item->get_id(), $workflow, $item->get_lock_token() );
+
+		$this->assertEquals( 'completed', wc_get_order( $item->get_order_id() )->get_status() );
+	}
+
+	/**
+	 * Shipments added after the workflow finished (e.g. created within the admin for units left out on a short pick)
+	 * reopen the shipment scope steps, so the workflow processes them too.
+	 */
+	public function test_shipments_added_later_are_processed() {
+		$order         = $this->create_order( 2 );
+		$order_item_id = $this->get_item_id( $order );
+		$workflow      = $this->create_workflow( array( 'pick', 'pack' ) );
+		$item          = current( Queue::claim( $workflow, array( 'user_id' => 1 ) ) );
+		$token         = $item->get_lock_token();
+
+		Runner::execute( $item->get_id(), $workflow, $token );
+		$shipment_id = current( array_keys( Runner::get_package_shipments( $item ) ) );
+
+		// Short pick: one unit is left out of the shipment.
+		ShipmentLayout::apply(
+			$item,
+			array(
+				array(
+					'id'    => $shipment_id,
+					'items' => array( $order_item_id => 1 ),
+				),
+			)
+		);
+
+		Runner::execute( $item->get_id(), $workflow, $token, array( 'step' => 'pick', 'data' => array( 'picked' => array( $order_item_id => 1 ) ) ) );
+		$result = Runner::execute( $item->get_id(), $workflow, $token, array( 'step' => 'pack:' . $shipment_id, 'data' => array( 'packed' => array( $order_item_id => 1 ) ) ) );
+		$this->assertEquals( 'completed', $result['status'] );
+		$this->assertEmpty( Queue::claim( $workflow, array( 'user_id' => 1 ) ) );
+
+		// The admin creates a shipment for the remaining unit (the first one has not shipped yet).
+		$shipment = wc_stc_create_shipment( wc_stc_get_shipment_order( $order->get_id() ), array( 'items' => array( $order_item_id => 1 ) ) );
+		$this->assertNotWPError( $shipment );
+		QueueSync::sync_order( $order->get_id() );
+
+		$item = current( Queue::claim( $workflow, array( 'user_id' => 1 ) ) );
+		$this->assertNotEmpty( $item );
+
+		$result = Runner::execute( $item->get_id(), $workflow, $item->get_lock_token() );
+		$this->assertEquals( 'pack:' . $shipment->get_id(), $result['step']->get_key() );
+	}
+
+	/**
+	 * Steps of actions not available (e.g. of an inactive extension) are skipped: done orders must not be claimed
+	 * (and completed right away) over and over again.
+	 */
+	public function test_unavailable_action_does_not_keep_orders_claimable() {
+		$this->create_order( 1 );
+		$workflow = $this->create_workflow( array( 'create_shipments', 'not_available_action' ) );
+
+		$this->assertContains( 'not_available_action', wp_list_pluck( $workflow->get_steps(), 'action' ) );
+		$this->assertEquals( array( 'create_shipments' ), $workflow->get_item_actions() );
+
+		$item   = current( Queue::claim( $workflow, array( 'user_id' => 1 ) ) );
+		$result = Runner::execute( $item->get_id(), $workflow, $item->get_lock_token() );
+
+		$this->assertEquals( 'completed', $result['status'] );
+		$this->assertEquals( array(), Queue::claim( $workflow, array( 'user_id' => 1 ) ) );
+	}
+
+	/**
+	 * Orders claimed again within a run (e.g. put back before) count once for the run's total.
+	 */
+	public function test_run_items_count_new() {
+		$this->assertEquals( 2, RunItems::count_new( 4711, array( 1, 2, 2 ) ) );
+
+		RunItems::add_batch( 4711, array( 1, 2 ) );
+
+		$this->assertEquals( 0, RunItems::count_new( 4711, array( 1, 2 ) ) );
+		$this->assertEquals( 1, RunItems::count_new( 4711, array( 2, 3 ) ) );
+
+		RunItems::delete_for_run( 4711 );
 	}
 }

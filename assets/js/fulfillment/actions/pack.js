@@ -50,6 +50,9 @@ function needsChoice( view ) {
     return state.packaging.length > 0 && ( view.items || [] ).length > 0 && ! packResult( view ).suggestion;
 }
 
+// Last keyboard use within the packaging select (see actions.pack.setPackaging()).
+let packagingKeyTime = 0;
+
 const { state, callbacks } = store( NAMESPACE, {
     state: {
         pack: {
@@ -105,6 +108,18 @@ const { state, callbacks } = store( NAMESPACE, {
                 state.form.packagingSuggested = false;
                 state.form.packagingNotice = '';
                 syncLayoutPackaging( state.view.shipmentId, state.form.packaging_id );
+
+                /*
+                 * Chosen by pointer/touch: leave the select, otherwise the next scan of a hand scanner (keyboard wedge)
+                 * would type into it (selecting another packaging) instead of counting the item. Keyboard users keep
+                 * the focus (arrow keys change the value).
+                 */
+                if ( Date.now() - packagingKeyTime > 500 && event.target && event.target.blur ) {
+                    event.target.blur();
+                }
+            },
+            onPackagingKeydown() {
+                packagingKeyTime = Date.now();
             },
         },
     },

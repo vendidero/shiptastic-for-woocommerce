@@ -21,6 +21,100 @@ class Runner {
 	const MAX_STEPS_PER_CALL = 50;
 
 	/**
+	 * Whether the item's order still needs fulfillment: it must exist and have an eligible status, e.g. it must not
+	 * have been cancelled or refunded while it was locked. Statuses set by the workflow itself (update order status
+	 * step) keep the item going.
+	 *
+	 * @param QueueItem $item
+	 *
+	 * @return true|\WP_Error
+	 */
+	public static function check_order( $item ) {
+		$order = wc_get_order( $item->get_order_id() );
+
+		if ( ! $order ) {
+			/* translators: %s order id */
+			return new \WP_Error( 'order_not_eligible', sprintf( _x( 'Order #%s no longer exists and has been removed from the queue.', 'shipments', 'shiptastic-for-woocommerce' ), $item->get_order_id() ), array( 'status' => 409 ) );
+		}
+
+		if ( $order->has_status( QueueSync::get_eligible_statuses() ) || in_array( 'update_order_status', StepLog::get_done_actions( $item->get_id() ), true ) ) {
+			return true;
+		}
+
+		return new \WP_Error(
+			'order_not_eligible',
+			/* translators: 1: order number 2: order status */
+			sprintf( _x( 'Order #%1$s no longer needs fulfillment (status: %2$s) and has been removed from the queue.', 'shipments', 'shiptastic-for-woocommerce' ), $order->get_order_number(), wc_get_order_status_name( $order->get_status() ) ),
+			array( 'status' => 409 )
+		);
+	}
+
+	/**
+	 * Releases an item whose order no longer needs fulfillment (see check_order()): the sync removes it from the
+	 * queue. The run counts it as put back.
+	 *
+	 * @param QueueItem $item
+	 * @param string $token
+	 * @param Run|null $run
+	 */
+	protected static function release_ineligible( $item, $token, $run = null ) {
+		if ( true !== Queue::release( $item->get_id(), $token ) ) {
+			return;
+		}
+
+		if ( $run ) {
+			if ( $run->is_interactive() ) {
+				Run::update( $run->get_id(), array( 'increment' => array( 'processed', 'released' ) ) );
+			}
+
+			RunItems::set_status( $run->get_id(), $item->get_id(), 'released' );
+		}
+	}
+
+	/**
+	 * Checks the items locked with a token (e.g. prefetched orders of a run) and releases the ones whose order no
+	 * longer needs fulfillment, e.g. cancelled while waiting within the run. Items being processed by another
+	 * request right now are skipped (checked before their next step anyway).
+	 *
+	 * @param string $token
+	 * @param int[] $ids Limit the check to these items.
+	 *
+	 * @return array[] Released items: id and message.
+	 */
+	public static function release_ineligible_items( $token, $ids = array() ) {
+		$released = array();
+		$ids      = array_filter( array_map( 'absint', (array) $ids ) );
+		$run      = false;
+
+		foreach ( Queue::get_by_token( $token ) as $item ) {
+			if ( ! empty( $ids ) && ! in_array( $item->get_id(), $ids, true ) ) {
+				continue;
+			}
+
+			if ( ! Queue::lock_mutex( $item->get_id() ) ) {
+				continue;
+			}
+
+			$result = self::check_order( $item );
+
+			if ( ! is_wp_error( $result ) ) {
+				continue;
+			}
+
+			$run = false === $run ? Run::get_by_lock_token( $token ) : $run;
+
+			self::release_ineligible( $item, $token, $run );
+
+			$released[] = array(
+				'id'      => $item->get_id(),
+				'message' => $result->get_error_message(),
+			);
+		}
+
+		return $released;
+	}
+
+	/**
 	 * @param QueueItem $item
 	 *
 	 * @return \Vendidero\Shiptastic\SimpleShipment[] Unshipped shipments of the item's package.
@@ -322,6 +416,14 @@ class Runner {
 		$item = Queue::get( $queue_id );
 		self::refresh_order_cache( $item->get_order_id() );
 
+		$eligible = self::check_order( $item );
+
+		if ( is_wp_error( $eligible ) ) {
+			self::release_ineligible( $item, $token, '' !== (string) $token ? Run::get_by_lock_token( $token ) : null );
+
+			return StepResult::from_wp_error( $eligible );
+		}
+
 		$step_result = $action->run( new StepContext( $item, $workflow, $step, $source, $token ) );
 
 		return self::record_result( $item, $workflow, $step, $step_result, $token );
@@ -434,6 +536,21 @@ class Runner {
 
 			$result['version'] = $item->get_version();
 
+			// The order was cancelled, refunded, deleted etc. meanwhile: no further steps (e.g. no label is bought).
+			$eligible = self::check_order( $item );
+
+			if ( is_wp_error( $eligible ) ) {
+				self::release_ineligible( $item, $token, $run );
+
+				return array_merge(
+					$result,
+					array(
+						'message' => $eligible->get_error_message(),
+						'code'    => $eligible->get_error_code(),
+					)
+				);
+			}
+
 			// The steps starting the item's batch (e.g. a picking list) failed: retry or skip them first.
 			if ( $run && ( $blocking = RunSteps::get_blocking( $run, $queue_id ) ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.Found, Squiz.PHP.DisallowMultipleAssignments.FoundInControlStructure
 				return array_merge(
@@ -448,15 +565,19 @@ class Runner {
 			$step = self::get_next_step( $item, $workflow );
 
 			if ( ! $step ) {
-				Queue::release( $queue_id, $token );
+				/**
+				 * Count the order only for the call actually releasing it: repeated or concurrent calls (e.g. retries
+				 * of the app) find the item released already and must not count it once more.
+				 */
+				$released = true === Queue::release( $queue_id, $token );
 
-				// Interactive runs count their orders here (automation runs within RunProcessor).
-				if ( $run && $run->is_interactive() ) {
-					Run::update( $run->get_id(), array( 'increment' => array( 'processed', 'succeeded' ) ) );
-				}
+				if ( $released && $run ) {
+					// Interactive runs count their orders here (automation runs within RunProcessor).
+					if ( $run->is_interactive() ) {
+						Run::update( $run->get_id(), array( 'increment' => array( 'processed', 'succeeded' ) ) );
+					}
 
-				// Steps at the end of the run cover the orders completed within it.
-				if ( $run ) {
+					// Steps at the end of the run cover the orders completed within it.
 					RunItems::set_status( $run->get_id(), $queue_id, 'completed' );
 				}
 
@@ -649,6 +770,12 @@ class Runner {
 
 		if ( ! $step || ! $step->is_done || 'interactive' !== $step->mode ) {
 			return new \WP_Error( 'step_not_reopenable', _x( 'This step cannot be reopened.', 'shipments', 'shiptastic-for-woocommerce' ), array( 'status' => 400 ) );
+		}
+
+		// Packing a shipment again after its label was bought would change the packaging/weight the label is based on.
+		if ( 'pack' === $step->action && $step->shipment_id && ( $shipment = wc_stc_get_shipment( $step->shipment_id ) ) && $shipment->has_label() ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.Found, Squiz.PHP.DisallowMultipleAssignments.FoundInControlStructure
+			/* translators: %s shipment id */
+			return new \WP_Error( 'step_not_reopenable', sprintf( _x( 'Shipment #%s has a label already. Delete the label first to pack it again.', 'shipments', 'shiptastic-for-woocommerce' ), $shipment->get_id() ), array( 'status' => 400 ) );
 		}
 
 		$log = self::get_log( $item );

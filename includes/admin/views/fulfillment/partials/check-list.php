@@ -18,7 +18,7 @@ $scan_id = 'stc-scan-' . wp_unique_id();
 </div>
 <ul class="stc-item-list">
 	<template data-wp-each--item="state.view.items" data-wp-each-key="context.item.id">
-		<li class="stc-item is-swipeable" data-stc-swipe data-wp-on--stcswipe="actions.checklist.onSwipe" data-wp-class--is-complete="state.checklist.isItemComplete" data-wp-class--is-missing="state.checklist.isItemMissing" data-wp-class--is-scanned="state.checklist.isItemScanned">
+		<li class="stc-item is-swipeable" data-stc-swipe data-wp-on--stcswipe="actions.checklist.onSwipe" data-wp-class--is-complete="state.checklist.isItemComplete" data-wp-class--is-missing="state.checklist.isItemMissing" data-wp-class--is-scanned="state.checklist.isItemScanned" data-wp-class--is-ambiguous="state.checklist.isItemAmbiguous">
 			<span class="stc-location" data-wp-bind--hidden="!context.item.location" data-wp-text="context.item.location"></span>
 			<div class="stc-item-body">
 				<span class="stc-item-warehouse" data-wp-bind--hidden="!context.item.warehouse_title" data-wp-text="context.item.warehouse_title"></span>

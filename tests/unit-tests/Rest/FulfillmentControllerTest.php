@@ -678,6 +678,45 @@ class FulfillmentControllerTest extends \Vendidero\Shiptastic\Tests\Framework\Un
 		$this->assertEquals( 409, $this->request( 'POST', '/queue/' . $item['id'] . '/run', array( 'token' => $claim['token'] ) )->get_status() );
 	}
 
+	/**
+	 * Orders cancelled while waiting within a run (e.g. prefetched) are released by the heartbeat.
+	 */
+	public function test_heartbeat_releases_cancelled_orders() {
+		$first  = $this->create_order();
+		$second = $this->create_order();
+		$workflow = $this->create_workflow();
+		wp_set_current_user( $this->picker );
+
+		$claim = $this->request( 'POST', '/workflows/' . $workflow->get_id() . '/claim', array( 'run' => false ) )->get_data();
+		$ids   = wp_list_pluck( $claim['items'], 'id', 'order_id' );
+
+		$this->assertCount( 2, $ids );
+
+		$second->update_status( 'cancelled' );
+
+		// Limited to other items: nothing is released.
+		$data = $this->request(
+			'POST',
+			'/queue/heartbeat',
+			array(
+				'token' => $claim['token'],
+				'ids'   => array( $ids[ $first->get_id() ] ),
+			)
+		)->get_data();
+
+		$this->assertEmpty( $data['released'] );
+		$this->assertEquals( 2, $data['extended'] );
+
+		$data = $this->request( 'POST', '/queue/heartbeat', array( 'token' => $claim['token'] ) )->get_data();
+
+		$this->assertCount( 1, $data['released'] );
+		$this->assertEquals( $ids[ $second->get_id() ], $data['released'][0]['id'] );
+		$this->assertStringContainsString( 'no longer needs fulfillment', $data['released'][0]['message'] );
+		$this->assertEquals( 1, $data['extended'] );
+		$this->assertEquals( 'removed', Queue::get( $ids[ $second->get_id() ] )->get_status() );
+		$this->assertEquals( 'locked', Queue::get( $ids[ $first->get_id() ] )->get_status() );
+	}
+
 	public function test_heartbeat_release_skip_reset() {
 		$this->create_order();
 		$workflow = $this->create_workflow();
@@ -908,5 +947,56 @@ class FulfillmentControllerTest extends \Vendidero\Shiptastic\Tests\Framework\Un
 		$ended = $this->request( 'POST', '/runs/' . $empty['id'] . '/finish' )->get_data();
 		$this->assertEquals( 2, $ended['released'] );
 		$this->assertEquals( array( $run['id'] ), wp_list_pluck( $this->request( 'GET', '/runs', array( 'source' => 'all', 'finished' => true ) )->get_data(), 'id' ) );
+	}
+
+	/**
+	 * Countries for the order details: available to pickers (core's endpoint requires manage_woocommerce).
+	 */
+	public function test_countries_for_pickers() {
+		wp_set_current_user( $this->picker );
+
+		$response = $this->request( 'GET', '/countries' );
+		$this->assertEquals( 200, $response->get_status() );
+
+		$countries = array_column( $response->get_data(), null, 'code' );
+		$this->assertArrayHasKey( 'DE', $countries );
+		$this->assertContains( 'CA', wp_list_pluck( $countries['US']['states'], 'code' ) );
+
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertEquals( 403, $this->request( 'GET', '/countries' )->get_status() );
+	}
+
+	/**
+	 * Only one request at a time processes an order (e.g. a slow label request and its retry): others are rejected
+	 * without processing (503, the app retries).
+	 */
+	public function test_concurrent_requests_are_rejected() {
+		global $wpdb;
+
+		$this->create_order( 1 );
+		$workflow = $this->create_workflow();
+		wp_set_current_user( $this->picker );
+
+		$claim = $this->request( 'POST', '/workflows/' . $workflow->get_id() . '/claim' )->get_data();
+		$item  = $claim['items'][0];
+
+		// Another request (database connection) works on the order.
+		$other = mysqli_init();
+		$host  = explode( ':', DB_HOST );
+		$other->real_connect( $host[0], DB_USER, DB_PASSWORD, DB_NAME, isset( $host[1] ) && is_numeric( $host[1] ) ? (int) $host[1] : null );
+		$name = $wpdb->prefix . 'stc_fulfillment_queue_' . $item['id'];
+		$this->assertEquals( '1', (string) $other->query( "SELECT GET_LOCK( '" . $other->real_escape_string( $name ) . "', 0 )" )->fetch_row()[0] );
+
+		$response = $this->request( 'POST', '/queue/' . $item['id'] . '/run', array( 'token' => $claim['token'] ) );
+		$this->assertEquals( 503, $response->get_status() );
+		$this->assertEquals( 'queue_item_busy', $response->get_data()['code'] );
+
+		$other->query( "SELECT RELEASE_LOCK( '" . $other->real_escape_string( $name ) . "' )" );
+		$other->close();
+
+		$this->assertEquals( 200, $this->request( 'POST', '/queue/' . $item['id'] . '/run', array( 'token' => $claim['token'] ) )->get_status() );
+
+		// The mutex is released after each request.
+		$this->assertEquals( 200, $this->request( 'POST', '/queue/' . $item['id'] . '/run', array( 'token' => $claim['token'] ) )->get_status() );
 	}
 }

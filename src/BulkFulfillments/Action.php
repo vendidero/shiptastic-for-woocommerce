@@ -124,7 +124,9 @@ abstract class Action {
 	/**
 	 * Settings fields used by the workflow editor, keyed by setting name: type (select, multiselect, checkbox, number,
 	 * text), label, default, options. Multiselects (value: list of option values, empty = all options) are presented like
-	 * the list filters of the workflow and support the texts all_label, add_label and empty_label.
+	 * the list filters of the workflow and support the texts all_label, add_label and empty_label. show_if shows a setting
+	 * only in case other settings of the step have certain values: setting name => value (or a list of values), e.g.
+	 * array( 'close' => true ).
 	 *
 	 * @return array
 	 */

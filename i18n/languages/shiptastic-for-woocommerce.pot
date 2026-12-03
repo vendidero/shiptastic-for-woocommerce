@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-01T13:08:03+00:00\n"
+"POT-Creation-Date: 2026-12-02T15:22:24+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 
@@ -42,7 +42,7 @@ msgstr ""
 #: includes/admin/views/fulfillment/actions/create-label.php:15
 #: includes/admin/views/fulfillment/actions/create-shipping-documents.php:15
 #: includes/admin/views/fulfillment/actions/pack.php:21
-#: includes/admin/views/fulfillment/app.php:289
+#: includes/admin/views/fulfillment/app.php:318
 msgctxt "shipments"
 msgid "Edit shipments"
 msgstr ""
@@ -53,7 +53,7 @@ msgid "The label has already been created."
 msgstr ""
 
 #: includes/admin/views/fulfillment/actions/create-label.php:24
-#: includes/admin/views/fulfillment/app.php:55
+#: includes/admin/views/fulfillment/app.php:63
 msgctxt "shipments"
 msgid "Print label"
 msgstr ""
@@ -79,14 +79,14 @@ msgid "Use default settings"
 msgstr ""
 
 #: includes/admin/views/fulfillment/actions/create-label.php:63
-#: src/BulkFulfillments/App.php:496
+#: src/BulkFulfillments/App.php:503
 msgctxt "shipments"
 msgid "Loading label settings…"
 msgstr ""
 
 #: includes/admin/views/fulfillment/actions/pack.php:19
 #: includes/admin/views/fulfillment/partials/shipment-fields.php:13
-#: src/BulkFulfillments/App.php:649
+#: src/BulkFulfillments/App.php:664
 msgctxt "shipments-packaging"
 msgid "Suggested"
 msgstr ""
@@ -109,7 +109,7 @@ msgstr ""
 #: includes/admin/views/fulfillment/actions/pack.php:27
 #: includes/admin/views/fulfillment/actions/pack.php:36
 #: includes/admin/views/fulfillment/partials/shipment-fields.php:17
-#: src/BulkFulfillments/App.php:650
+#: src/BulkFulfillments/App.php:665
 msgctxt "shipments"
 msgid "No packaging"
 msgstr ""
@@ -144,227 +144,359 @@ msgctxt "shipments-queue-status"
 msgid "Exceptions"
 msgstr ""
 
+#: includes/admin/views/fulfillment/app.php:18
+msgctxt "shipments"
+msgid "Workflows"
+msgstr ""
+
+#: includes/admin/views/fulfillment/app.php:19
+msgctxt "shipments"
+msgid "Queue"
+msgstr ""
+
 #: includes/admin/views/fulfillment/app.php:20
-#: includes/admin/views/fulfillment/app.php:359
-#: src/BulkFulfillments/App.php:590
+#: src/BulkFulfillments/App.php:593
+msgctxt "shipments-runs"
+msgid "History"
+msgstr ""
+
+#: includes/admin/views/fulfillment/app.php:21
+#: src/Admin/Admin.php:2333
+#: src/Handovers/Admin.php:51
+#: src/Handovers/Admin.php:98
+msgctxt "shipments"
+msgid "Handovers"
+msgstr ""
+
+#: includes/admin/views/fulfillment/app.php:28
+#: includes/admin/views/fulfillment/app.php:388
+#: src/BulkFulfillments/App.php:605
 msgctxt "shipments"
 msgid "Back to overview"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:22
+#: includes/admin/views/fulfillment/app.php:30
 msgctxt "shipments"
 msgid "Breadcrumbs"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:25
-#: includes/admin/views/fulfillment/app.php:26
+#: includes/admin/views/fulfillment/app.php:33
+#: includes/admin/views/fulfillment/app.php:34
+#: includes/admin/views/fulfillment/app.php:85
 #: src/Admin/WarehouseSettings.php:161
 #: src/Admin/WarehouseSettings.php:354
-#: src/BulkFulfillments/App.php:285
-#: src/BulkFulfillments/App.php:432
-#: src/BulkFulfillments/App.php:905
+#: src/BulkFulfillments/App.php:289
+#: src/BulkFulfillments/App.php:436
+#: src/BulkFulfillments/App.php:978
 msgctxt "shipments"
 msgid "Fulfillment"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:31
+#: includes/admin/views/fulfillment/app.php:39
 msgctxt "shipments"
 msgid "Order details"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:36
-#: includes/admin/views/fulfillment/app.php:180
+#: includes/admin/views/fulfillment/app.php:44
+#: includes/admin/views/fulfillment/app.php:172
 #: includes/admin/views/fulfillment/report.php:97
 msgctxt "shipments"
 msgid "Backorder"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:37
+#: includes/admin/views/fulfillment/app.php:45
 msgctxt "shipments"
 msgid "Offline"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:44
+#: includes/admin/views/fulfillment/app.php:52
 msgctxt "shipments"
 msgid "Exit"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:59
-#: includes/admin/views/fulfillment/app.php:63
-#: includes/admin/views/fulfillment/app.php:224
-#: src/Admin/TrackingImport.php:87
+#: includes/admin/views/fulfillment/app.php:67
+#: includes/admin/views/fulfillment/app.php:71
+#: includes/admin/views/fulfillment/app.php:253
 #: src/Admin/Tutorial.php:95
 msgctxt "shipments"
 msgid "Dismiss"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:72
+#: includes/admin/views/fulfillment/app.php:80
 #: includes/admin/views/fulfillment/order.php:19
 #: includes/admin/views/fulfillment/partials/document-uploads.php:45
 #: includes/admin/views/fulfillment/workflow-editor.php:75
-#: src/BulkFulfillments/App.php:443
+#: src/BulkFulfillments/App.php:447
 msgctxt "shipments"
 msgid "Loading…"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:77
-msgctxt "shipments"
-msgid "Workflows"
-msgstr ""
-
-#: includes/admin/views/fulfillment/app.php:79
+#: includes/admin/views/fulfillment/app.php:101
 msgctxt "shipments"
 msgid "+ New workflow"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:92
+#: includes/admin/views/fulfillment/app.php:114
 #: includes/admin/views/html-settings-provider-list.php:42
 #: src/Admin/Table.php:847
 msgctxt "shipments"
 msgid "Edit"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:102
+#: includes/admin/views/fulfillment/app.php:124
 #: src/Admin/Admin.php:2020
-#: src/BulkFulfillments/App.php:596
+#: src/BulkFulfillments/App.php:611
 msgctxt "shipments"
 msgid "Start"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:115
+#: includes/admin/views/fulfillment/app.php:137
 msgctxt "shipments"
 msgid "There are no workflows yet."
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:149
-msgctxt "shipments"
-msgid "Queue"
-msgstr ""
-
-#: includes/admin/views/fulfillment/app.php:151
+#: includes/admin/views/fulfillment/app.php:143
 msgctxt "shipments"
 msgid "Show orders of"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:153
+#: includes/admin/views/fulfillment/app.php:145
 #: includes/admin/views/fulfillment/workflow-editor.php:363
 msgctxt "shipments"
 msgid "All orders"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:183
+#: includes/admin/views/fulfillment/app.php:175
 msgctxt "shipments"
 msgid "Back to queue"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:187
-#: src/BulkFulfillments/App.php:588
+#: includes/admin/views/fulfillment/app.php:179
+#: src/BulkFulfillments/App.php:603
 msgctxt "shipments"
 msgid "No orders."
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:188
+#: includes/admin/views/fulfillment/app.php:180
 msgctxt "shipments"
 msgid "Queue pages"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:189
+#: includes/admin/views/fulfillment/app.php:181
 msgctxt "shipments"
 msgid "Previous page"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:191
+#: includes/admin/views/fulfillment/app.php:183
 msgctxt "shipments"
 msgid "Next page"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:210
+#: includes/admin/views/fulfillment/app.php:214
+msgctxt "shipments"
+msgid "There are no finished runs yet."
+msgstr ""
+
+#: includes/admin/views/fulfillment/app.php:239
 msgctxt "shipments"
 msgid "The orders of this batch continue once the step is retried or skipped."
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:212
-#: includes/admin/views/fulfillment/app.php:299
-#: includes/admin/views/fulfillment/app.php:337
+#: includes/admin/views/fulfillment/app.php:241
+#: includes/admin/views/fulfillment/app.php:328
+#: includes/admin/views/fulfillment/app.php:366
 #: includes/admin/views/fulfillment/report.php:67
 msgctxt "shipments"
 msgid "Retry"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:213
+#: includes/admin/views/fulfillment/app.php:242
 #: includes/admin/views/fulfillment/report.php:68
 msgctxt "shipments"
 msgid "Skip"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:230
+#: includes/admin/views/fulfillment/app.php:259
 msgctxt "shipments"
 msgid "Sync now"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:236
+#: includes/admin/views/fulfillment/app.php:265
 msgctxt "shipments"
 msgid "Finish"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:266
+#: includes/admin/views/fulfillment/app.php:295
 msgctxt "shipments"
 msgid "Automatic"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:267
+#: includes/admin/views/fulfillment/app.php:296
 msgctxt "shipments"
 msgid "Redo"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:298
+#: includes/admin/views/fulfillment/app.php:327
 #: includes/admin/views/fulfillment/order.php:13
 msgctxt "shipments"
 msgid "Open order"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:300
-#: includes/admin/views/fulfillment/app.php:339
+#: includes/admin/views/fulfillment/app.php:329
+#: includes/admin/views/fulfillment/app.php:368
 msgctxt "shipments"
 msgid "Move to exceptions"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:342
+#: includes/admin/views/fulfillment/app.php:371
 msgctxt "shipments"
 msgid "Please keep this window open."
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:343
+#: includes/admin/views/fulfillment/app.php:372
 msgctxt "shipments"
 msgid "Still working - this may take a moment, e.g. while a shipping provider creates a label. Please keep this window open."
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:354
+#: includes/admin/views/fulfillment/app.php:383
 msgctxt "shipments"
 msgid "Loading the next orders…"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:367
+#: includes/admin/views/fulfillment/app.php:396
 msgctxt "shipments"
 msgid "Back to the previous step"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:367
+#: includes/admin/views/fulfillment/app.php:396
 msgctxt "shipments"
 msgid "Back"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:368
+#: includes/admin/views/fulfillment/app.php:397
 msgctxt "shipments"
 msgid "Put back"
 msgstr ""
 
-#: includes/admin/views/fulfillment/app.php:369
-#: src/Admin/TrackingImport.php:449
-#: src/BulkFulfillments/App.php:433
-#: src/BulkFulfillments/App.php:597
+#: includes/admin/views/fulfillment/app.php:398
+#: src/Admin/TrackingImport.php:445
+#: src/BulkFulfillments/App.php:437
+#: src/BulkFulfillments/App.php:612
 msgctxt "shipments"
 msgid "Continue"
+msgstr ""
+
+#: includes/admin/views/fulfillment/handovers.php:10
+msgctxt "shipments"
+msgid "All handovers"
+msgstr ""
+
+#: includes/admin/views/fulfillment/handovers.php:33
+#: src/Handovers/Table.php:236
+msgctxt "shipments"
+msgid "Cancel pickup"
+msgstr ""
+
+#: includes/admin/views/fulfillment/handovers.php:34
+#: includes/admin/views/fulfillment/handovers.php:49
+#: includes/admin/views/fulfillment/handovers.php:109
+#: src/Handovers/Table.php:241
+#: src/Handovers/Table.php:387
+msgctxt "shipments"
+msgid "Book pickup"
+msgstr ""
+
+#. translators: Button finalizing a handover (no more shipments are added, the manifest may be created) - not closing a dialog, e.g. "Abschließen" in German.
+#: includes/admin/views/fulfillment/handovers.php:35
+msgctxt "shipments-handover-action"
+msgid "Close"
+msgstr ""
+
+#: includes/admin/views/fulfillment/handovers.php:40
+msgctxt "shipments"
+msgid "There are no open handovers. Shipments with labels are added to handovers automatically."
+msgstr ""
+
+#: includes/admin/views/fulfillment/handovers.php:41
+msgctxt "shipments"
+msgid "Pickups can be booked and handovers closed while online only."
+msgstr ""
+
+#: includes/admin/views/fulfillment/handovers.php:50
+#: includes/admin/views/fulfillment/handovers.php:110
+#: src/Handovers/Table.php:253
+#: src/Handovers/Table.php:263
+#: src/Handovers/Table.php:410
+msgctxt "shipments"
+msgid "Close handover"
+msgstr ""
+
+#: includes/admin/views/fulfillment/handovers.php:53
+#: includes/admin/views/fulfillment/order.php:14
+#: includes/admin/views/fulfillment/partials/document-uploads.php:41
+#: includes/admin/views/fulfillment/shipments.php:13
+#: includes/admin/views/fulfillment/workflow-editor.php:71
+msgctxt "shipments"
+msgid "Close"
+msgstr ""
+
+#: includes/admin/views/fulfillment/handovers.php:63
+#: includes/admin/views/fulfillment/order.php:24
+#: includes/wc-stc-shipment-functions.php:1725
+#: src/Admin/ReturnTable.php:24
+#: src/Admin/Table.php:721
+#: src/Handovers/Table.php:357
+msgctxt "shipments"
+msgid "Date"
+msgstr ""
+
+#: includes/admin/views/fulfillment/handovers.php:72
+msgctxt "shipments"
+msgid "Ready from"
+msgstr ""
+
+#: includes/admin/views/fulfillment/handovers.php:76
+msgctxt "shipments"
+msgid "Until"
+msgstr ""
+
+#: includes/admin/views/fulfillment/handovers.php:81
+#: src/Handovers/Table.php:372
+#: src/ShippingProvider/Auto.php:891
+msgctxt "shipments"
+msgid "Parcel location"
+msgstr ""
+
+#: includes/admin/views/fulfillment/handovers.php:89
+msgctxt "shipments"
+msgid "Instructions for the driver"
+msgstr ""
+
+#: includes/admin/views/fulfillment/handovers.php:97
+#: src/Handovers/Table.php:402
+msgctxt "shipments"
+msgid "Create the manifest"
+msgstr ""
+
+#: includes/admin/views/fulfillment/handovers.php:99
+#: src/Handovers/Table.php:405
+msgctxt "shipments"
+msgid "The manifest covers all labels of your account created on the day of the handover - other open handovers of the day are closed as well."
+msgstr ""
+
+#: includes/admin/views/fulfillment/handovers.php:100
+msgctxt "shipments"
+msgid "Shipments with labels created afterwards are added to a new handover."
+msgstr ""
+
+#: includes/admin/views/fulfillment/handovers.php:107
+#: includes/admin/views/fulfillment/order.php:76
+#: includes/admin/views/fulfillment/partials/document-uploads.php:49
+#: includes/admin/views/fulfillment/shipments.php:68
+#: includes/admin/views/fulfillment/workflow-editor.php:408
+#: src/Admin/TrackingImport.php:639
+msgctxt "shipments"
+msgid "Cancel"
 msgstr ""
 
 #: includes/admin/views/fulfillment/order.php:11
@@ -374,31 +506,14 @@ msgctxt "shipments"
 msgid "Order"
 msgstr ""
 
-#: includes/admin/views/fulfillment/order.php:14
-#: includes/admin/views/fulfillment/partials/document-uploads.php:41
-#: includes/admin/views/fulfillment/shipments.php:13
-#: includes/admin/views/fulfillment/workflow-editor.php:71
-#: src/Dispatches/Table.php:173
-msgctxt "shipments"
-msgid "Close"
-msgstr ""
-
-#: includes/admin/views/fulfillment/order.php:24
-#: includes/wc-stc-shipment-functions.php:1725
-#: src/Admin/ReturnTable.php:24
-#: src/Admin/Table.php:721
-msgctxt "shipments"
-msgid "Date"
-msgstr ""
-
 #: includes/admin/views/fulfillment/order.php:25
 #: includes/admin/views/html-order-shipment-content.php:57
 #: includes/wc-stc-shipment-functions.php:1726
 #: src/Admin/ReturnTable.php:25
 #: src/Admin/Table.php:722
-#: src/Dispatches/Table.php:30
-#: src/ShippingProvider/Auto.php:967
-#: src/ShippingProvider/Auto.php:1000
+#: src/Handovers/Table.php:45
+#: src/ShippingProvider/Auto.php:1168
+#: src/ShippingProvider/Auto.php:1201
 msgctxt "shipments"
 msgid "Status"
 msgstr ""
@@ -436,7 +551,7 @@ msgstr ""
 
 #: includes/admin/views/fulfillment/order.php:66
 #: includes/wc-stc-shipment-functions.php:1271
-#: src/BulkFulfillments/App.php:548
+#: src/BulkFulfillments/App.php:555
 msgctxt "shipments"
 msgid "Email"
 msgstr ""
@@ -444,15 +559,6 @@ msgstr ""
 #: includes/admin/views/fulfillment/order.php:70
 msgctxt "shipments"
 msgid "Changes apply to the order and its shipments which are not shipped yet."
-msgstr ""
-
-#: includes/admin/views/fulfillment/order.php:76
-#: includes/admin/views/fulfillment/partials/document-uploads.php:49
-#: includes/admin/views/fulfillment/shipments.php:68
-#: includes/admin/views/fulfillment/workflow-editor.php:408
-#: src/Admin/TrackingImport.php:643
-msgctxt "shipments"
-msgid "Cancel"
 msgstr ""
 
 #: includes/admin/views/fulfillment/order.php:77
@@ -499,7 +605,6 @@ msgid "Recreate"
 msgstr ""
 
 #: includes/admin/views/fulfillment/partials/shipment-fields.php:26
-#: src/Dispatches/Table.php:29
 #: src/Tracking/CsvImport.php:29
 #: src/Warehouse/ShipmentReport.php:140
 msgctxt "shipments"
@@ -603,15 +708,16 @@ msgstr ""
 #: src/Admin/Admin.php:807
 #: src/Admin/Admin.php:2243
 #: src/Admin/Admin.php:2330
-#: src/Admin/Admin.php:2402
-#: src/Dispatches/Table.php:31
+#: src/Admin/Admin.php:2405
+#: src/Handovers/Admin.php:99
+#: src/Handovers/Table.php:46
 #: templates/myaccount/order-shipments.php:20
 msgctxt "shipments"
 msgid "Shipments"
 msgstr ""
 
 #: includes/admin/views/fulfillment/shipments.php:17
-#: src/BulkFulfillments/App.php:663
+#: src/BulkFulfillments/App.php:678
 msgctxt "shipments-packaging"
 msgid "Suggested shipments based on the packaging. Adjust them if needed and save."
 msgstr ""
@@ -684,6 +790,7 @@ msgstr ""
 
 #: includes/admin/views/fulfillment/workflow-editor.php:16
 #: src/BulkFulfillments/Actions/CreateLabel.php:70
+#: src/Handovers/Table.php:154
 msgctxt "shipments"
 msgid "All shipping providers"
 msgstr ""
@@ -786,8 +893,8 @@ msgstr ""
 #: src/Admin/Tabs/General.php:16
 #: src/Admin/Tabs/General.php:25
 #: src/ShippingMethod/ShippingMethod.php:355
-#: src/ShippingProvider/Auto.php:1640
-#: src/ShippingProvider/Simple.php:1336
+#: src/ShippingProvider/Auto.php:1841
+#: src/ShippingProvider/Simple.php:1345
 msgctxt "shipments"
 msgid "General"
 msgstr ""
@@ -799,8 +906,9 @@ msgstr ""
 #: src/Admin/Table.php:720
 #: src/Admin/WarehouseSettings.php:160
 #: src/Admin/WarehouseSettings.php:341
+#: src/Handovers/Table.php:44
 #: src/ShippingMethod/ShippingMethod.php:240
-#: src/ShippingProvider/Simple.php:1002
+#: src/ShippingProvider/Simple.php:1011
 msgctxt "shipments"
 msgid "Title"
 msgstr ""
@@ -892,7 +1000,7 @@ msgid "+ Add a step…"
 msgstr ""
 
 #: includes/admin/views/fulfillment/workflow-editor.php:264
-#: src/BulkFulfillments/App.php:586
+#: src/BulkFulfillments/App.php:601
 msgctxt "shipments"
 msgid "Orders"
 msgstr ""
@@ -1032,7 +1140,7 @@ msgstr ""
 #: src/Admin/PackagingSettings.php:137
 #: src/Admin/Setup/Wizard.php:126
 #: src/ShippingMethod/MethodHelper.php:964
-#: src/ShippingProvider/Simple.php:987
+#: src/ShippingProvider/Simple.php:996
 msgctxt "shipments"
 msgid "Shipping Service Provider"
 msgstr ""
@@ -1206,12 +1314,12 @@ msgstr ""
 #: includes/wc-stc-shipment-functions.php:172
 #: src/Admin/Admin.php:811
 #: src/Admin/Admin.php:2244
-#: src/Admin/Admin.php:2366
+#: src/Admin/Admin.php:2369
 #: src/Admin/Setup/Wizard.php:163
 #: src/Admin/Tabs/General.php:27
 #: src/Admin/Tabs/General.php:93
 #: src/Admin/WarehouseSettings.php:392
-#: src/ShippingProvider/Auto.php:992
+#: src/ShippingProvider/Auto.php:1193
 #: templates/myaccount/order-shipments.php:41
 msgctxt "shipments"
 msgid "Returns"
@@ -1313,7 +1421,7 @@ msgstr ""
 #: src/Admin/Admin.php:2084
 #: src/Admin/PackagingSettings.php:122
 #: src/Admin/WarehouseSettings.php:347
-#: src/ShippingProvider/Simple.php:1011
+#: src/ShippingProvider/Simple.php:1020
 msgctxt "shipments"
 msgid "Description"
 msgstr ""
@@ -1338,7 +1446,6 @@ msgid "Move the \"%s\" provider down"
 msgstr ""
 
 #: includes/admin/views/html-settings-provider-list.php:37
-#: src/ShippingProvider/Auto.php:717
 msgctxt "shipments"
 msgid "Default"
 msgstr ""
@@ -1357,7 +1464,7 @@ msgid "Upgrade to %1$s"
 msgstr ""
 
 #: includes/admin/views/html-settings-provider-list.php:57
-#: src/BulkFulfillments/App.php:267
+#: src/BulkFulfillments/App.php:271
 #: src/ShippingProvider/Placeholder.php:125
 msgctxt "shipments"
 msgid "pro"
@@ -1404,7 +1511,7 @@ msgstr ""
 #: includes/admin/views/label/html-shipment-label-backbone.php:13
 #: includes/admin/views/label/html-shipment-label.php:45
 #: src/BulkFulfillments/Actions/CreateLabel.php:36
-#: src/BulkFulfillments/App.php:485
+#: src/BulkFulfillments/App.php:492
 msgctxt "shipments"
 msgid "Create label"
 msgstr ""
@@ -1604,7 +1711,7 @@ msgid "Allow guests to submit return requests"
 msgstr ""
 
 #: includes/admin/views/wizard/returns.php:76
-#: src/ShippingProvider/Simple.php:1279
+#: src/ShippingProvider/Simple.php:1288
 msgctxt "shipments"
 msgid "Return requests need manual confirmation."
 msgstr ""
@@ -1643,19 +1750,19 @@ msgid "Create a new shipping service provider"
 msgstr ""
 
 #: includes/admin/views/wizard/shipping-provider.php:102
-#: src/ShippingProvider/Simple.php:988
+#: src/ShippingProvider/Simple.php:997
 msgctxt "shipments"
 msgid "Start from a known shipping provider or provide the settings yourself."
 msgstr ""
 
 #: includes/admin/views/wizard/shipping-provider.php:122
-#: src/ShippingProvider/Simple.php:1048
+#: src/ShippingProvider/Simple.php:1057
 msgctxt "shipments"
 msgid "Tracking URL"
 msgstr ""
 
 #: includes/admin/views/wizard/shipping-provider.php:123
-#: src/ShippingProvider/Simple.php:1049
+#: src/ShippingProvider/Simple.php:1058
 #, php-format
 msgctxt "shipments"
 msgid "Adjust the placeholder used to construct the tracking URL for this shipping provider. You may use on of the following placeholders to insert the tracking id or other dynamic data: %s"
@@ -2254,7 +2361,7 @@ msgid "%1$s %2$s"
 msgstr ""
 
 #: includes/wc-stc-shipment-functions.php:1727
-#: src/ShippingProvider/Auto.php:1641
+#: src/ShippingProvider/Auto.php:1842
 #: templates/shipment/shipment-details-tracking.php:22
 msgctxt "shipments"
 msgid "Tracking"
@@ -2266,7 +2373,7 @@ msgstr ""
 #: src/Admin/ReturnTable.php:31
 #: src/Admin/Table.php:729
 #: src/Admin/WarehouseSettings.php:164
-#: src/Dispatches/Table.php:34
+#: src/Handovers/Table.php:49
 #: src/ShippingMethod/ShippingMethod.php:1703
 msgctxt "shipments"
 msgid "Actions"
@@ -2528,8 +2635,8 @@ msgstr ""
 #: src/Admin/Admin.php:234
 #: src/Admin/Tabs/General.php:353
 #: src/Admin/Tabs/Packaging.php:84
-#: src/ShippingProvider/Auto.php:780
-#: src/ShippingProvider/Auto.php:865
+#: src/ShippingProvider/Auto.php:981
+#: src/ShippingProvider/Auto.php:1066
 msgctxt "shipments"
 msgid "Enable"
 msgstr ""
@@ -3021,54 +3128,54 @@ msgid "Create shipments"
 msgstr ""
 
 #: src/Admin/Admin.php:2331
-#: src/Admin/TrackingImport.php:123
-#: src/Admin/TrackingImport.php:135
-#: src/Admin/TrackingImport.php:286
+#: src/Admin/TrackingImport.php:119
+#: src/Admin/TrackingImport.php:131
+#: src/Admin/TrackingImport.php:282
 msgctxt "shipments"
 msgid "Import tracking numbers"
 msgstr ""
 
-#: src/Admin/Admin.php:2344
+#: src/Admin/Admin.php:2347
 msgctxt "shipments"
 msgid "Search shipments"
 msgstr ""
 
-#: src/Admin/Admin.php:2380
+#: src/Admin/Admin.php:2383
 msgctxt "shipments"
 msgid "Search returns"
 msgstr ""
 
-#: src/Admin/Admin.php:2472
+#: src/Admin/Admin.php:2475
 msgctxt "shipments"
 msgid "Do you really want to delete the shipment?"
 msgstr ""
 
-#: src/Admin/Admin.php:2486
+#: src/Admin/Admin.php:2489
 msgctxt "shipments"
 msgid "Do you really want to delete the label?"
 msgstr ""
 
-#: src/Admin/Admin.php:2487
+#: src/Admin/Admin.php:2490
 msgctxt "shipments"
 msgid "Please save the shipment first"
 msgstr ""
 
-#: src/Admin/Admin.php:2538
+#: src/Admin/Admin.php:2541
 msgctxt "shipments-close-modal"
 msgid "Close"
 msgstr ""
 
-#: src/Admin/Admin.php:2563
+#: src/Admin/Admin.php:2566
 msgctxt "shipments"
 msgid "Do you really want to delete the shipping provider? Some of your existing shipments might be linked to that provider and might need adjustments."
 msgstr ""
 
-#: src/Admin/Admin.php:2574
+#: src/Admin/Admin.php:2577
 msgctxt "shipments"
 msgid "Do you really want to delete the attachment?"
 msgstr ""
 
-#: src/Admin/Admin.php:2597
+#: src/Admin/Admin.php:2600
 msgctxt "shipments"
 msgid "The service provider settings could not be loaded. Please reload the page and try again."
 msgstr ""
@@ -3278,30 +3385,25 @@ msgid "Confirm open return requests"
 msgstr ""
 
 #. translators: %d number of shipments
-#: src/Admin/ReviewNotice.php:124
+#: src/Admin/ReviewNotice.php:115
 #, php-format
 msgctxt "shipments"
 msgid "You have shipped more than %d shipments with Shiptastic!"
 msgstr ""
 
-#: src/Admin/ReviewNotice.php:125
+#: src/Admin/ReviewNotice.php:116
 msgctxt "shipments"
 msgid "Would you mind leaving a short review on WordPress.org? It takes a minute and helps other shop owners find Shiptastic - and helps us to keep improving it for free."
 msgstr ""
 
-#: src/Admin/ReviewNotice.php:127
+#: src/Admin/ReviewNotice.php:118
 msgctxt "shipments"
 msgid "Leave a review"
 msgstr ""
 
-#: src/Admin/ReviewNotice.php:128
+#: src/Admin/ReviewNotice.php:119
 msgctxt "shipments"
 msgid "Maybe later"
-msgstr ""
-
-#: src/Admin/ReviewNotice.php:129
-msgctxt "shipments"
-msgid "I already did"
 msgstr ""
 
 #: src/Admin/Settings.php:27
@@ -3401,6 +3503,7 @@ msgid "Processing bulk actions..."
 msgstr ""
 
 #: src/Admin/Table.php:664
+#: src/Handovers/Table.php:159
 msgctxt "shipments"
 msgid "Filter"
 msgstr ""
@@ -3518,7 +3621,7 @@ msgstr ""
 
 #: src/Admin/Tabs/General.php:26
 #: src/Admin/Tabs/General.php:73
-#: src/ShippingProvider/Auto.php:1670
+#: src/ShippingProvider/Auto.php:1871
 msgctxt "shipments"
 msgid "Automation"
 msgstr ""
@@ -3988,7 +4091,7 @@ msgid "Documentation"
 msgstr ""
 
 #. translators: 1: number of orders 2: plugin name, e.g. Advanced Shipment Tracking
-#: src/Admin/TrackingImport.php:81
+#: src/Admin/TrackingImport.php:82
 #, php-format
 msgctxt "shipments"
 msgid "%1$d order contains tracking numbers added by %2$s. Import them as shipments to show tracking within Shiptastic, the customer account and returns."
@@ -3996,34 +4099,34 @@ msgid_plural "%1$d orders contain tracking numbers added by %2$s. Import them as
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Admin/TrackingImport.php:86
+#: src/Admin/TrackingImport.php:84
 msgctxt "shipments"
 msgid "Review import"
 msgstr ""
 
 #. translators: %s plugin name, e.g. Advanced Shipment Tracking
-#: src/Admin/TrackingImport.php:105
+#: src/Admin/TrackingImport.php:101
 #, php-format
 msgctxt "shipments"
 msgid "Import from %s"
 msgstr ""
 
 #. translators: 1: orders processed 2: orders left
-#: src/Admin/TrackingImport.php:108
+#: src/Admin/TrackingImport.php:104
 #, php-format
 msgctxt "shipments"
 msgid "Importing in the background: %1$d orders processed, %2$d left. Reload this page to update the progress."
 msgstr ""
 
 #. translators: 1: number of tracking numbers 2: number of orders
-#: src/Admin/TrackingImport.php:111
+#: src/Admin/TrackingImport.php:107
 #, php-format
 msgctxt "shipments"
 msgid "Import finished: %1$d tracking numbers of %2$d orders imported."
 msgstr ""
 
 #. translators: 1: number of orders 2: plugin name
-#: src/Admin/TrackingImport.php:115
+#: src/Admin/TrackingImport.php:111
 #, php-format
 msgctxt "shipments"
 msgid "%1$d order contains tracking numbers added by %2$s (or WooCommerce Shipping)."
@@ -4031,112 +4134,112 @@ msgid_plural "%1$d orders contain tracking numbers added by %2$s (or WooCommerce
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Admin/TrackingImport.php:116
+#: src/Admin/TrackingImport.php:112
 msgctxt "shipments"
 msgid "Open shipments without a tracking number receive the tracking number, orders without shipments receive a new shipment for their items. Shipments are marked shipped, customers are not notified. Orders already imported are skipped, the data of the other plugin stays untouched."
 msgstr ""
 
-#: src/Admin/TrackingImport.php:261
+#: src/Admin/TrackingImport.php:257
 msgctxt "shipments"
 msgid "Upload CSV file"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:262
+#: src/Admin/TrackingImport.php:258
 msgctxt "shipments"
 msgid "Column mapping"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:263
+#: src/Admin/TrackingImport.php:259
 msgctxt "shipments"
 msgid "Done!"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:342
+#: src/Admin/TrackingImport.php:338
 msgctxt "shipments"
 msgid "Import tracking numbers from a CSV file"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:343
+#: src/Admin/TrackingImport.php:339
 msgctxt "shipments"
 msgid "This tool allows you to mark shipments shipped with their tracking number, e.g. from the shipment report of your fulfillment partner or an export of your label tool. Orders without an open shipment receive a new shipment for the items left to ship."
 msgstr ""
 
-#: src/Admin/TrackingImport.php:350
+#: src/Admin/TrackingImport.php:346
 msgctxt "shipments"
 msgid "Choose a CSV file from your computer:"
 msgstr ""
 
 #. translators: %s max file size
-#: src/Admin/TrackingImport.php:355
+#: src/Admin/TrackingImport.php:351
 #, php-format
 msgctxt "shipments"
 msgid "Maximum size: %s"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:359
+#: src/Admin/TrackingImport.php:355
 msgctxt "shipments"
 msgid "Notify customers"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:363
+#: src/Admin/TrackingImport.php:359
 msgctxt "shipments"
 msgid "Send the shipping notification incl. tracking info to customers for shipments marked shipped."
 msgstr ""
 
-#: src/Admin/TrackingImport.php:367
+#: src/Admin/TrackingImport.php:363
 msgctxt "shipments"
 msgid "Update shipped shipments"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:371
+#: src/Admin/TrackingImport.php:367
 msgctxt "shipments"
 msgid "Replace the tracking number of shipments shipped already (e.g. corrected by your carrier) without notifying customers again. Otherwise these lines are listed in the import log."
 msgstr ""
 
-#: src/Admin/TrackingImport.php:376
+#: src/Admin/TrackingImport.php:372
 msgctxt "shipments"
 msgid "Alternatively, enter the path to a CSV file on your server:"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:385
-#: src/Admin/TrackingImport.php:568
+#: src/Admin/TrackingImport.php:381
+#: src/Admin/TrackingImport.php:564
 msgctxt "shipments"
 msgid "CSV Delimiter"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:388
-#: src/Admin/TrackingImport.php:407
+#: src/Admin/TrackingImport.php:384
+#: src/Admin/TrackingImport.php:403
 msgctxt "shipments"
 msgid "Autodetect"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:396
+#: src/Admin/TrackingImport.php:392
 msgctxt "shipments"
 msgid "Use previous column mapping preferences?"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:403
+#: src/Admin/TrackingImport.php:399
 msgctxt "shipments"
 msgid "Character encoding of the file"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:413
+#: src/Admin/TrackingImport.php:409
 msgctxt "shipments"
 msgid "Your server does not support the mbstring PHP extension, so the file will be treated as UTF-8. Characters in other encodings may be removed."
 msgstr ""
 
-#: src/Admin/TrackingImport.php:446
+#: src/Admin/TrackingImport.php:442
 msgctxt "shipments"
 msgid "Hide advanced options"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:446
+#: src/Admin/TrackingImport.php:442
 msgctxt "shipments"
 msgid "Show advanced options"
 msgstr ""
 
 #. translators: %s number of shipments
-#: src/Admin/TrackingImport.php:470
+#: src/Admin/TrackingImport.php:466
 #, php-format
 msgctxt "shipments"
 msgid "%s shipment marked shipped"
@@ -4145,7 +4248,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s number of shipments
-#: src/Admin/TrackingImport.php:475
+#: src/Admin/TrackingImport.php:471
 #, php-format
 msgctxt "shipments"
 msgid "%s shipment updated"
@@ -4154,7 +4257,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s number of tracking numbers
-#: src/Admin/TrackingImport.php:480
+#: src/Admin/TrackingImport.php:476
 #, php-format
 msgctxt "shipments"
 msgid "%s tracking number was skipped (imported already)"
@@ -4163,7 +4266,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s number of lines
-#: src/Admin/TrackingImport.php:485
+#: src/Admin/TrackingImport.php:481
 #, php-format
 msgctxt "shipments"
 msgid "Failed to import %s line"
@@ -4172,112 +4275,112 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s file name
-#: src/Admin/TrackingImport.php:490
+#: src/Admin/TrackingImport.php:486
 #, php-format
 msgctxt "shipments"
 msgid "File uploaded: %s"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:495
+#: src/Admin/TrackingImport.php:491
 msgctxt "shipments"
 msgid "Import complete!"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:499
+#: src/Admin/TrackingImport.php:495
 msgctxt "shipments"
 msgid "View import log"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:503
+#: src/Admin/TrackingImport.php:499
 msgctxt "shipments"
 msgid "Line"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:504
+#: src/Admin/TrackingImport.php:500
 msgctxt "shipments"
 msgid "Reason for failure"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:527
+#: src/Admin/TrackingImport.php:523
 msgctxt "shipments"
 msgid "Import another file"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:528
+#: src/Admin/TrackingImport.php:524
 msgctxt "shipments"
 msgid "View shipments"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:559
+#: src/Admin/TrackingImport.php:555
 msgctxt "shipments"
 msgid "Map CSV fields to shipments"
 msgstr ""
 
 #. translators: %s file name
-#: src/Admin/TrackingImport.php:561
+#: src/Admin/TrackingImport.php:557
 #, php-format
 msgctxt "shipments"
 msgid "Select fields from %s to map against shipment fields, or to ignore during import. The order (or shipment) number and the tracking number are required."
 msgstr ""
 
-#: src/Admin/TrackingImport.php:575
+#: src/Admin/TrackingImport.php:571
 msgctxt "shipments"
 msgid "Update preview"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:579
+#: src/Admin/TrackingImport.php:575
 msgctxt "shipments"
 msgid "Column names"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:583
+#: src/Admin/TrackingImport.php:579
 msgctxt "shipments"
 msgid "The first row contains column names"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:593
+#: src/Admin/TrackingImport.php:589
 msgctxt "shipments"
 msgid "Column name"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:594
+#: src/Admin/TrackingImport.php:590
 msgctxt "shipments"
 msgid "Map to field"
 msgstr ""
 
 #. translators: %d column number
-#: src/Admin/TrackingImport.php:616
+#: src/Admin/TrackingImport.php:612
 #, php-format
 msgctxt "shipments"
 msgid "Column %d"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:618
+#: src/Admin/TrackingImport.php:614
 msgctxt "shipments"
 msgid "Sample:"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:623
+#: src/Admin/TrackingImport.php:619
 msgctxt "shipments"
 msgid "Do not import"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:636
+#: src/Admin/TrackingImport.php:632
 msgctxt "shipments"
 msgid "Shipping providers are matched by name or title (e.g. \"UPS\", \"usps\", \"Royal Mail\"), unknown providers are stored by title. Dates are read in common formats (e.g. 2026-12-01, 01.12.2026, 12/01/2026)."
 msgstr ""
 
-#: src/Admin/TrackingImport.php:644
+#: src/Admin/TrackingImport.php:640
 msgctxt "shipments"
 msgid "Run the importer"
 msgstr ""
 
-#: src/Admin/TrackingImport.php:689
+#: src/Admin/TrackingImport.php:685
 msgctxt "shipments"
 msgid "Please choose a CSV file (.csv, .txt or .tsv)."
 msgstr ""
 
-#: src/Admin/TrackingImport.php:706
+#: src/Admin/TrackingImport.php:702
 msgctxt "shipments"
 msgid "The file could not be saved."
 msgstr ""
@@ -5194,7 +5297,7 @@ msgstr ""
 #: src/BulkFulfillments/Actions/CreateShippingDocuments.php:114
 #: src/BulkFulfillments/Actions/CreateShippingDocuments.php:122
 #: src/BulkFulfillments/Actions/UpdateShipmentStatus.php:114
-#: src/Rest/FulfillmentController.php:2110
+#: src/Rest/FulfillmentController.php:2179
 msgctxt "shipments"
 msgid "There is no shipment, e.g. because all items are on backorder."
 msgstr ""
@@ -5248,7 +5351,7 @@ msgid "Create shipments from the items available to ship."
 msgstr ""
 
 #: src/BulkFulfillments/Actions/CreateShipments.php:47
-#: src/BulkFulfillments/Actions/UpdateOrderStatus.php:102
+#: src/BulkFulfillments/Actions/UpdateOrderStatus.php:103
 #: src/BulkFulfillments/ShipmentLayout.php:558
 #: src/Tracking/ExternalTracking.php:99
 msgctxt "shipments"
@@ -5319,10 +5422,17 @@ msgstr ""
 
 #. translators: %s list of items
 #: src/BulkFulfillments/Actions/Pack.php:116
-#: src/BulkFulfillments/App.php:635
+#: src/BulkFulfillments/App.php:650
 #, php-format
 msgctxt "shipments"
 msgid "Not packed yet: %s. Remove missing items from the shipment in case they are not available."
+msgstr ""
+
+#. translators: %s shipment id
+#: src/BulkFulfillments/Actions/Pack.php:129
+#, php-format
+msgctxt "shipments"
+msgid "Shipment #%s has a label already. Delete the label first to change the packaging, weight or dimensions."
 msgstr ""
 
 #: src/BulkFulfillments/Actions/Pick.php:27
@@ -5342,31 +5452,31 @@ msgctxt "shipments"
 msgid "Short pick: %s"
 msgstr ""
 
-#: src/BulkFulfillments/Actions/UpdateOrderStatus.php:24
+#: src/BulkFulfillments/Actions/UpdateOrderStatus.php:25
 msgctxt "shipments"
 msgid "Update order status"
 msgstr ""
 
-#: src/BulkFulfillments/Actions/UpdateOrderStatus.php:28
+#: src/BulkFulfillments/Actions/UpdateOrderStatus.php:29
 msgctxt "shipments"
 msgid "Update the status of the order, e.g. to completed."
 msgstr ""
 
-#: src/BulkFulfillments/Actions/UpdateOrderStatus.php:84
+#: src/BulkFulfillments/Actions/UpdateOrderStatus.php:85
 #: src/BulkFulfillments/Actions/UpdateShipmentStatus.php:62
 msgctxt "shipments"
 msgid "New status"
 msgstr ""
 
 #. translators: %s order status
-#: src/BulkFulfillments/Actions/UpdateOrderStatus.php:107
+#: src/BulkFulfillments/Actions/UpdateOrderStatus.php:108
 #, php-format
 msgctxt "shipments"
 msgid "The order status %s is not available."
 msgstr ""
 
 #. translators: %s workflow title
-#: src/BulkFulfillments/Actions/UpdateOrderStatus.php:113
+#: src/BulkFulfillments/Actions/UpdateOrderStatus.php:127
 #, php-format
 msgctxt "shipments"
 msgid "Fulfillment workflow \"%s\":"
@@ -5435,750 +5545,792 @@ msgstr ""
 
 #: src/BulkFulfillments/App.php:220
 msgctxt "shipments-pro-action"
-msgid "Create carrier manifests"
+msgid "Create handover lists"
 msgstr ""
 
 #: src/BulkFulfillments/App.php:221
 msgctxt "shipments-pro-action"
-msgid "One carrier manifest per shipping provider at the end of the run, signed on pickup."
+msgid "One handover list per shipping provider at the end of the run, signed on pickup."
 msgstr ""
 
 #: src/BulkFulfillments/App.php:224
 msgctxt "shipments-pro-action"
-msgid "Print documents"
+msgid "Hand over"
 msgstr ""
 
 #: src/BulkFulfillments/App.php:225
 msgctxt "shipments-pro-action"
+msgid "Book the pickup and/or close the handovers incl. the manifest at the end of the run."
+msgstr ""
+
+#: src/BulkFulfillments/App.php:228
+msgctxt "shipments-pro-action"
+msgid "Print documents"
+msgstr ""
+
+#: src/BulkFulfillments/App.php:229
+msgctxt "shipments-pro-action"
 msgid "Print labels and documents to your printers (cloud printing)."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:256
-#: src/BulkFulfillments/App.php:536
+#: src/BulkFulfillments/App.php:260
+#: src/BulkFulfillments/App.php:543
 msgctxt "shipments"
 msgid "Available with Shiptastic Pro"
 msgstr ""
 
 #. translators: %d number of items
-#: src/BulkFulfillments/App.php:435
+#: src/BulkFulfillments/App.php:439
 #, php-format
 msgctxt "shipments"
 msgid "%d item(s)"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:436
+#: src/BulkFulfillments/App.php:440
 msgctxt "shipments"
 msgid "Default location"
 msgstr ""
 
 #. translators: %d quantity
-#: src/BulkFulfillments/App.php:438
+#: src/BulkFulfillments/App.php:442
 #, php-format
 msgctxt "shipments"
 msgid "%d on backorder"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:439
+#: src/BulkFulfillments/App.php:443
 msgctxt "shipments"
 msgid "You are offline."
 msgstr ""
 
 #. translators: 1: position of the shipment within the order 2: number of shipments
-#: src/BulkFulfillments/App.php:441
+#: src/BulkFulfillments/App.php:445
 #, php-format
 msgctxt "shipments"
 msgid "Shipment %1$d/%2$d"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:442
+#: src/BulkFulfillments/App.php:446
 msgctxt "shipments"
 msgid "New shipment"
 msgstr ""
 
 #. translators: %s order number
-#: src/BulkFulfillments/App.php:445
+#: src/BulkFulfillments/App.php:449
 #, php-format
 msgctxt "shipments"
 msgid "Order #%s is saved on this device and will be synced once you are back online."
 msgstr ""
 
 #. translators: %s order number
-#: src/BulkFulfillments/App.php:447
+#: src/BulkFulfillments/App.php:451
 #, php-format
 msgctxt "shipments"
 msgid "Order #%s needs a connection for its next step and continues once you are back online."
 msgstr ""
 
 #. translators: %d number of changes
-#: src/BulkFulfillments/App.php:449
+#: src/BulkFulfillments/App.php:453
 #, php-format
 msgctxt "shipments"
 msgid "%d change(s) waiting to sync"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:450
+#: src/BulkFulfillments/App.php:454
 msgctxt "shipments"
 msgid "Syncing…"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:451
+#: src/BulkFulfillments/App.php:455
 msgctxt "shipments"
 msgid "All changes are synced."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:452
+#: src/BulkFulfillments/App.php:456
 msgctxt "shipments"
 msgid "Your session expired. Please log in again in another tab, your changes are kept on this device."
 msgstr ""
 
 #. translators: %s order number
-#: src/BulkFulfillments/App.php:454
+#: src/BulkFulfillments/App.php:458
 #, php-format
 msgctxt "shipments"
 msgid "Order #%s is ready to finish."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:455
+#: src/BulkFulfillments/App.php:459
 msgctxt "shipments"
 msgid "Your changes could not be saved: the order is no longer reserved for you (e.g. the reservation expired while you were offline and someone else took it)."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:456
+#: src/BulkFulfillments/App.php:460
 msgctxt "shipments"
 msgid "This requires a connection."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:457
+#: src/BulkFulfillments/App.php:461
 msgctxt "shipments"
 msgid "Some changes are not synced yet. Please wait until you are back online before ending the run."
 msgstr ""
 
 #. translators: %d number of orders
-#: src/BulkFulfillments/App.php:459
+#: src/BulkFulfillments/App.php:463
 #, php-format
 msgctxt "shipments"
 msgid "%d order(s) waiting for the connection"
 msgstr ""
 
 #. translators: %d number of orders
-#: src/BulkFulfillments/App.php:461
+#: src/BulkFulfillments/App.php:465
 #, php-format
 msgctxt "shipments"
 msgid "%d order(s) ready to finish"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:462
+#: src/BulkFulfillments/App.php:466
 msgctxt "shipments"
 msgid "Waiting for the connection"
 msgstr ""
 
 #. translators: %s step title
-#: src/BulkFulfillments/App.php:464
+#: src/BulkFulfillments/App.php:468
 #, php-format
 msgctxt "shipments"
 msgid "Ready to finish: %s"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:465
+#: src/BulkFulfillments/App.php:469
 msgctxt "shipments"
 msgid "Something went wrong. Please try again."
 msgstr ""
 
 #. translators: %s time
-#: src/BulkFulfillments/App.php:467
+#: src/BulkFulfillments/App.php:471
 #, php-format
 msgctxt "shipments-lock"
 msgid "until %s"
 msgstr ""
 
 #. translators: %s user who started the automation
-#: src/BulkFulfillments/App.php:469
+#: src/BulkFulfillments/App.php:473
 #, php-format
 msgctxt "shipments-lock"
 msgid "Automation (%s)"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:470
+#: src/BulkFulfillments/App.php:474
 msgctxt "shipments-lock"
 msgid "Reservation expired, available again shortly"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:471
+#: src/BulkFulfillments/App.php:475
 msgctxt "shipments"
 msgid "This order is no longer reserved for you and has been removed from your list."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:472
+#: src/BulkFulfillments/App.php:476
 msgctxt "shipments"
 msgid "No orders left for this workflow."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:473
+#: src/BulkFulfillments/App.php:477
 msgctxt "shipments"
 msgid "Stop? Unfinished orders are put back into the queue."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:474
+#. translators: %s scanned code
+#: src/BulkFulfillments/App.php:479
+#, php-format
 msgctxt "shipments"
-msgid "No item matches the scanned code."
+msgid "No item matches the scanned code %s."
+msgstr ""
+
+#. translators: %s item names
+#: src/BulkFulfillments/App.php:481
+#, php-format
+msgctxt "shipments"
+msgid "The scanned code matches several items (%s). Please count the right item with +."
 msgstr ""
 
 #. translators: %s item name
-#: src/BulkFulfillments/App.php:476
+#: src/BulkFulfillments/App.php:483
 #, php-format
 msgctxt "shipments"
 msgid "%s is complete already."
 msgstr ""
 
 #. translators: 1: current order 2: number of orders
-#: src/BulkFulfillments/App.php:478
+#: src/BulkFulfillments/App.php:485
 #, php-format
 msgctxt "shipments"
 msgid "Order %1$d of %2$d"
 msgstr ""
 
 #. translators: 1: current step 2: number of steps
-#: src/BulkFulfillments/App.php:480
+#: src/BulkFulfillments/App.php:487
 #, php-format
 msgctxt "shipments"
 msgid "Step %1$d of %2$d"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:481
+#: src/BulkFulfillments/App.php:488
 #, php-format
 msgctxt "shipments"
 msgid "Then automatically: %s"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:482
+#: src/BulkFulfillments/App.php:489
 #, php-format
 msgctxt "shipments"
 msgid "Done automatically: %s"
 msgstr ""
 
 #. translators: 1: shipment number 2: order number
-#: src/BulkFulfillments/App.php:484
+#: src/BulkFulfillments/App.php:491
 #, php-format
 msgctxt "shipments"
 msgid "Label for shipment %1$s (order #%2$s)"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:487
+#: src/BulkFulfillments/App.php:494
 msgctxt "shipments-document"
 msgid "Upload"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:488
+#: src/BulkFulfillments/App.php:495
 msgctxt "shipments-document"
 msgid "Replace"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:489
+#: src/BulkFulfillments/App.php:496
 msgctxt "shipments-document"
 msgid "Uploading…"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:490
+#: src/BulkFulfillments/App.php:497
 msgctxt "shipments-document"
 msgid "Save"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:491
+#: src/BulkFulfillments/App.php:498
 msgctxt "shipments-document"
 msgid "Saving…"
 msgstr ""
 
 #. translators: %s document title
-#: src/BulkFulfillments/App.php:493
+#: src/BulkFulfillments/App.php:500
 #, php-format
 msgctxt "shipments-document"
 msgid "%s saved."
 msgstr ""
 
 #. translators: %s document titles
-#: src/BulkFulfillments/App.php:495
+#: src/BulkFulfillments/App.php:502
 #, php-format
 msgctxt "shipments-document"
 msgid "Please upload: %s."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:497
+#: src/BulkFulfillments/App.php:504
 msgctxt "shipments"
 msgid "Running automatically…"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:498
+#: src/BulkFulfillments/App.php:505
 msgctxt "shipments"
 msgid "Done"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:499
+#: src/BulkFulfillments/App.php:506
 msgctxt "shipments"
 msgid "Paused: a step failed"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:500
+#: src/BulkFulfillments/App.php:507
 msgctxt "shipments"
 msgid "Open step"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:501
+#: src/BulkFulfillments/App.php:508
 msgctxt "shipments"
 msgid "Show details"
 msgstr ""
 
 #. translators: %s error message
-#: src/BulkFulfillments/App.php:503
+#: src/BulkFulfillments/App.php:510
 #, php-format
 msgctxt "shipments"
 msgid "This step failed while running automatically: %s Check it and continue, the remaining steps run automatically afterwards."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:504
+#: src/BulkFulfillments/App.php:511
 msgctxt "shipments"
 msgid "End and back to overview (unfinished orders are put back into the queue)"
 msgstr ""
 
 #. translators: %d number of files
-#: src/BulkFulfillments/App.php:506
+#: src/BulkFulfillments/App.php:513
 #, php-format
 msgctxt "shipments"
 msgid "Download files (%d)"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:509
+#: src/BulkFulfillments/App.php:516
 msgctxt "shipments"
 msgid "Orders are included regardless of backordered items."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:510
+#: src/BulkFulfillments/App.php:517
 msgctxt "shipments"
 msgid "Orders containing backordered items are left out."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:511
+#: src/BulkFulfillments/App.php:518
 msgctxt "shipments"
 msgid "Only orders containing backordered items are included."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:513
+#: src/BulkFulfillments/App.php:520
 msgctxt "shipments"
 msgid "New workflow"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:514
+#: src/BulkFulfillments/App.php:521
 msgctxt "shipments"
 msgid "Edit workflow"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:515
+#: src/BulkFulfillments/App.php:522
 msgctxt "shipments"
 msgid "Workflow saved."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:516
+#: src/BulkFulfillments/App.php:523
 msgctxt "shipments"
 msgid "Workflow deleted."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:517
+#: src/BulkFulfillments/App.php:524
 msgctxt "shipments"
 msgid "Delete this workflow? Orders are not affected."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:518
+#: src/BulkFulfillments/App.php:525
 msgctxt "shipments"
 msgid "Discard your changes to the workflow?"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:519
+#: src/BulkFulfillments/App.php:526
 msgctxt "shipments"
 msgid "All orders, no limit."
 msgstr ""
 
 #. translators: %s minimum incl. unit
-#: src/BulkFulfillments/App.php:521
+#: src/BulkFulfillments/App.php:528
 #, php-format
 msgctxt "shipments"
 msgid "Orders with at least %s."
 msgstr ""
 
 #. translators: %s maximum incl. unit
-#: src/BulkFulfillments/App.php:523
+#: src/BulkFulfillments/App.php:530
 #, php-format
 msgctxt "shipments"
 msgid "Orders with at most %s."
 msgstr ""
 
 #. translators: 1: minimum 2: maximum incl. unit
-#: src/BulkFulfillments/App.php:525
+#: src/BulkFulfillments/App.php:532
 #, php-format
 msgctxt "shipments"
 msgid "Orders with %1$s to %2$s."
 msgstr ""
 
 #. translators: %s list of steps
-#: src/BulkFulfillments/App.php:527
+#: src/BulkFulfillments/App.php:534
 #, php-format
 msgctxt "shipments"
 msgid "Requires %s (added automatically)."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:529
-#: src/BulkFulfillments/App.php:533
+#: src/BulkFulfillments/App.php:536
+#: src/BulkFulfillments/App.php:540
 msgctxt "shipments"
 msgid "Automatically"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:530
-#: src/BulkFulfillments/App.php:534
+#: src/BulkFulfillments/App.php:537
+#: src/BulkFulfillments/App.php:541
 msgctxt "shipments"
 msgid "Interactive"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:539
+#: src/BulkFulfillments/App.php:546
 msgctxt "shipments"
 msgid "Runs automatically, without user interaction."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:540
+#: src/BulkFulfillments/App.php:547
 msgctxt "shipments"
 msgid "Staff completes this step within the app."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:544
+#: src/BulkFulfillments/App.php:551
 msgctxt "shipments"
 msgid "Address saved."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:545
+#: src/BulkFulfillments/App.php:552
 msgctxt "shipments"
 msgid "Discard your changes to the address?"
 msgstr ""
 
 #. translators: %s list of fields
-#: src/BulkFulfillments/App.php:547
+#: src/BulkFulfillments/App.php:554
 #, php-format
 msgctxt "shipments"
 msgid "Please fill in: %s"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:549
+#: src/BulkFulfillments/App.php:556
 msgctxt "shipments"
 msgid "Select an option…"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:564
+#: src/BulkFulfillments/App.php:571
 msgctxt "shipments-run-step"
 msgid "Pending"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:565
+#: src/BulkFulfillments/App.php:572
 msgctxt "shipments-run-step"
 msgid "Done"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:566
+#: src/BulkFulfillments/App.php:573
 msgctxt "shipments-run-step"
 msgid "Failed"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:567
+#: src/BulkFulfillments/App.php:574
 msgctxt "shipments-run-step"
 msgid "Skipped"
 msgstr ""
 
 #. translators: %d batch number
-#: src/BulkFulfillments/App.php:570
+#: src/BulkFulfillments/App.php:577
 #, php-format
 msgctxt "shipments"
 msgid "Start of batch %d"
 msgstr ""
 
 #. translators: %d number of orders
-#: src/BulkFulfillments/App.php:572
+#: src/BulkFulfillments/App.php:579
 #, php-format
 msgctxt "shipments"
 msgid "%d order(s)"
 msgstr ""
 
 #. translators: %s step title
-#: src/BulkFulfillments/App.php:574
+#: src/BulkFulfillments/App.php:581
 #, php-format
 msgctxt "shipments"
 msgid "%s failed (start of batch):"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:575
+#: src/BulkFulfillments/App.php:582
 msgctxt "shipments"
 msgid "The orders of this batch continue."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:578
+#. translators: %d number of shipments
+#: src/BulkFulfillments/App.php:586
+#, php-format
 msgctxt "shipments"
-msgid "Finished runs"
+msgid "%d shipment(s)"
+msgstr ""
+
+#: src/BulkFulfillments/App.php:587
+#: src/Handovers/Table.php:172
+msgctxt "shipments"
+msgid "Not closed yet"
+msgstr ""
+
+#: src/BulkFulfillments/App.php:588
+msgctxt "shipments"
+msgid "Pickup booked"
+msgstr ""
+
+#: src/BulkFulfillments/App.php:589
+msgctxt "shipments"
+msgid "Pickup cancelled"
+msgstr ""
+
+#: src/BulkFulfillments/App.php:590
+msgctxt "shipments"
+msgid "Handover closed"
 msgstr ""
 
 #. translators: %d shipment id
-#: src/BulkFulfillments/App.php:580
+#: src/BulkFulfillments/App.php:595
 #, php-format
 msgctxt "shipments"
 msgid "Shipment #%d"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:581
+#: src/BulkFulfillments/App.php:596
 msgctxt "shipments"
 msgid "Show more"
 msgstr ""
 
 #. translators: %s user name
-#: src/BulkFulfillments/App.php:583
+#: src/BulkFulfillments/App.php:598
 #, php-format
 msgctxt "shipments"
 msgid "by %s"
 msgstr ""
 
 #. translators: 1: start date 2: end time
-#: src/BulkFulfillments/App.php:585
+#: src/BulkFulfillments/App.php:600
 #, php-format
 msgctxt "shipments"
 msgid "%1$s – %2$s"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:587
+#: src/BulkFulfillments/App.php:602
 msgctxt "shipments"
 msgid "No orders are recorded for this run."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:589
+#: src/BulkFulfillments/App.php:604
 msgctxt "shipments"
 msgid "The files of this run were removed after the retention period."
 msgstr ""
 
 #. translators: %s scope, e.g. a step title
-#: src/BulkFulfillments/App.php:592
+#: src/BulkFulfillments/App.php:607
 #, php-format
 msgctxt "shipments"
 msgid "Run: %s"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:593
+#: src/BulkFulfillments/App.php:608
 msgctxt "shipments"
 msgid "Session"
 msgstr ""
 
 #. translators: 1: run number 2: start date and time
-#: src/BulkFulfillments/App.php:595
+#: src/BulkFulfillments/App.php:610
 #, php-format
 msgctxt "shipments"
 msgid "Run #%1$d · %2$s"
 msgstr ""
 
 #. translators: %d number of files
-#: src/BulkFulfillments/App.php:599
+#: src/BulkFulfillments/App.php:614
 #, php-format
 msgctxt "shipments"
 msgid "%d file(s)"
 msgstr ""
 
 #. translators: 1: processed orders 2: total orders
-#: src/BulkFulfillments/App.php:601
+#: src/BulkFulfillments/App.php:616
 #, php-format
 msgctxt "shipments"
 msgid "%1$d of %2$d orders"
 msgstr ""
 
 #. translators: 1: succeeded orders 2: failed orders
-#: src/BulkFulfillments/App.php:603
+#: src/BulkFulfillments/App.php:618
 #, php-format
 msgctxt "shipments"
 msgid "%1$d done, %2$d failed"
 msgstr ""
 
 #. translators: 1: succeeded orders 2: failed orders 3: orders put back
-#: src/BulkFulfillments/App.php:605
+#: src/BulkFulfillments/App.php:620
 #, php-format
 msgctxt "shipments"
 msgid "%1$d done, %2$d failed, %3$d put back"
 msgstr ""
 
 #. translators: %d number of orders put back
-#: src/BulkFulfillments/App.php:607
+#: src/BulkFulfillments/App.php:622
 #, php-format
 msgctxt "shipments"
 msgid "%d put back"
 msgstr ""
 
 #. translators: %d number of files
-#: src/BulkFulfillments/App.php:609
+#: src/BulkFulfillments/App.php:624
 #, php-format
 msgctxt "shipments"
 msgid "%d file(s) created by the steps."
 msgstr ""
 
 #. translators: %d number of files
-#: src/BulkFulfillments/App.php:611
+#: src/BulkFulfillments/App.php:626
 #, php-format
 msgctxt "shipments"
 msgid "%d file(s) created so far, more are added while the run continues."
 msgstr ""
 
 #. translators: %d number of errors
-#: src/BulkFulfillments/App.php:613
+#: src/BulkFulfillments/App.php:628
 #, php-format
 msgctxt "shipments"
 msgid "%d error(s)"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:615
+#: src/BulkFulfillments/App.php:630
 msgctxt "shipments-run-status"
 msgid "Running"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:616
+#: src/BulkFulfillments/App.php:631
 msgctxt "shipments-run-status"
 msgid "Paused"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:617
+#: src/BulkFulfillments/App.php:632
 msgctxt "shipments-run-status"
 msgid "Stopped on an error"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:618
+#: src/BulkFulfillments/App.php:633
 msgctxt "shipments-run-status"
 msgid "Finished"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:619
+#: src/BulkFulfillments/App.php:634
 msgctxt "shipments-run-status"
 msgid "Cancelled"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:622
+#: src/BulkFulfillments/App.php:637
 msgctxt "shipments"
 msgid "Worked in the app"
 msgstr ""
 
 #. translators: 1: checked items 2: total items
-#: src/BulkFulfillments/App.php:626
+#: src/BulkFulfillments/App.php:641
 #, php-format
 msgctxt "shipments"
 msgid "%1$d/%2$d items"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:627
+#: src/BulkFulfillments/App.php:642
 msgctxt "shipments"
 msgid "The order was changed in the meantime and has been reloaded."
 msgstr ""
 
 #. translators: %s weight, e.g. 0.5 kg
-#: src/BulkFulfillments/App.php:629
+#: src/BulkFulfillments/App.php:644
 #, php-format
 msgctxt "shipments-weight"
 msgid "%s each"
 msgstr ""
 
 #. translators: 1: quantity 2: weight of one unit 3: total weight
-#: src/BulkFulfillments/App.php:631
+#: src/BulkFulfillments/App.php:646
 #, php-format
 msgctxt "shipments-weight"
 msgid "%1$s × %2$s = %3$s"
 msgstr ""
 
 #. translators: %s list of items
-#: src/BulkFulfillments/App.php:633
+#: src/BulkFulfillments/App.php:648
 #, php-format
 msgctxt "shipments"
 msgid "Not picked yet: %s"
 msgstr ""
 
 #. translators: %d number of orders
-#: src/BulkFulfillments/App.php:637
+#: src/BulkFulfillments/App.php:652
 #, php-format
 msgctxt "shipments"
 msgid "%d order(s) waiting"
 msgstr ""
 
 #. translators: 1: first item 2: last item 3: total
-#: src/BulkFulfillments/App.php:639
+#: src/BulkFulfillments/App.php:654
 #, php-format
 msgctxt "shipments"
 msgid "%1$d–%2$d of %3$d"
 msgstr ""
 
 #. translators: %d number of shipments
-#: src/BulkFulfillments/App.php:641
+#: src/BulkFulfillments/App.php:656
 #, php-format
 msgctxt "shipments"
 msgid "Shipments (%d)"
 msgstr ""
 
 #. translators: %d shipment number
-#: src/BulkFulfillments/App.php:643
+#: src/BulkFulfillments/App.php:658
 #, php-format
 msgctxt "shipments"
 msgid "Shipment %d"
 msgstr ""
 
 #. translators: %s weight incl. unit
-#: src/BulkFulfillments/App.php:645
+#: src/BulkFulfillments/App.php:660
 #, php-format
 msgctxt "shipments"
 msgid "Total weight incl. packaging: %s"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:646
+#: src/BulkFulfillments/App.php:661
 msgctxt "shipments"
 msgid "Discard your changes to the shipments?"
 msgstr ""
 
 #. translators: 1: packaging title 2: fill rate, e.g. 72 %
-#: src/BulkFulfillments/App.php:652
+#: src/BulkFulfillments/App.php:667
 #, php-format
 msgctxt "shipments-packaging"
 msgid "%1$s · %2$s full"
 msgstr ""
 
 #. translators: %s packaging title
-#: src/BulkFulfillments/App.php:654
+#: src/BulkFulfillments/App.php:669
 #, php-format
 msgctxt "shipments-packaging"
 msgid "%s (does not fit)"
 msgstr ""
 
 #. translators: 1: packaging title 2: packaging title
-#: src/BulkFulfillments/App.php:656
+#: src/BulkFulfillments/App.php:671
 #, php-format
 msgctxt "shipments-packaging"
 msgid "%1$s no longer fits, changed to %2$s."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:657
+#: src/BulkFulfillments/App.php:672
 msgctxt "shipments-packaging"
 msgid "No packaging fits the items."
 msgstr ""
 
-#: src/BulkFulfillments/App.php:658
+#: src/BulkFulfillments/App.php:673
 msgctxt "shipments-packaging"
 msgid "No packaging fits the items. Please choose a packaging."
 msgstr ""
 
 #. translators: %s list of items
-#: src/BulkFulfillments/App.php:660
+#: src/BulkFulfillments/App.php:675
 #, php-format
 msgctxt "shipments-packaging"
 msgid "Item too large for all packaging: %s"
 msgstr ""
 
 #. translators: %s list of items
-#: src/BulkFulfillments/App.php:662
+#: src/BulkFulfillments/App.php:677
 #, php-format
 msgctxt "shipments-packaging"
 msgid "Without dimensions (checked by weight only): %s"
 msgstr ""
 
-#: src/BulkFulfillments/App.php:886
+#: src/BulkFulfillments/App.php:959
 msgctxt "shipments"
 msgid "Sorry, you are not allowed to fulfill orders."
 msgstr ""
@@ -6256,30 +6408,30 @@ msgctxt "shipments"
 msgid "State / County"
 msgstr ""
 
-#: src/BulkFulfillments/Queue.php:422
+#: src/BulkFulfillments/Queue.php:443
 msgctxt "shipments"
 msgid "The order is not in the exception inbox (anymore)."
 msgstr ""
 
-#: src/BulkFulfillments/Queue.php:492
-#: src/BulkFulfillments/Queue.php:543
-#: src/Rest/FulfillmentController.php:1220
+#: src/BulkFulfillments/Queue.php:513
+#: src/BulkFulfillments/Queue.php:622
+#: src/Rest/FulfillmentController.php:1269
 msgctxt "shipments"
 msgid "The queue item does not exist."
 msgstr ""
 
-#: src/BulkFulfillments/Queue.php:496
+#: src/BulkFulfillments/Queue.php:517
 msgctxt "shipments"
 msgid "The order is no longer reserved for you, e.g. because your lock expired and someone else continued fulfilling it."
 msgstr ""
 
-#: src/BulkFulfillments/Queue.php:500
+#: src/BulkFulfillments/Queue.php:521
 msgctxt "shipments"
 msgid "The order has been changed in the meantime. Please reload it."
 msgstr ""
 
-#: src/BulkFulfillments/Queue.php:556
-#: src/BulkFulfillments/Queue.php:605
+#: src/BulkFulfillments/Queue.php:635
+#: src/BulkFulfillments/Queue.php:685
 msgctxt "shipments"
 msgid "The order is no longer reserved for you."
 msgstr ""
@@ -6330,31 +6482,52 @@ msgctxt "shipments"
 msgid "The export could not be opened."
 msgstr ""
 
+#. translators: %s order id
+#: src/BulkFulfillments/Runner.php:37
+#, php-format
+msgctxt "shipments"
+msgid "Order #%s no longer exists and has been removed from the queue."
+msgstr ""
+
+#. translators: 1: order number 2: order status
+#: src/BulkFulfillments/Runner.php:47
+#, php-format
+msgctxt "shipments"
+msgid "Order #%1$s no longer needs fulfillment (status: %2$s) and has been removed from the queue."
+msgstr ""
+
 #. translators: %s action title
-#: src/BulkFulfillments/Runner.php:319
-#: src/BulkFulfillments/Runner.php:511
+#: src/BulkFulfillments/Runner.php:413
+#: src/BulkFulfillments/Runner.php:628
 #, php-format
 msgctxt "shipments"
 msgid "%s requires user interaction."
 msgstr ""
 
-#: src/BulkFulfillments/Runner.php:343
+#: src/BulkFulfillments/Runner.php:445
 #: src/BulkFulfillments/RunSteps.php:350
 msgctxt "shipments"
 msgid "The action returned an invalid result."
 msgstr ""
 
-#: src/BulkFulfillments/Runner.php:553
+#: src/BulkFulfillments/Runner.php:670
 msgctxt "shipments"
 msgid "Too many steps executed."
 msgstr ""
 
-#: src/BulkFulfillments/Runner.php:651
+#: src/BulkFulfillments/Runner.php:768
 msgctxt "shipments"
 msgid "This step cannot be reopened."
 msgstr ""
 
-#: src/BulkFulfillments/Runner.php:720
+#. translators: %s shipment id
+#: src/BulkFulfillments/Runner.php:774
+#, php-format
+msgctxt "shipments"
+msgid "Shipment #%s has a label already. Delete the label first to pack it again."
+msgstr ""
+
+#: src/BulkFulfillments/Runner.php:843
 msgctxt "shipments"
 msgid "Skipped by user."
 msgstr ""
@@ -6407,7 +6580,7 @@ msgstr ""
 
 #: src/BulkFulfillments/RunPhases.php:54
 msgctxt "shipments"
-msgid "Runs once at the end of the run for the orders completed within it, e.g. a carrier manifest."
+msgid "Runs once at the end of the run for the orders completed within it, e.g. a handover list."
 msgstr ""
 
 #: src/BulkFulfillments/RunPhases.php:66
@@ -6548,15 +6721,15 @@ msgctxt "shipments"
 msgid "%s return instructions"
 msgstr ""
 
-#: src/DataStores/Dispatch.php:166
-msgctxt "shipments"
-msgid "Invalid dispatch."
-msgstr ""
-
 #: src/DataStores/FulfillmentWorkflow.php:124
-#: src/Rest/FulfillmentController.php:611
+#: src/Rest/FulfillmentController.php:660
 msgctxt "shipments"
 msgid "Invalid workflow."
+msgstr ""
+
+#: src/DataStores/Handover.php:180
+msgctxt "shipments"
+msgid "Invalid handover."
 msgstr ""
 
 #: src/DataStores/Label.php:295
@@ -6588,222 +6761,6 @@ msgstr ""
 #: src/Rest/WarehousesController.php:113
 msgctxt "shipments"
 msgid "Invalid warehouse."
-msgstr ""
-
-#: src/Dispatches/Dispatch.php:71
-msgctxt "shipments-dispatch-status"
-msgid "Open"
-msgstr ""
-
-#: src/Dispatches/Dispatch.php:72
-msgctxt "shipments-dispatch-status"
-msgid "Closed"
-msgstr ""
-
-#: src/Dispatches/Dispatch.php:73
-msgctxt "shipments-dispatch-status"
-msgid "Cancelled"
-msgstr ""
-
-#: src/Dispatches/Helper.php:224
-#: src/Dispatches/Helper.php:357
-#: src/Dispatches/Helper.php:395
-msgctxt "shipments"
-msgid "The shipping provider of this dispatch is not available."
-msgstr ""
-
-#: src/Dispatches/Helper.php:228
-msgctxt "shipments"
-msgid "Shipments cannot be added to a closed dispatch."
-msgstr ""
-
-#: src/Dispatches/Helper.php:297
-msgctxt "shipments"
-msgid "The shipping provider does not support pickups."
-msgstr ""
-
-#: src/Dispatches/Helper.php:321
-msgctxt "shipments"
-msgid "There is no pickup date available."
-msgstr ""
-
-#: src/Dispatches/Helper.php:399
-msgctxt "shipments"
-msgid "This dispatch has been closed already."
-msgstr ""
-
-#: src/Dispatches/Helper.php:403
-msgctxt "shipments"
-msgid "There are no shipments to dispatch."
-msgstr ""
-
-#: src/Dispatches/Helper.php:425
-#, php-format
-msgctxt "shipments"
-msgid "The pickup could not be scheduled: %s"
-msgstr ""
-
-#: src/Dispatches/Helper.php:458
-msgctxt "shipments"
-msgid "The shipping provider does not support dispatches."
-msgstr ""
-
-#: src/Dispatches/Helper.php:465
-#, php-format
-msgctxt "shipments"
-msgid "There are no %s shipments to dispatch."
-msgstr ""
-
-#: src/Dispatches/Helper.php:603
-#: src/Dispatches/Helper.php:837
-msgctxt "shipments"
-msgid "Dispatches"
-msgstr ""
-
-#: src/Dispatches/Helper.php:701
-#, php-format
-msgctxt "shipments"
-msgid "Dispatch #%1$d with %2$d shipment(s) has been closed."
-msgstr ""
-
-#: src/Dispatches/Helper.php:709
-#, php-format
-msgctxt "shipments"
-msgid "Dispatch #%d has been closed."
-msgstr ""
-
-#: src/Dispatches/Helper.php:729
-#, php-format
-msgctxt "shipments"
-msgid "The pickup has been scheduled (confirmation %s)."
-msgstr ""
-
-#: src/Dispatches/Helper.php:740
-msgctxt "shipments"
-msgid "The pickup has been cancelled."
-msgstr ""
-
-#: src/Dispatches/Helper.php:749
-msgctxt "shipments"
-msgid "The shipment has been removed from the dispatch."
-msgstr ""
-
-#: src/Dispatches/Helper.php:773
-msgctxt "shipments"
-msgid "The manifest does not exist."
-msgstr ""
-
-#: src/Dispatches/Helper.php:778
-msgctxt "shipments"
-msgid "Add to dispatch"
-msgstr ""
-
-#: src/Dispatches/Helper.php:821
-#, php-format
-msgctxt "shipments"
-msgid "Added %1$d shipment(s) to %2$s dispatch #%3$d. <a href=\"%4$s\">View dispatches</a>"
-msgstr ""
-
-#: src/Dispatches/Helper.php:826
-msgctxt "shipments"
-msgid "None of the selected shipments could be added to a dispatch. Only shipments with labels which have not been dispatched yet can be added."
-msgstr ""
-
-#: src/Dispatches/Helper.php:859
-#, php-format
-msgctxt "shipments"
-msgid "%s: close the day"
-msgstr ""
-
-#: src/Dispatches/Helper.php:861
-#, php-format
-msgctxt "shipments"
-msgid "%d shipment with a label is ready to be dispatched."
-msgid_plural "%d shipments with labels are ready to be dispatched."
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/Dispatches/Helper.php:863
-#, php-format
-msgctxt "shipments"
-msgid "A pickup is scheduled for %1$s (confirmation %2$s)."
-msgstr ""
-
-#: src/Dispatches/Helper.php:874
-msgctxt "shipments"
-msgid "Schedule a pickup on"
-msgstr ""
-
-#: src/Dispatches/Helper.php:887
-msgctxt "shipments"
-msgid "Instructions for the driver"
-msgstr ""
-
-#: src/Dispatches/Helper.php:891
-msgctxt "shipments"
-msgid "Close day & create manifest"
-msgstr ""
-
-#: src/Dispatches/Helper.php:891
-msgctxt "shipments"
-msgid "Close day"
-msgstr ""
-
-#: src/Dispatches/Table.php:28
-msgctxt "shipments"
-msgid "Dispatch"
-msgstr ""
-
-#: src/Dispatches/Table.php:32
-#: src/ShippingProvider/Auto.php:1760
-msgctxt "shipments"
-msgid "Pickup"
-msgstr ""
-
-#: src/Dispatches/Table.php:33
-msgctxt "shipments"
-msgid "Manifest"
-msgstr ""
-
-#: src/Dispatches/Table.php:63
-msgctxt "shipments"
-msgid "No dispatches found. Dispatches are created when closing the day, adding shipments to a dispatch (bulk action) or scheduling a pickup while creating labels."
-msgstr ""
-
-#: src/Dispatches/Table.php:88
-msgctxt "shipments"
-msgid "Download"
-msgstr ""
-
-#: src/Dispatches/Table.php:127
-msgctxt "shipments"
-msgid "Remove from dispatch"
-msgstr ""
-
-#: src/Dispatches/Table.php:146
-msgctxt "shipments-pickup-status"
-msgid "Scheduled"
-msgstr ""
-
-#: src/Dispatches/Table.php:146
-msgctxt "shipments-pickup-status"
-msgid "Cancelled"
-msgstr ""
-
-#: src/Dispatches/Table.php:173
-msgctxt "shipments"
-msgid "Close & create manifest"
-msgstr ""
-
-#: src/Dispatches/Table.php:178
-msgctxt "shipments"
-msgid "Cancel pickup"
-msgstr ""
-
-#: src/Dispatches/Table.php:180
-#: src/ShippingProvider/Auto.php:754
-msgctxt "shipments"
-msgid "Schedule pickup"
 msgstr ""
 
 #: src/Emails.php:37
@@ -6912,6 +6869,267 @@ msgstr ""
 #: src/Fulfillments/FulfillmentsRestController.php:282
 msgctxt "shipments"
 msgid "Invalid fulfillment ID."
+msgstr ""
+
+#: src/Handovers/Handover.php:82
+msgctxt "shipments-handover-status"
+msgid "Open"
+msgstr ""
+
+#: src/Handovers/Handover.php:83
+msgctxt "shipments-handover-status"
+msgid "Closed"
+msgstr ""
+
+#: src/Handovers/Handover.php:92
+msgctxt "shipments-handover-method"
+msgid "Booked pickup"
+msgstr ""
+
+#: src/Handovers/Handover.php:93
+msgctxt "shipments-handover-method"
+msgid "Regular pickup"
+msgstr ""
+
+#: src/Handovers/Handover.php:94
+msgctxt "shipments-handover-method"
+msgid "Drop-off"
+msgstr ""
+
+#: src/Handovers/Handover.php:612
+#, php-format
+msgctxt "shipments"
+msgid "%1$s handover #%2$d"
+msgstr ""
+
+#. translators: 1: handover day 2: shipping provider 3: warehouse
+#: src/Handovers/Helper.php:220
+#, php-format
+msgctxt "shipments-handover-title"
+msgid "%1$s via %2$s (%3$s)"
+msgstr ""
+
+#. translators: 1: handover day 2: shipping provider
+#: src/Handovers/Helper.php:224
+#, php-format
+msgctxt "shipments-handover-title"
+msgid "%1$s via %2$s"
+msgstr ""
+
+#. translators: 1: pickup day 2: ready time 3: close time
+#: src/Handovers/Helper.php:234
+#, php-format
+msgctxt "shipments-pickup-details"
+msgid "%1$s, %2$s – %3$s"
+msgstr ""
+
+#. translators: 1: method title 2: pickup details (day, window, confirmation)
+#: src/Handovers/Helper.php:251
+#, php-format
+msgctxt "shipments-pickup-method"
+msgid "%1$s: %2$s"
+msgstr ""
+
+#. translators: %s: pickup details (day, window, confirmation)
+#: src/Handovers/Helper.php:264
+#, php-format
+msgctxt "shipments-pickup-summary"
+msgid "Pickup: %s"
+msgstr ""
+
+#: src/Handovers/Helper.php:301
+#: src/Handovers/Helper.php:568
+#: src/Handovers/Helper.php:628
+msgctxt "shipments"
+msgid "The shipping provider of this handover is not available."
+msgstr ""
+
+#: src/Handovers/Helper.php:305
+msgctxt "shipments"
+msgid "Shipments cannot be added to a closed handover."
+msgstr ""
+
+#: src/Handovers/Helper.php:426
+#, php-format
+msgctxt "shipments"
+msgid "The pickup could not be booked: %s"
+msgstr ""
+
+#: src/Handovers/Helper.php:454
+msgctxt "shipments"
+msgid "This method is not available for the shipping provider."
+msgstr ""
+
+#: src/Handovers/Helper.php:458
+msgctxt "shipments"
+msgid "Please cancel the booked pickup first."
+msgstr ""
+
+#: src/Handovers/Helper.php:479
+msgctxt "shipments"
+msgid "The shipping provider does not support pickups."
+msgstr ""
+
+#: src/Handovers/Helper.php:487
+msgctxt "shipments"
+msgid "Pickups cannot be booked for a closed handover."
+msgstr ""
+
+#: src/Handovers/Helper.php:491
+msgctxt "shipments"
+msgid "There are no shipments to pick up."
+msgstr ""
+
+#: src/Handovers/Helper.php:523
+msgctxt "shipments"
+msgid "There is no pickup available on the date chosen."
+msgstr ""
+
+#: src/Handovers/Helper.php:632
+msgctxt "shipments"
+msgid "This handover has been closed already."
+msgstr ""
+
+#: src/Handovers/Helper.php:911
+#, php-format
+msgctxt "shipments"
+msgid "Handover #%1$d (%2$s)"
+msgstr ""
+
+#: src/Handovers/Helper.php:912
+msgctxt "shipments"
+msgid "Remove filter"
+msgstr ""
+
+#: src/Handovers/Helper.php:1015
+#, php-format
+msgctxt "shipments"
+msgid "The pickup has been booked for %1$s (confirmation %2$s)."
+msgstr ""
+
+#: src/Handovers/Helper.php:1025
+msgctxt "shipments"
+msgid "The pickup has been cancelled."
+msgstr ""
+
+#: src/Handovers/Helper.php:1034
+#, php-format
+msgctxt "shipments"
+msgid "The pickup of handover(s) %s has been cancelled as well as it shares the confirmation."
+msgstr ""
+
+#: src/Handovers/Helper.php:1052
+#, php-format
+msgctxt "shipments"
+msgid "Handover #%d has been closed and the manifest has been created."
+msgstr ""
+
+#: src/Handovers/Helper.php:1052
+#, php-format
+msgctxt "shipments"
+msgid "Handover #%d has been closed."
+msgstr ""
+
+#: src/Handovers/Helper.php:1081
+msgctxt "shipments"
+msgid "The manifest does not exist."
+msgstr ""
+
+#: src/Handovers/Helper.php:1086
+msgctxt "shipments"
+msgid "Add to handover"
+msgstr ""
+
+#: src/Handovers/Helper.php:1126
+#, php-format
+msgctxt "shipments"
+msgid "Shipments have been added to %1$s. <a href=\"%2$s\">View handovers</a>"
+msgstr ""
+
+#: src/Handovers/Helper.php:1130
+msgctxt "shipments"
+msgid "None of the selected shipments could be added to a handover. Only shipments with labels which do not belong to a handover yet can be added."
+msgstr ""
+
+#: src/Handovers/Table.php:47
+#: src/ShippingProvider/Auto.php:1965
+msgctxt "shipments"
+msgid "Pickup"
+msgstr ""
+
+#: src/Handovers/Table.php:48
+#: src/Rest/HandoversController.php:262
+#: src/ShippingProvider/Auto.php:947
+msgctxt "shipments"
+msgid "Manifest"
+msgstr ""
+
+#: src/Handovers/Table.php:97
+#: src/Rest/FulfillmentController.php:740
+msgctxt "shipments"
+msgid "All"
+msgstr ""
+
+#: src/Handovers/Table.php:142
+msgctxt "shipments"
+msgid "No handovers found. Shipments with labels are added to handovers automatically."
+msgstr ""
+
+#: src/Handovers/Table.php:197
+#, php-format
+msgctxt "shipments"
+msgid "%s shipment"
+msgid_plural "%s shipments"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/Handovers/Table.php:211
+msgctxt "shipments-pickup-status"
+msgid "Booked"
+msgstr ""
+
+#: src/Handovers/Table.php:213
+msgctxt "shipments-pickup-status"
+msgid "Cancelled"
+msgstr ""
+
+#: src/Handovers/Table.php:272
+msgctxt "shipments"
+msgid "Download manifest"
+msgstr ""
+
+#: src/Handovers/Table.php:325
+msgctxt "shipments"
+msgid "Close modal panel"
+msgstr ""
+
+#: src/Handovers/Table.php:365
+msgctxt "shipments"
+msgid "Time window"
+msgstr ""
+
+#: src/Handovers/Table.php:368
+#: src/ShippingProvider/Auto.php:937
+msgctxt "shipments"
+msgid "Close time"
+msgstr ""
+
+#: src/Handovers/Table.php:381
+#: src/ShippingProvider/Auto.php:904
+msgctxt "shipments"
+msgid "Instructions"
+msgstr ""
+
+#: src/Handovers/Table.php:387
+#, php-format
+msgctxt "shipments"
+msgid "Book pickup for handover #%d"
+msgstr ""
+
+#: src/Handovers/Table.php:410
+#, php-format
+msgctxt "shipments"
+msgid "Close handover #%d"
 msgstr ""
 
 #: src/Install.php:247
@@ -7341,186 +7559,211 @@ msgctxt "shipments"
 msgid "Invalid product."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:75
+#: src/Rest/FulfillmentController.php:80
 msgctxt "shipments"
 msgid "Workflow ids in list order."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:104
+#: src/Rest/FulfillmentController.php:120
 msgctxt "shipments"
 msgid "Search term (autocomplete)."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:109
+#: src/Rest/FulfillmentController.php:125
 msgctxt "shipments"
 msgid "Tags to return, e.g. to label selected tags."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:154
+#: src/Rest/FulfillmentController.php:170
 msgctxt "shipments"
 msgid "The interactive run claiming the items (shares its lock token)."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:163
+#: src/Rest/FulfillmentController.php:179
 msgctxt "shipments"
 msgid "Queue item ids not to claim, e.g. items put back during the current run."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:184
+#: src/Rest/FulfillmentController.php:200
 msgctxt "shipments"
 msgid "Limit to items of a workflow: matching its filters, open items only in case they have open steps for it."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:279
+#: src/Rest/FulfillmentController.php:231
+msgctxt "shipments"
+msgid "Limit the check of the orders to these queue items."
+msgstr ""
+
+#: src/Rest/FulfillmentController.php:301
 msgctxt "shipments"
 msgid "Shipment layout of the package: id (shipment id or temporary key), items (order item id => quantity), props (packaging_id, provider, weight, length, width, height)."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:284
+#: src/Rest/FulfillmentController.php:306
 msgctxt "shipments"
 msgid "Whether to continue the workflow afterwards. Disabled while fixing an order of a stopped automation (the automation continues it)."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:306
+#: src/Rest/FulfillmentController.php:328
 msgctxt "shipments"
 msgid "Document type, e.g. packing_slip, commercial_invoice or abd."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:311
+#: src/Rest/FulfillmentController.php:333
 msgctxt "shipments"
 msgid "The package shipment, 0 for all package shipments (e.g. order documents)."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:363
+#: src/Rest/FulfillmentController.php:385
 msgctxt "shipments"
 msgid "Values of the document settings form (save)."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:399
+#: src/Rest/FulfillmentController.php:421
 msgctxt "shipments"
 msgid "Finished runs only (history): ended runs which processed orders or created files."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:405
+#: src/Rest/FulfillmentController.php:427
 msgctxt "shipments"
 msgid "Runs of a source: interactive (default), other sources (e.g. automation runs of extensions) or all (run history)."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:422
+#: src/Rest/FulfillmentController.php:444
 msgctxt "shipments"
 msgid "Runs of all users (managers only)."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:437
+#: src/Rest/FulfillmentController.php:459
 msgctxt "shipments"
 msgid "The step (action name) of the workflow the run is limited to, empty for the whole workflow (runs of extensions)."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:443
+#: src/Rest/FulfillmentController.php:465
 msgctxt "shipments"
 msgid "Run mode: interactive starts (or resumes) an interactive run within the app. Extensions may add modes."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:535
+#: src/Rest/FulfillmentController.php:584
 msgctxt "shipments"
 msgid "Sorry, you cannot fulfill orders."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:545
+#: src/Rest/FulfillmentController.php:594
 msgctxt "shipments"
 msgid "Sorry, you cannot manage fulfillment workflows."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:691
-msgctxt "shipments"
-msgid "All"
-msgstr ""
-
-#: src/Rest/FulfillmentController.php:692
+#: src/Rest/FulfillmentController.php:741
 msgctxt "shipments"
 msgid "+ Add…"
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:693
+#: src/Rest/FulfillmentController.php:742
 msgctxt "shipments"
 msgid "Nothing selected yet - all options are included."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:1347
+#: src/Rest/FulfillmentController.php:1396
 msgctxt "shipments"
 msgid "This run does not exist."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:1351
+#: src/Rest/FulfillmentController.php:1400
 msgctxt "shipments"
 msgid "This run has finished already."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:1355
+#: src/Rest/FulfillmentController.php:1404
 msgctxt "shipments"
 msgid "The run belongs to another workflow."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:1453
+#: src/Rest/FulfillmentController.php:1504
 msgctxt "shipments"
 msgid "The order is reserved for another user."
 msgstr ""
 
+#: src/Rest/FulfillmentController.php:1529
+msgctxt "shipments"
+msgid "The order is being processed by another request right now. Please try again in a moment."
+msgstr ""
+
 #. translators: 1: step title 2: shipment id
-#: src/Rest/FulfillmentController.php:1597
+#: src/Rest/FulfillmentController.php:1661
 #, php-format
 msgctxt "shipments"
 msgid "%1$s (shipment #%2$d)"
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:1724
+#: src/Rest/FulfillmentController.php:1788
 msgctxt "shipments"
 msgid "The run does not exist."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:1728
+#: src/Rest/FulfillmentController.php:1792
 msgctxt "shipments"
 msgid "Sorry, you cannot access this run."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:1863
+#: src/Rest/FulfillmentController.php:1927
 msgctxt "shipments"
 msgid "This run mode is not supported."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:2095
+#: src/Rest/FulfillmentController.php:2164
 msgctxt "shipments"
 msgid "This document type is not supported."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:2103
-#: src/Rest/FulfillmentController.php:2158
-#: src/Rest/FulfillmentController.php:2182
-#: src/Rest/FulfillmentController.php:2218
+#: src/Rest/FulfillmentController.php:2172
+#: src/Rest/FulfillmentController.php:2227
+#: src/Rest/FulfillmentController.php:2251
+#: src/Rest/FulfillmentController.php:2287
 msgctxt "shipments"
 msgid "The shipment is not part of the order."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:2164
+#: src/Rest/FulfillmentController.php:2233
 msgctxt "shipments"
 msgid "There are no settings for this document."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:2224
+#: src/Rest/FulfillmentController.php:2293
 msgctxt "shipments"
 msgid "There are no label settings for this shipment."
 msgstr ""
 
 #. translators: %d max number of requests
-#: src/Rest/FulfillmentController.php:2352
+#: src/Rest/FulfillmentController.php:2421
 #, php-format
 msgctxt "shipments"
 msgid "A batch may contain up to %d requests."
 msgstr ""
 
-#: src/Rest/FulfillmentController.php:2374
+#: src/Rest/FulfillmentController.php:2443
 msgctxt "shipments"
 msgid "Only queue mutations are allowed within a batch."
+msgstr ""
+
+#: src/Rest/HandoversController.php:26
+msgctxt "shipments"
+msgid "Handover id."
+msgstr ""
+
+#: src/Rest/HandoversController.php:89
+msgctxt "shipments"
+msgid "Sorry, you cannot list handovers."
+msgstr ""
+
+#: src/Rest/HandoversController.php:102
+msgctxt "shipments"
+msgid "Sorry, you cannot manage handovers."
+msgstr ""
+
+#: src/Rest/HandoversController.php:150
+msgctxt "shipments"
+msgid "This handover does not exist."
 msgstr ""
 
 #: src/Rest/ShipmentsController.php:81
@@ -8788,299 +9031,309 @@ msgctxt "shipments"
 msgid "Same as default format"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:515
-msgctxt "shipments"
-msgid "Pickups & Manifests"
-msgstr ""
-
-#: src/ShippingProvider/Auto.php:517
-msgctxt "shipments"
-msgid "Pickups"
-msgstr ""
-
-#: src/ShippingProvider/Auto.php:520
-msgctxt "shipments"
-msgid "Manifests"
-msgstr ""
-
-#: src/ShippingProvider/Auto.php:543
+#: src/ShippingProvider/Auto.php:820
 msgctxt "shipments"
 msgid "Manifests are not supported by this shipping provider."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:555
-#: src/ShippingProvider/Auto.php:575
+#: src/ShippingProvider/Auto.php:832
+#: src/ShippingProvider/Auto.php:852
 msgctxt "shipments"
 msgid "Pickups are not supported by this shipping provider."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:677
+#: src/ShippingProvider/Auto.php:861
+#: src/ShippingProvider/Auto.php:1888
+msgctxt "shipments"
+msgid "Handover"
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:864
 #, php-format
 msgctxt "shipments"
-msgid "Dispatches bundle the shipments handed over to %1$s on a certain day. Close a dispatch to create the manifest and/or schedule a pickup via WooCommerce > Shipments > Dispatches."
+msgid "Shipments with labels are bundled to handovers per address and day - the parcels you hand over to %1$s. Manage them via WooCommerce > Handovers."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:685
+#: src/ShippingProvider/Auto.php:867
 msgctxt "shipments"
-msgid "Parcel location"
+msgid "Method"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:686
+#: src/ShippingProvider/Auto.php:868
+msgctxt "shipments"
+msgid "How your parcels get to the shipping provider. May be changed per handover."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:880
+msgctxt "shipments"
+msgid "Book automatically"
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:881
+msgctxt "shipments"
+msgid "Book a pickup by default while creating the first label of a handover."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:892
 msgctxt "shipments"
 msgid "Where the driver will find the parcels."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:700
-msgctxt "shipments"
-msgid "Instructions"
-msgstr ""
-
-#: src/ShippingProvider/Auto.php:701
+#: src/ShippingProvider/Auto.php:905
 msgctxt "shipments"
 msgid "Additional instructions for the driver."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:709
+#: src/ShippingProvider/Auto.php:914
 msgctxt "shipments"
-msgid "Label creation"
+msgid "Ready time"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:710
+#: src/ShippingProvider/Auto.php:915
 msgctxt "shipments"
-msgid "Offer adding shipments to a pickup while creating labels."
+msgid "The time from which the parcels are ready for the pickup (store timezone)."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:718
+#: src/ShippingProvider/Auto.php:925
 msgctxt "shipments"
-msgid "Add shipments to a pickup by default while creating labels."
+msgid "Handover days"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:733
+#: src/ShippingProvider/Auto.php:926
+msgctxt "shipments"
+msgid "The days your parcels are handed over to the shipping provider, e.g. collected twice a week. Labels are bundled to the next handover day, open handovers of past days move to the next one."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:938
+msgctxt "shipments"
+msgid "The latest time the parcels are handed over (store timezone). Labels created afterwards are handed over the next handover day."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:948
+msgctxt "shipments"
+msgid "Create the manifest by default while closing a handover."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:948
+msgctxt "shipments"
+msgid "The manifest covers all labels of your account created on the day of the handover."
+msgstr ""
+
+#: src/ShippingProvider/Auto.php:957
 msgctxt "shipments"
 msgid "Close automatically"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:734
+#: src/ShippingProvider/Auto.php:958
 msgctxt "shipments"
-msgid "Close the day automatically and dispatch all shipments with labels which have not been dispatched yet."
+msgid "Close the handovers of the day at the close time (incl. the manifest, in case enabled)."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:741
+#: src/ShippingProvider/Auto.php:958
 msgctxt "shipments"
-msgid "Time"
+msgid "Close the handovers of the day at the close time."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:742
+#: src/ShippingProvider/Auto.php:958
 msgctxt "shipments"
-msgid "The day is closed within an hour after this time (store timezone)."
+msgid "Recommended in case your parcels are collected at a fixed time. Otherwise close the handovers once handed over - open handovers move to the next handover day."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:755
-msgctxt "shipments"
-msgid "Schedule a pickup for the next available day while closing the day automatically (in case no pickup has been scheduled yet)."
-msgstr ""
-
-#: src/ShippingProvider/Auto.php:775
-#: src/ShippingProvider/Auto.php:1696
+#: src/ShippingProvider/Auto.php:976
+#: src/ShippingProvider/Auto.php:1897
 msgctxt "shipments"
 msgid "Address Check"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:781
+#: src/ShippingProvider/Auto.php:982
 #, php-format
 msgctxt "shipments"
 msgid "Check shipping addresses via %s before creating labels."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:781
+#: src/ShippingProvider/Auto.php:982
 msgctxt "shipments"
 msgid "The result of the address check, including a suggested (standardized) address, is shown while creating a label."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:788
+#: src/ShippingProvider/Auto.php:989
 msgctxt "shipments"
 msgid "Other providers"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:789
+#: src/ShippingProvider/Auto.php:990
 #, php-format
 msgctxt "shipments"
 msgid "Check addresses of shipments sent with other shipping providers via %s too."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:860
-#: src/ShippingProvider/Auto.php:1678
+#: src/ShippingProvider/Auto.php:1061
+#: src/ShippingProvider/Auto.php:1879
 msgctxt "shipments"
 msgid "Pickup Locations"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:866
+#: src/ShippingProvider/Auto.php:1067
 msgctxt "shipments"
 msgid "Allow customers to choose a pickup location within checkout."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:873
+#: src/ShippingProvider/Auto.php:1074
 msgctxt "shipments"
 msgid "Limit results"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:877
+#: src/ShippingProvider/Auto.php:1078
 msgctxt "shipments"
 msgid "Limit the number of pickup locations presented to the customer."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:907
+#: src/ShippingProvider/Auto.php:1108
 #, php-format
 msgctxt "shipments"
 msgid "Remote Status (%s)"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:908
+#: src/ShippingProvider/Auto.php:1109
 #, php-format
 msgctxt "shipments"
 msgid "Refresh shipment status via API (%s)."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:908
+#: src/ShippingProvider/Auto.php:1109
 msgctxt "shipments"
 msgid "Enable this option to automatically refresh the shipment status based on the actual status returned by the API. To learn more about remote status updates, check the <a href=\"https://vendidero.com/doc/shiptastic/sync-shipment-status\">docs</a>."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:959
-#: src/ShippingProvider/Auto.php:1648
+#: src/ShippingProvider/Auto.php:1160
+#: src/ShippingProvider/Auto.php:1849
 msgctxt "shipments"
 msgid "Labels"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:960
+#: src/ShippingProvider/Auto.php:1161
 msgctxt "shipments"
 msgid "Automatically create labels for shipments."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:970
+#: src/ShippingProvider/Auto.php:1171
 msgctxt "shipments"
 msgid "Choose a shipment status which should trigger generation of a label."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:970
+#: src/ShippingProvider/Auto.php:1171
 #, php-format
 msgctxt "shipments"
 msgid "Your current default shipment status is: <em>%s</em>."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:978
+#: src/ShippingProvider/Auto.php:1179
 msgctxt "shipments"
 msgid "Shipment Status"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:979
+#: src/ShippingProvider/Auto.php:1180
 msgctxt "shipments"
 msgid "Mark shipment as shipped after label has been created successfully."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:993
+#: src/ShippingProvider/Auto.php:1194
 msgctxt "shipments"
 msgid "Automatically create labels for returns."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1003
+#: src/ShippingProvider/Auto.php:1204
 msgctxt "shipments"
 msgid "Choose a shipment status which should trigger generation of a return label."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1410
+#: src/ShippingProvider/Auto.php:1611
 #, php-format
 msgctxt "shipments"
 msgid "Adjust %1$s printed on the %2$s label. Use the following placeholders to format the reference: %3$s"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1410
+#: src/ShippingProvider/Auto.php:1611
 #, php-format
 msgctxt "shipments"
 msgid "Please keep in mind that the formatted reference cannot exceed %1$s characters."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1426
+#: src/ShippingProvider/Auto.php:1627
 msgctxt "shipments"
 msgid "Label references"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1549
+#: src/ShippingProvider/Auto.php:1750
 msgctxt "dhl"
 msgid "Default Service"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1554
+#: src/ShippingProvider/Auto.php:1755
 #, php-format
 msgctxt "shipments"
 msgid "Select the default service for %1$s."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1607
+#: src/ShippingProvider/Auto.php:1808
 msgctxt "shipments"
 msgid "Default Incoterms"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1612
+#: src/ShippingProvider/Auto.php:1813
 msgctxt "shipments"
 msgid "Please select a default incoterms option."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1648
+#: src/ShippingProvider/Auto.php:1849
 #, php-format
 msgctxt "shipments"
 msgid "%1$s labels"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1662
+#: src/ShippingProvider/Auto.php:1863
 msgctxt "shipments"
 msgid "Printing"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1751
+#: src/ShippingProvider/Auto.php:1966
 #, php-format
 msgctxt "shipments"
-msgid "Add to the pickup scheduled for %s."
+msgid "Book a pickup on %s."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1754
+#: src/ShippingProvider/Auto.php:1966
 msgctxt "shipments"
-msgid "Schedule a pickup for this shipment."
+msgid "Book a pickup."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1754
-#, php-format
-msgctxt "shipments"
-msgid "Schedule a pickup on %s (or add to an existing one)."
-msgstr ""
-
-#: src/ShippingProvider/Auto.php:1809
+#: src/ShippingProvider/Auto.php:2014
 #, php-format
 msgctxt "shipments"
 msgid "%s Product"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1833
+#: src/ShippingProvider/Auto.php:2038
 msgctxt "shipments"
 msgid "Print Format"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1850
+#: src/ShippingProvider/Auto.php:2055
 msgctxt "shipments"
 msgid "Export Reference Number"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1851
+#: src/ShippingProvider/Auto.php:2056
 msgctxt "shipments"
 msgid "In case of a shipment with an export declaration - provide the assigned Export Reference Number for customs purposes."
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:1869
+#: src/ShippingProvider/Auto.php:2074
 msgctxt "shipments"
 msgid "Incoterms"
 msgstr ""
 
-#: src/ShippingProvider/Auto.php:2172
+#: src/ShippingProvider/Auto.php:2377
 msgctxt "shipments"
 msgid "Error while creating the label."
 msgstr ""
@@ -9163,101 +9416,101 @@ msgctxt "shipments"
 msgid "Your shipment is being processed by {shipping_provider}. If you want to track the shipment, please use the following tracking number: {tracking_id}. Depending on the chosen shipping method it is possible that the tracking data does not reflect the current status when receiving this email."
 msgstr ""
 
-#: src/ShippingProvider/Simple.php:1003
+#: src/ShippingProvider/Simple.php:1012
 msgctxt "shipments"
 msgid "Choose a title for the shipping provider."
 msgstr ""
 
-#: src/ShippingProvider/Simple.php:1012
+#: src/ShippingProvider/Simple.php:1021
 msgctxt "shipments"
 msgid "Choose a description for the shipping provider."
 msgstr ""
 
-#: src/ShippingProvider/Simple.php:1059
+#: src/ShippingProvider/Simple.php:1068
 msgctxt "shipments"
 msgid "Tracking description"
 msgstr ""
 
-#: src/ShippingProvider/Simple.php:1060
+#: src/ShippingProvider/Simple.php:1069
 #, php-format
 msgctxt "shipments"
 msgid "Adjust the placeholder used to construct the tracking description for this shipping provider (e.g. used within notification emails). You may use on of the following placeholders to insert the tracking id or other dynamic data: %s"
 msgstr ""
 
-#: src/ShippingProvider/Simple.php:1242
+#: src/ShippingProvider/Simple.php:1251
 msgctxt "shipments"
 msgid "Customer returns"
 msgstr ""
 
-#: src/ShippingProvider/Simple.php:1243
+#: src/ShippingProvider/Simple.php:1252
 msgctxt "shipments"
 msgid "Allow customers to submit return requests to shipments."
 msgstr ""
 
-#: src/ShippingProvider/Simple.php:1243
+#: src/ShippingProvider/Simple.php:1252
 #, php-format
 msgctxt "shipments"
 msgid "This option will allow your customers to submit return requests to orders. Return requests will be visible within your <a href=\"%s\">return dashboard</a>. To learn more about return requests by customers and/or guests, please check the <a href=\"https://vendidero.com/doc/shiptastic/manage-returns\">docs</a>."
 msgstr ""
 
-#: src/ShippingProvider/Simple.php:1252
+#: src/ShippingProvider/Simple.php:1261
 msgctxt "shipments"
 msgid "Guest returns"
 msgstr ""
 
-#: src/ShippingProvider/Simple.php:1253
+#: src/ShippingProvider/Simple.php:1262
 msgctxt "shipments"
 msgid "Allow guests to submit return requests to shipments."
 msgstr ""
 
-#: src/ShippingProvider/Simple.php:1253
+#: src/ShippingProvider/Simple.php:1262
 #, php-format
 msgctxt "shipments"
 msgid "Guests will need to provide their email address and the order id to receive a one-time link to submit a return request. The placeholder %s might be used to place the request form on your site."
 msgstr ""
 
-#: src/ShippingProvider/Simple.php:1264
+#: src/ShippingProvider/Simple.php:1273
 #, php-format
 msgctxt "shipments"
 msgid "Costs (%s)"
 msgstr ""
 
-#: src/ShippingProvider/Simple.php:1265
+#: src/ShippingProvider/Simple.php:1274
 msgctxt "shipments"
 msgid "Choose whether returns are subject to a fee for your customers."
 msgstr ""
 
-#: src/ShippingProvider/Simple.php:1265
+#: src/ShippingProvider/Simple.php:1274
 msgctxt "shipments"
 msgid "Costs are automatically deducted from the refund created to the return shipment."
 msgstr ""
 
-#: src/ShippingProvider/Simple.php:1278
+#: src/ShippingProvider/Simple.php:1287
 msgctxt "shipments"
 msgid "Manual confirmation"
 msgstr ""
 
-#: src/ShippingProvider/Simple.php:1279
+#: src/ShippingProvider/Simple.php:1288
 msgctxt "shipments"
 msgid "By default return request need manual confirmation e.g. a shop manager needs to review return requests which by default are added with the status \"requested\" after a customer submitted a return request. If you choose to disable this option, customer return requests will be added as \"processing\" and an email confirmation including instructions will be sent immediately to the customer."
 msgstr ""
 
-#: src/ShippingProvider/Simple.php:1291
+#: src/ShippingProvider/Simple.php:1300
 msgctxt "shipments"
 msgid "Return instructions"
 msgstr ""
 
-#: src/ShippingProvider/Simple.php:1292
+#: src/ShippingProvider/Simple.php:1301
 msgctxt "shipments"
 msgid "Provide your customer with instructions on how to return the shipment after a return request has been confirmed e.g. explain how to prepare the shipment for return. In case a label cannot be generated automatically, make sure to provide your customer with information on how to obtain a return label."
 msgstr ""
 
-#: src/ShippingProvider/Simple.php:1340
+#: src/ShippingProvider/Simple.php:1349
 msgctxt "shipments"
 msgid "Return Requests"
 msgstr ""
 
-#: src/ShippingProvider/Simple.php:1367
+#: src/ShippingProvider/Simple.php:1376
 msgctxt "shipments"
 msgid "This shipping provider does not support creating labels."
 msgstr ""

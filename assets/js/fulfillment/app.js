@@ -972,6 +972,11 @@ const { state, actions, callbacks } = store( NAMESPACE, {
             }
 
             if ( item.current ) {
+                // Prefetched: the order may have been cancelled in the meantime - checked in the background.
+                if ( state.online && ! outbox.hasItem( item.id ) ) {
+                    actions.checkItems( item.lock_token, [ item.id ] );
+                }
+
                 return;
             }
 
@@ -1020,6 +1025,9 @@ const { state, actions, callbacks } = store( NAMESPACE, {
             // The order changed on the server (e.g. a step was recorded although its request failed): reload it.
             if ( error && 'queue_version_conflict' === error.code ) {
                 yield actions.reloadCurrent( config.i18n.orderReloaded );
+            } else if ( error && 'order_not_eligible' === error.code ) {
+                // Cancelled, refunded or deleted meanwhile: removed from the queue, continue with the next order.
+                yield actions.finishCurrent( error.message );
             } else if ( error && [ 403, 404, 409 ].includes( error.status ) ) {
                 // The lock is gone (expired and claimed by someone else, released or deleted).
                 yield actions.finishCurrent( config.i18n.lockLost );
@@ -1848,29 +1856,35 @@ const { state, actions, callbacks } = store( NAMESPACE, {
         *skipItem() {
             const item = state.currentItem;
 
-            if ( ! item ) {
-                return;
-            }
-
-            if ( ! state.online || outbox.hasItem( item.id ) ) {
-                yield actions.queueOffline( item, 'skip' );
-                yield actions.finishCurrent();
-                yield actions.sync();
+            // Busy: e.g. a double tap would skip the next order as well.
+            if ( ! item || state.busy ) {
                 return;
             }
 
             state.busy = true;
 
             try {
-                yield api.request( `queue/${ item.id }/skip`, { method: 'POST', body: { token: item.lock_token, idempotency_key: api.uuid() } } );
-                yield actions.finishCurrent();
-            } catch ( error ) {
-                if ( isNetworkError( error ) ) {
-                    state.busy = false;
+                if ( ! state.online || outbox.hasItem( item.id ) ) {
                     yield actions.queueOffline( item, 'skip' );
+                    state.busy = false;
                     yield actions.finishCurrent();
-                } else {
-                    yield actions.handleItemError( error );
+                    yield actions.sync();
+                    return;
+                }
+
+                try {
+                    yield api.request( `queue/${ item.id }/skip`, { method: 'POST', body: { token: item.lock_token, idempotency_key: api.uuid() } } );
+                    state.busy = false;
+                    yield actions.finishCurrent();
+                } catch ( error ) {
+                    state.busy = false;
+
+                    if ( isNetworkError( error ) ) {
+                        yield actions.queueOffline( item, 'skip' );
+                        yield actions.finishCurrent();
+                    } else {
+                        yield actions.handleItemError( error );
+                    }
                 }
             } finally {
                 state.busy = false;
@@ -1879,36 +1893,39 @@ const { state, actions, callbacks } = store( NAMESPACE, {
         *releaseItem() {
             const item = state.currentItem;
 
-            if ( ! item ) {
+            if ( ! item || state.busy ) {
                 return;
             }
 
-            if ( ! state.online || outbox.hasItem( item.id ) ) {
-                yield actions.queueOffline( item, 'release' );
-            } else {
-                state.busy = true;
+            // Busy while the order is put back (e.g. a double tap would put back the next order as well).
+            state.busy = true;
 
-                try {
-                    yield api.request( `queue/${ item.id }/release`, { method: 'POST', body: { token: item.lock_token, idempotency_key: api.uuid() } } );
-                } catch ( error ) {
-                    // Released once synced, otherwise the lock is gone anyway.
-                    if ( isNetworkError( error ) ) {
-                        state.busy = false;
-                        yield actions.queueOffline( item, 'release' );
+            try {
+                if ( ! state.online || outbox.hasItem( item.id ) ) {
+                    yield actions.queueOffline( item, 'release' );
+                } else {
+                    try {
+                        yield api.request( `queue/${ item.id }/release`, { method: 'POST', body: { token: item.lock_token, idempotency_key: api.uuid() } } );
+                    } catch ( error ) {
+                        // Released once synced, otherwise the lock is gone anyway.
+                        if ( isNetworkError( error ) ) {
+                            yield actions.queueOffline( item, 'release' );
+                        }
                     }
-                } finally {
-                    state.busy = false;
                 }
+
+                state.overlay.open = false;
+
+                // Do not claim the item again during this run.
+                state.run.skipped = [ ...( state.run.skipped || [] ), item.id ];
+                state.run.total -= 1;
+                state.run.items = state.run.items.slice( 1 );
+                callbacks.syncCurrent();
+                yield callbacks.persist();
+            } finally {
+                state.busy = false;
             }
 
-            state.overlay.open = false;
-
-            // Do not claim the item again during this run.
-            state.run.skipped = [ ...( state.run.skipped || [] ), item.id ];
-            state.run.total -= 1;
-            state.run.items = state.run.items.slice( 1 );
-            callbacks.syncCurrent();
-            yield callbacks.persist();
             yield actions.ensureCurrent();
             yield actions.refill();
         },
@@ -1974,10 +1991,47 @@ const { state, actions, callbacks } = store( NAMESPACE, {
             const tokens = [ ...new Set( [ ...state.run.items, ...( state.run.waiting || [] ) ].map( ( item ) => item.lock_token ).filter( Boolean ) ) ];
 
             for ( const token of tokens ) {
-                try {
-                    yield api.request( 'queue/heartbeat', { method: 'POST', body: { token } } );
-                } catch ( error ) {
-                    // Retried with the next heartbeat.
+                yield actions.checkItems( token );
+            }
+        },
+        /**
+         * Extends the locks of a token's orders. The server releases orders which no longer need fulfillment (e.g.
+         * cancelled while waiting within the run): they are removed from the run.
+         *
+         * @param {string}   token
+         * @param {number[]} ids   Limit the check to these orders.
+         */
+        *checkItems( token, ids = [] ) {
+            let released = [];
+
+            try {
+                const data = yield api.request( 'queue/heartbeat', { method: 'POST', body: { token, ids } } );
+                released = data && Array.isArray( data.released ) ? data.released : [];
+            } catch ( error ) {
+                // Retried with the next heartbeat.
+                return;
+            }
+
+            for ( const entry of released ) {
+                const index = state.run.items.findIndex( ( item ) => item.id === entry.id );
+
+                // Orders with unsynced changes are reported by the sync (conflict).
+                if ( index < 0 || outbox.hasItem( entry.id ) ) {
+                    continue;
+                }
+
+                if ( 0 === index ) {
+                    // A request for the current order is running: its response reports it.
+                    if ( ! state.busy ) {
+                        yield actions.finishCurrent( entry.message );
+                    }
+                } else {
+                    // Counted like an order put back: not shown within the run.
+                    state.run.items = state.run.items.filter( ( item ) => item.id !== entry.id );
+                    state.run.total -= 1;
+                    actions.notify( entry.message, 'error' );
+                    yield callbacks.persist();
+                    yield actions.refill();
                 }
             }
         },

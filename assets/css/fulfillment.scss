@@ -3092,6 +3092,12 @@ option.is-unfit {
   animation: stc-scan-flash .7s ease-out;
 }
 
+// Check list: items matching an ambiguous scan (the user picks the right one).
+.stc-item.is-ambiguous {
+  box-shadow: inset 4px 0 0 var(--stc-color-warning, #dba617);
+  background: #fcf9e8;
+}
+
 @keyframes stc-scan-flash {
   from {
     background: #dff3e4;

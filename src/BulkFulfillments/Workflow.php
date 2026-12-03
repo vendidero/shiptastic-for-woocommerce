@@ -413,10 +413,19 @@ class Workflow extends WC_Data {
 
 	/**
 	 * @return string[] Log keys (actions, incl. the instance of further steps of an action, see Step::get_log_key()) of
-	 *                  steps running per order (all phases except the run level ones).
+	 *                  steps running per order (all phases except the run level ones). Steps of actions not available
+	 *                  (e.g. of an inactive extension) are skipped by the Runner: they never become done and must not
+	 *                  keep orders claimable (claimed and completed right away over and over again).
 	 */
 	public function get_item_actions() {
-		return array_values( array_unique( array_map( array( __CLASS__, 'get_step_log_key' ), $this->get_phase_steps( array( RunPhases::ITEM, RunPhases::AFTER_SHIPMENT, RunPhases::AFTER_ITEM ) ) ) ) );
+		$steps = array_filter(
+			$this->get_phase_steps( array( RunPhases::ITEM, RunPhases::AFTER_SHIPMENT, RunPhases::AFTER_ITEM ) ),
+			function ( $step ) {
+				return (bool) ActionRegistry::get( $step['action'] );
+			}
+		);
+
+		return array_values( array_unique( array_map( array( __CLASS__, 'get_step_log_key' ), $steps ) ) );
 	}
 
 	/**

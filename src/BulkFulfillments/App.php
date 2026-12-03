@@ -475,7 +475,10 @@ JS;
 					'lockLost'          => _x( 'This order is no longer reserved for you and has been removed from your list.', 'shipments', 'shiptastic-for-woocommerce' ),
 					'noItems'           => _x( 'No orders left for this workflow.', 'shipments', 'shiptastic-for-woocommerce' ),
 					'confirmStop'       => _x( 'Stop? Unfinished orders are put back into the queue.', 'shipments', 'shiptastic-for-woocommerce' ),
-					'unknownCode'       => _x( 'No item matches the scanned code.', 'shipments', 'shiptastic-for-woocommerce' ),
+					/* translators: %s scanned code */
+					'unknownCode'       => _x( 'No item matches the scanned code %s.', 'shipments', 'shiptastic-for-woocommerce' ),
+					/* translators: %s item names */
+					'ambiguousCode'     => _x( 'The scanned code matches several items (%s). Please count the right item with +.', 'shipments', 'shiptastic-for-woocommerce' ),
 					/* translators: %s item name */
 					'alreadyComplete'   => _x( '%s is complete already.', 'shipments', 'shiptastic-for-woocommerce' ),
 					/* translators: 1: current order 2: number of orders */

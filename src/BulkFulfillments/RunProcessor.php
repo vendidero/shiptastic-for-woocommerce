@@ -82,9 +82,12 @@ class RunProcessor {
 
 		foreach ( Queue::get_by_token( $run->lock_token ) as $item ) {
 			// Still reserved when the run ends: put back (counted like orders put back during the run).
+			if ( true !== Queue::release( $item->get_id(), $run->lock_token ) ) {
+				continue;
+			}
+
 			RunItems::set_status( $run->get_id(), $item->get_id(), 'released' );
 			Run::update( $run->get_id(), array( 'increment' => array( 'processed', 'released' ) ) );
-			Queue::release( $item->get_id(), $run->lock_token );
 		}
 
 		return Run::update(

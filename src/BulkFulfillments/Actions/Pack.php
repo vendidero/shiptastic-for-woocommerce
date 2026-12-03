@@ -123,6 +123,12 @@ class Pack extends Action {
 			return StepResult::from_wp_error( $applied );
 		}
 
+		// The label was bought with the former packaging/weight/dimensions: changes would not be part of it.
+		if ( $shipment->has_label() && array_intersect_key( $shipment->get_changes(), array_flip( array( 'packaging_id', 'shipping_provider', 'weight', 'length', 'width', 'height' ) ) ) ) {
+			/* translators: %s shipment id */
+			return StepResult::error( sprintf( _x( 'Shipment #%s has a label already. Delete the label first to change the packaging, weight or dimensions.', 'shipments', 'shiptastic-for-woocommerce' ), $shipment->get_id() ), 'label_exists' );
+		}
+
 		// The shipment status is not changed: updating it (e.g. to ready for shipping) is a separate step (update_shipment_status).
 		$shipment->save();
 

@@ -1,5 +1,6 @@
 /**
- * Countries (incl. states) from WooCommerce core (wc/v3/data/countries), used by the order details (address form)
+ * Countries (incl. states) of the fulfillment endpoint (same shape as core's wc/v3/data/countries, which requires
+ * manage_woocommerce, i.e. pickers without shop manager rights could not load it), used by the order details (address form)
  * and the workflow editor (country filter).
  *
  * - Preloaded in the background once the app opened (preloadCountries()), so nobody waits for them later on.
@@ -25,7 +26,7 @@ function apply( countries ) {
 }
 
 /**
- * @param {Object[]} countries wc/v3/data/countries response
+ * @param {Object[]} countries Countries response
  * @return {Object[]} code, name, states (code, name), sorted by name
  */
 function normalize( countries ) {
@@ -39,7 +40,7 @@ function normalize( countries ) {
 }
 
 function fetchCountries() {
-    return api.request( 'wc/v3/data/countries', { root: true } ).then( ( response ) => {
+    return api.request( 'countries' ).then( ( response ) => {
         const countries = normalize( response );
 
         apply( countries );

@@ -303,6 +303,46 @@ class QueueSync {
 	}
 
 	/**
+	 * Shipment scope steps are rolled up into an order scope entry once done for all shipments of the package (see
+	 * Runner::maybe_record_rollup()), the claim only looks at the roll-ups. Shipments added later (e.g. created
+	 * within the admin for units left out on a short pick) reopen the roll-ups, so the workflows process them too.
+	 *
+	 * @param QueueItem $item
+	 *
+	 * @return bool Whether roll-ups have been reopened.
+	 */
+	protected static function reopen_rollups( $item ) {
+		$per_shipment = array();
+		$rollups      = array();
+
+		foreach ( StepLog::get_entries( $item->get_id() ) as $entry ) {
+			if ( $entry['shipment_id'] ) {
+				if ( ! isset( $per_shipment[ $entry['action'] ] ) ) {
+					$per_shipment[ $entry['action'] ] = array();
+				}
+
+				if ( in_array( $entry['status'], array( 'done', 'skipped' ), true ) ) {
+					$per_shipment[ $entry['action'] ][ $entry['shipment_id'] ] = true;
+				}
+			} elseif ( 'done' === $entry['status'] ) {
+				$rollups[ $entry['action'] ] = true;
+			}
+		}
+
+		$shipment_ids = array_keys( Runner::get_package_shipments( $item ) );
+		$reopened     = false;
+
+		foreach ( array_keys( array_intersect_key( $rollups, $per_shipment ) ) as $action ) {
+			if ( array_diff( $shipment_ids, array_keys( $per_shipment[ $action ] ) ) ) {
+				StepLog::delete( $item->get_id(), $action, 0 );
+				$reopened = true;
+			}
+		}
+
+		return $reopened;
+	}
+
+	/**
 	 * Whether all shipments of a package have been shipped (used to tell done from removed).
 	 *
 	 * @param \Vendidero\Shiptastic\Order $order_shipment
@@ -427,6 +467,8 @@ class QueueSync {
 				 */
 				if ( empty( $package['has_shipments'] ) && absint( $package['item_count'] ) > 0 && in_array( 'create_shipments', StepLog::get_done_actions( $item->get_id() ), true ) ) {
 					StepLog::delete_for_queue_item( $item->get_id() );
+					$changed = true;
+				} elseif ( ! empty( $package['has_shipments'] ) && self::reopen_rollups( $item ) ) {
 					$changed = true;
 				}
 

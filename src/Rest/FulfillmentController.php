@@ -46,6 +46,11 @@ class FulfillmentController extends \WC_REST_Controller {
 	public function register_routes() {
 		$base = '/' . $this->rest_base;
 
+		// Mutexes taken while processing a queue item (see get_locked_context()) are released once the request is done.
+		if ( ! has_filter( 'rest_request_after_callbacks', array( Queue::class, 'release_mutexes' ) ) ) {
+			add_filter( 'rest_request_after_callbacks', array( Queue::class, 'release_mutexes' ) );
+		}
+
 		register_rest_route(
 			$this->namespace,
 			$base . '/workflows',
@@ -92,6 +97,17 @@ class FulfillmentController extends \WC_REST_Controller {
 		);
 
 		// Tags of the including/excluding filters (categories, shipping classes, payment methods), loaded separately.
+		// Countries incl. states (order details, workflow filters): core's wc/v3/data/countries requires manage_woocommerce.
+		register_rest_route(
+			$this->namespace,
+			$base . '/countries',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'get_countries' ),
+				'permission_callback' => array( $this, 'can_fulfill' ),
+			)
+		);
+
 		register_rest_route(
 			$this->namespace,
 			$base . '/workflows/tags',
@@ -210,6 +226,12 @@ class FulfillmentController extends \WC_REST_Controller {
 					'token' => array(
 						'type'     => 'string',
 						'required' => true,
+					),
+					'ids'   => array(
+						'description' => _x( 'Limit the check of the orders to these queue items.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'type'        => 'array',
+						'items'       => array( 'type' => 'integer' ),
+						'default'     => array(),
 					),
 				),
 			)
@@ -528,6 +550,33 @@ class FulfillmentController extends \WC_REST_Controller {
 		);
 	}
 
+	/**
+	 * @return WP_REST_Response Countries (code, name, states: code, name), same shape as wc/v3/data/countries.
+	 */
+	public function get_countries() {
+		$countries = array();
+		$states    = WC()->countries->get_states();
+
+		foreach ( WC()->countries->get_countries() as $code => $name ) {
+			$country_states = array();
+
+			foreach ( ( isset( $states[ $code ] ) && is_array( $states[ $code ] ) ? $states[ $code ] : array() ) as $state_code => $state_name ) {
+				$country_states[] = array(
+					'code' => (string) $state_code,
+					'name' => html_entity_decode( (string) $state_name, ENT_QUOTES, 'UTF-8' ),
+				);
+			}
+
+			$countries[] = array(
+				'code'   => (string) $code,
+				'name'   => html_entity_decode( (string) $name, ENT_QUOTES, 'UTF-8' ),
+				'states' => $country_states,
+			);
+		}
+
+		return rest_ensure_response( $countries );
+	}
+
 	public function can_fulfill() {
 		$permission = current_user_can( 'edit_shop_orders' );
 
@@ -680,6 +729,11 @@ class FulfillmentController extends \WC_REST_Controller {
 					'default' => isset( $field['default'] ) ? $field['default'] : '',
 					'options' => $options,
 				);
+
+				// Shown only in case other settings of the step have the given values, e.g. array( 'close' => true ).
+				if ( ! empty( $field['show_if'] ) && is_array( $field['show_if'] ) ) {
+					$setting['show_if'] = (object) $field['show_if'];
+				}
 
 				/*
 				 * Multiselects are presented like the list filters of a workflow: all options by default, restricted to
@@ -1287,7 +1341,17 @@ class FulfillmentController extends \WC_REST_Controller {
 		$batch = null;
 
 		if ( $run && ! empty( $items ) ) {
-			$run = Run::update( $run->get_id(), array( 'total' => $run->total + count( $items ) ) );
+			// Orders put back and claimed again within the run are counted once.
+			$new_items = RunItems::count_new(
+				$run->get_id(),
+				array_map(
+					function ( $item ) {
+						return $item->get_id();
+					},
+					$items
+				)
+			);
+			$run       = Run::update( $run->get_id(), array( 'total' => $run->total + $new_items ) );
 
 			// Each claim of a run is a batch: steps running at its start (e.g. a picking list) run first.
 			$batch = RunSteps::start_batch( $run, $items, $token, 'interactive' );
@@ -1383,17 +1447,19 @@ class FulfillmentController extends \WC_REST_Controller {
 	}
 
 	public function heartbeat( $request ) {
-		$count = Queue::heartbeat( $request['token'] );
+		$released = Runner::release_ineligible_items( $request['token'], $request['ids'] );
+		$count    = Queue::heartbeat( $request['token'] );
+
+		$data = array(
+			'extended' => $count,
+			'released' => $released,
+		);
 
 		if ( $run = self::get_token_run( $request['token'] ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.Found, Squiz.PHP.DisallowMultipleAssignments.FoundInControlStructure
 			Run::touch( $run->get_id() );
 		}
 
-		return rest_ensure_response(
-			array(
-				'extended' => $count,
-			)
-		);
+		return rest_ensure_response( $data );
 	}
 
 	/**
@@ -1435,7 +1501,7 @@ class FulfillmentController extends \WC_REST_Controller {
 	 *
 	 * @return array|WP_Error queue item and workflow
 	 */
-	protected function get_locked_context( $request ) {
+	protected function get_locked_context( $request, $exclusive = true ) {
 		$item = $this->get_queue_item_object( $request['id'] );
 
 		if ( is_wp_error( $item ) ) {
@@ -1453,6 +1519,11 @@ class FulfillmentController extends \WC_REST_Controller {
 			return new WP_Error( 'queue_lock_lost', _x( 'The order is reserved for another user.', 'shipments', 'shiptastic-for-woocommerce' ), array( 'status' => 403 ) );
 		}
 
+		// Another request works on the order right now (e.g. a slow label request and its retry, a second device).
+		if ( $exclusive && ! Queue::lock_mutex( $item->get_id() ) ) {
+			return self::get_busy_error();
+		}
+
 		$workflow = $this->get_workflow_object( ! empty( $request['workflow_id'] ) ? $request['workflow_id'] : $item->get_workflow_id() );
 
 		if ( is_wp_error( $workflow ) ) {
@@ -1465,8 +1536,16 @@ class FulfillmentController extends \WC_REST_Controller {
 		);
 	}
 
+	/**
+	 * @return WP_Error Another request processes the object right now: the client retries later (503, like a
+	 *                  temporary server error, keeps offline changes in the outbox).
+	 */
+	protected static function get_busy_error() {
+		return new WP_Error( 'queue_item_busy', _x( 'The order is being processed by another request right now. Please try again in a moment.', 'shipments', 'shiptastic-for-woocommerce' ), array( 'status' => 503 ) );
+	}
+
 	protected function execution_response( $item_id, $workflow, $token, $execution, $submitted_step = '' ) {
-		if ( 'error' === $execution['status'] && in_array( $execution['code'], array( 'queue_lock_lost', 'queue_version_conflict' ), true ) ) {
+		if ( 'error' === $execution['status'] && in_array( $execution['code'], array( 'queue_lock_lost', 'queue_version_conflict', 'order_not_eligible' ), true ) ) {
 			return new WP_Error( $execution['code'], $execution['message'], array( 'status' => 409 ) );
 		}
 
@@ -1922,6 +2001,11 @@ class FulfillmentController extends \WC_REST_Controller {
 			return $run;
 		}
 
+		// E.g. a double click: the step must not run twice.
+		if ( ! Queue::lock_mutex( $run->get_id(), 'run' ) ) {
+			return self::get_busy_error();
+		}
+
 		$source = $run->is_interactive() ? 'interactive' : ( 'scheduled' === $run->source ? 'scheduled' : 'background' );
 		$result = 'retry' === $type ? RunSteps::retry( $run, absint( $request['entry_id'] ), $source ) : RunSteps::skip( $run, absint( $request['entry_id'] ), $source );
 
@@ -2205,7 +2289,7 @@ class FulfillmentController extends \WC_REST_Controller {
 	}
 
 	public function get_label_form( $request ) {
-		$context = $this->get_locked_context( $request );
+		$context = $this->get_locked_context( $request, false );
 
 		if ( is_wp_error( $context ) ) {
 			return $context;

@@ -325,8 +325,8 @@ $overview_tabs       = array_intersect_key( $overview_tab_titles, array_flip( \V
 						do_action( 'woocommerce_shiptastic_fulfillment_app_step_error_actions' );
 						?>
 						<a class="stc-button" target="_blank" data-wp-bind--href="state.currentOrderUrl" data-wp-bind--hidden="!state.canOpenOrder"><?php echo esc_html_x( 'Open order', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
-						<button type="button" class="stc-button" data-wp-on--click="actions.retryStep" data-wp-bind--hidden="!state.canRetry"><?php echo esc_html_x( 'Retry', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
-						<button type="button" class="stc-button is-destructive" data-wp-on--click="actions.skipItem" data-wp-bind--hidden="state.isExternalItem"><?php echo esc_html_x( 'Move to exceptions', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+						<button type="button" class="stc-button" data-wp-on--click="actions.retryStep" data-wp-bind--hidden="!state.canRetry" data-wp-bind--disabled="state.busy"><?php echo esc_html_x( 'Retry', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+						<button type="button" class="stc-button is-destructive" data-wp-on--click="actions.skipItem" data-wp-bind--hidden="state.isExternalItem" data-wp-bind--disabled="state.busy"><?php echo esc_html_x( 'Move to exceptions', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
 					</div>
 					<?php
 					/**

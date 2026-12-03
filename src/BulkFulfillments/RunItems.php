@@ -54,6 +54,33 @@ class RunItems {
 	}
 
 	/**
+	 * @param int   $run_id
+	 * @param int[] $queue_ids
+	 *
+	 * @return int Number of the queue items not being part of the run yet, e.g. to count the run's orders - orders
+	 *             put back and claimed again within the same run are counted once.
+	 */
+	public static function count_new( $run_id, $queue_ids ) {
+		global $wpdb;
+
+		$queue_ids = array_values( array_unique( array_filter( array_map( 'absint', (array) $queue_ids ) ) ) );
+
+		if ( empty( $queue_ids ) ) {
+			return 0;
+		}
+
+		if ( ! $run_id ) {
+			return count( $queue_ids );
+		}
+
+		$placeholders = implode( ', ', array_fill( 0, count( $queue_ids ), '%d' ) );
+		// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$existing = absint( $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->stc_fulfillment_run_items} WHERE run_item_run_id = %d AND run_item_queue_id IN ({$placeholders})", array_merge( array( $run_id ), $queue_ids ) ) ) );
+
+		return max( 0, count( $queue_ids ) - $existing );
+	}
+
+	/**
 	 * @param int $run_id
 	 * @param int $queue_id
 	 * @param string $status completed|failed|released

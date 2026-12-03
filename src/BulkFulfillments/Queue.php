@@ -525,6 +525,64 @@ class Queue {
 	}
 
 	/**
+	 * Names of the mutexes held by this request, see lock_mutex().
+	 *
+	 * @var string[]
+	 */
+	protected static $mutexes = array();
+
+	/**
+	 * Takes a short-lived mutex (MySQL named lock, held until release_mutexes() or the end of the connection) to
+	 * process an item. Unlike the queue lock (which may be shared by the devices of a run), the mutex ensures that
+	 * only one request at a time works on an item, e.g. a retry of a slow label request must not buy a second label.
+	 *
+	 * @param int    $id The queue item id (or another object's id, see $type).
+	 * @param string $type Object type, e.g. `run` for a run's steps.
+	 *
+	 * @return bool False in case another request holds the mutex. Databases not supporting named locks never block.
+	 */
+	public static function lock_mutex( $id, $type = 'queue' ) {
+		global $wpdb;
+
+		$name = substr( $wpdb->prefix . 'stc_fulfillment_' . sanitize_key( $type ) . '_' . absint( $id ), 0, 64 );
+
+		if ( in_array( $name, self::$mutexes, true ) ) {
+			return true;
+		}
+
+		$locked = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, 0 )', $name ) );
+
+		if ( '0' === (string) $locked ) {
+			return false;
+		}
+
+		if ( '1' === (string) $locked ) {
+			self::$mutexes[] = $name;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Releases the mutexes held by this request.
+	 *
+	 * @param mixed $value Passed through (filter callback).
+	 *
+	 * @return mixed
+	 */
+	public static function release_mutexes( $value = null ) {
+		global $wpdb;
+
+		foreach ( self::$mutexes as $name ) {
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', $name ) );
+		}
+
+		self::$mutexes = array();
+
+		return $value;
+	}
+
+	/**
 	 * Increments the version of a locked item after a successful write.
 	 *
 	 * @param int $queue_id
@@ -623,7 +681,18 @@ class Queue {
 			)
 		);
 
-		return $updated ? true : new WP_Error( 'queue_lock_lost', _x( 'The order is no longer reserved for you.', 'shipments', 'shiptastic-for-woocommerce' ), array( 'status' => 409 ) );
+		if ( ! $updated ) {
+			return new WP_Error( 'queue_lock_lost', _x( 'The order is no longer reserved for you.', 'shipments', 'shiptastic-for-woocommerce' ), array( 'status' => 409 ) );
+		}
+
+		// The order changed while it was locked (e.g. cancelled): sync now, it might not need fulfillment any more.
+		$item = self::get( $queue_id );
+
+		if ( $item && $item->is_stale() ) {
+			QueueSync::sync_order( $item->get_order_id() );
+		}
+
+		return true;
 	}
 
 	/**

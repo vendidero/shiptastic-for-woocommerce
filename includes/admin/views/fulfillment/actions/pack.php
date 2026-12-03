@@ -23,7 +23,7 @@ defined( 'ABSPATH' ) || exit;
 	<div class="stc-pack-packaging-choice" data-wp-bind--hidden="!state.pack.hasPackaging">
 		<label>
 			<span class="screen-reader-text"><?php echo esc_html_x( 'Packaging', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
-			<select class="stc-input stc-pack-packaging" data-wp-on--change="actions.pack.setPackaging">
+			<select class="stc-input stc-pack-packaging" data-wp-on--change="actions.pack.setPackaging" data-wp-on--keydown="actions.pack.onPackagingKeydown">
 				<option value="0"><?php echo esc_html_x( 'No packaging', 'shipments', 'shiptastic-for-woocommerce' ); ?></option>
 				<template data-wp-each--option="state.pack.packagingOptions" data-wp-each-key="context.option.id">
 					<option data-wp-bind--value="context.option.id" data-wp-bind--selected="context.option.selected" data-wp-class--is-unfit="!context.option.fits" data-wp-text="context.option.label"></option>

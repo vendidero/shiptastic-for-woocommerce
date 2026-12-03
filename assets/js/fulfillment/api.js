@@ -3,6 +3,7 @@
  *
  * - Sends the REST nonce, refreshes it once via core (admin-ajax.php?action=rest-nonce) in case it expired.
  * - Throws errors with code/status from the response.
+ * - Waits for other requests working on the same order (503 queue_item_busy) and retries.
  */
 let config = {
     restUrl: '',
@@ -10,6 +11,10 @@ let config = {
     nonce: '',
     nonceUrl: '',
 };
+
+// Retries of requests rejected because the order is being processed by another request (max. ~1 min).
+const BUSY_RETRIES = 30;
+const BUSY_DELAY = 2000;
 
 export function setup( appConfig ) {
     config = { ...config, ...appConfig };
@@ -64,7 +69,19 @@ export async function request( path, { method = 'GET', body = null, query = null
         }
     }
 
-    const data = await response.json().catch( () => null );
+    let data = await response.json().catch( () => null );
+
+    /*
+     * Another request works on the order right now (e.g. a slow label request this one retries): the server rejected
+     * the request without processing it, wait for the other request to finish. A retry with the same idempotency key
+     * returns the stored response of the first request then.
+     */
+    for ( let attempt = 0; attempt < BUSY_RETRIES && 503 === response.status && data && 'queue_item_busy' === data.code; attempt++ ) {
+        await new Promise( ( resolve ) => setTimeout( resolve, BUSY_DELAY ) );
+
+        response = await send();
+        data = await response.json().catch( () => null );
+    }
 
     if ( ! response.ok ) {
         const error = new Error( data && data.message ? data.message : response.statusText );

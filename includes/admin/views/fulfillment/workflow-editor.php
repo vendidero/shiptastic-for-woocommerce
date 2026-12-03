@@ -187,7 +187,7 @@ $range_filters = array(
 								<p class="stc-hint" data-wp-bind--hidden="!state.workflowEditorData.stepPhaseChoiceDescription" data-wp-text="state.workflowEditorData.stepPhaseChoiceDescription"></p>
 								<div class="stc-form-grid" data-wp-bind--hidden="!state.workflowEditorData.stepSettings.length">
 									<template data-wp-each--setting="state.workflowEditorData.stepSettings" data-wp-each-key="context.setting.key">
-										<div class="stc-field" data-wp-class--is-half="!state.workflowEditorData.isSettingMultiselect">
+										<div class="stc-field" data-wp-class--is-half="!state.workflowEditorData.isSettingMultiselect" data-wp-bind--hidden="state.workflowEditorData.isSettingHidden">
 											<?php /* Multiselect: same layout as the list filters of the workflow (all options or only selected ones). */ ?>
 											<fieldset class="stc-list-filter" data-wp-bind--hidden="!state.workflowEditorData.isSettingMultiselect">
 												<legend class="stc-label" data-wp-text="context.setting.label"></legend>

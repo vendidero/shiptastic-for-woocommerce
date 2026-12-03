@@ -14,6 +14,7 @@ import { store, getContext, getConfig, getElement, withSyncEvent } from '@wordpr
 import * as api from './api.js';
 import * as hooks from './hooks.js';
 import { loadCountries } from './countries.js';
+import { isSettingShown } from './step-settings.js';
 
 const NAMESPACE = 'shiptastic/fulfillment';
 const i18n = () => getConfig( NAMESPACE ).i18n.workflowEditor;
@@ -537,6 +538,12 @@ const { state, actions } = store( NAMESPACE, {
             get settingChecked() {
                 const value = state.workflowEditorData.settingValue;
                 return true === value || 'yes' === value || '1' === value || 1 === value;
+            },
+            // Settings depending on other settings of the step (show_if), e.g. the manifest only when closing.
+            get isSettingHidden() {
+                const { step, setting } = getContext();
+
+                return ! isSettingShown( step, setting, state.workflowEditorData.stepSettings );
             },
             get isSettingSelect() {
                 const { setting } = getContext();

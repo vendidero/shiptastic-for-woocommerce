@@ -3,6 +3,7 @@
 namespace Vendidero\Shiptastic\BulkFulfillments\Actions;
 
 use Vendidero\Shiptastic\BulkFulfillments\Action;
+use Vendidero\Shiptastic\BulkFulfillments\Queue;
 use Vendidero\Shiptastic\BulkFulfillments\RunPhases;
 use Vendidero\Shiptastic\BulkFulfillments\StepResult;
 
@@ -107,6 +108,19 @@ class UpdateOrderStatus extends Action {
 			return StepResult::error( sprintf( _x( 'The order status %s is not available.', 'shipments', 'shiptastic-for-woocommerce' ), $status ), 'invalid_status' );
 		}
 
+		/*
+		 * Orders with several packages (e.g. shipped from different warehouses): only the last package to be fulfilled
+		 * updates the status. Otherwise, e.g. completing the order would remove the remaining packages from the queue.
+		 */
+		if ( ! $order->has_status( $status ) && self::has_open_packages( $context->queue_item ) ) {
+			return StepResult::done(
+				array(
+					'status'   => $status,
+					'deferred' => true,
+				)
+			);
+		}
+
 		if ( ! $order->has_status( $status ) ) {
 			$workflow = $context->workflow ? $context->workflow->get_title() : '';
 			/* translators: %s workflow title */
@@ -114,5 +128,24 @@ class UpdateOrderStatus extends Action {
 		}
 
 		return StepResult::done( array( 'status' => $status ) );
+	}
+
+	/**
+	 * @param \Vendidero\Shiptastic\BulkFulfillments\QueueItem $item
+	 *
+	 * @return bool Whether other packages of the order still need fulfillment (open, in progress or exceptions).
+	 */
+	protected static function has_open_packages( $item ) {
+		foreach ( Queue::get_by_order( $item->get_order_id() ) as $other ) {
+			if ( $other->get_id() === $item->get_id() ) {
+				continue;
+			}
+
+			if ( in_array( $other->get_status(), array( 'locked', 'error' ), true ) || ( 'pending' === $other->get_status() && ! $other->is_ready() ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 }
