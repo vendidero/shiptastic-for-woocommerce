@@ -19,7 +19,7 @@ class InnerBoxes {
 	/**
 	 * @param array $boxes
 	 *
-	 * @return array key => array( 'key', 'name', 'length', 'width', 'height', 'weight', 'index', 'count' )
+	 * @return array key => array( 'key', 'name', 'length', 'width', 'height', 'weight', 'location', 'locations', 'packaging', 'index', 'count' )
 	 */
 	public static function parse( $boxes ) {
 		$parsed = array();
@@ -32,13 +32,15 @@ class InnerBoxes {
 			$box = wp_parse_args(
 				$box,
 				array(
-					'key'      => $key,
-					'name'     => '',
-					'length'   => 0,
-					'width'    => 0,
-					'height'   => 0,
-					'weight'   => 0,
-					'location' => '',
+					'key'       => $key,
+					'name'      => '',
+					'length'    => 0,
+					'width'     => 0,
+					'height'    => 0,
+					'weight'    => 0,
+					'location'  => '',
+					'locations' => array(),
+					'packaging' => '',
 				)
 			);
 
@@ -49,14 +51,18 @@ class InnerBoxes {
 			}
 
 			$parsed[ $box_key ] = array(
-				'key'      => $box_key,
-				'name'     => wc_clean( (string) $box['name'] ),
-				'length'   => (float) wc_format_decimal( $box['length'] ),
-				'width'    => (float) wc_format_decimal( $box['width'] ),
-				'height'   => (float) wc_format_decimal( $box['height'] ),
-				'weight'   => (float) wc_format_decimal( $box['weight'] ),
-				// Optional storage location (within the product's warehouse) of the inner box.
-				'location' => wc_clean( (string) $box['location'] ),
+				'key'       => $box_key,
+				'name'      => wc_clean( (string) $box['name'] ),
+				'length'    => (float) wc_format_decimal( $box['length'] ),
+				'width'     => (float) wc_format_decimal( $box['width'] ),
+				'height'    => (float) wc_format_decimal( $box['height'] ),
+				'weight'    => (float) wc_format_decimal( $box['weight'] ),
+				// Optional storage location of the inner box within the product's box warehouse (legacy, see get_box_location()).
+				'location'  => wc_clean( (string) $box['location'] ),
+				// Optional storage locations per warehouse: warehouse name => location code.
+				'locations' => self::parse_locations( $box['locations'] ),
+				// Optional packaging of the inner box: empty (packed automatically) or a packaging id (packed alone into it).
+				'packaging' => self::parse_packaging( $box['packaging'] ),
 			);
 		}
 
@@ -69,6 +75,69 @@ class InnerBoxes {
 		}
 
 		return $parsed;
+	}
+
+	/**
+	 * @param mixed $packaging
+	 *
+	 * @return string Empty (automatic) or a packaging id.
+	 */
+	protected static function parse_packaging( $packaging ) {
+		$packaging = is_scalar( $packaging ) ? trim( (string) $packaging ) : '';
+
+		return ctype_digit( $packaging ) && absint( $packaging ) > 0 ? (string) absint( $packaging ) : '';
+	}
+
+	/**
+	 * @param mixed $locations warehouse name => location code
+	 *
+	 * @return array
+	 */
+	protected static function parse_locations( $locations ) {
+		$parsed = array();
+
+		foreach ( (array) $locations as $warehouse_name => $code ) {
+			$warehouse_name = wc_clean( (string) $warehouse_name );
+			$code           = wc_clean( (string) $code );
+
+			if ( '' !== $warehouse_name && '' !== $code ) {
+				$parsed[ $warehouse_name ] = $code;
+			}
+		}
+
+		return $parsed;
+	}
+
+	/**
+	 * The storage location of an inner box within a warehouse: the location stored for the warehouse, otherwise - for
+	 * the product's box warehouse (its first internal warehouse) only - the legacy single location.
+	 *
+	 * @param array             $box See parse().
+	 * @param string            $warehouse_name
+	 * @param \WC_Product|null  $product The product of the box, used to determine its box warehouse.
+	 *
+	 * @return string The location code, empty in case none has been stored (use the product's location instead).
+	 */
+	public static function get_box_location( $box, $warehouse_name, $product = null ) {
+		$location = '';
+
+		if ( ! empty( $box['locations'][ $warehouse_name ] ) ) {
+			$location = $box['locations'][ $warehouse_name ];
+		} elseif ( ! empty( $box['location'] ) && ( ! $product || \Vendidero\Shiptastic\Warehouse\Helper::get_product_box_warehouse_name( $product ) === $warehouse_name ) ) {
+			$location = $box['location'];
+		}
+
+		/**
+		 * Filter the storage location of an inner box within a warehouse.
+		 *
+		 * @param string           $location The location code.
+		 * @param array            $box The inner box.
+		 * @param string           $warehouse_name The warehouse.
+		 * @param \WC_Product|null $product The product.
+		 *
+		 * @package Vendidero/Shiptastic
+		 */
+		return (string) apply_filters( 'woocommerce_shiptastic_inner_box_location', \Vendidero\Shiptastic\Warehouse\LocationSchema::normalize_code( $location ), $box, $warehouse_name, $product );
 	}
 
 	/**
@@ -95,7 +164,7 @@ class InnerBoxes {
 		/**
 		 * Filter to register inner boxes for a certain order item.
 		 *
-		 * @param array          $boxes key => array( 'name', 'length', 'width', 'height', 'weight' ) in shop units.
+		 * @param array          $boxes key => array( 'name', 'length', 'width', 'height', 'weight', 'location', 'locations' ) in shop units.
 		 * @param \WC_Order_Item $order_item The order item.
 		 *
 		 * @package Vendidero/Shiptastic
@@ -158,7 +227,7 @@ class InnerBoxes {
 			$label = $box['name'];
 		} else {
 			/* translators: 1: box index 2: box count */
-			$label = sprintf( _x( 'Box %1$d/%2$d', 'shipments-inner-box', 'shiptastic-for-woocommerce' ), $box['index'], $box['count'] );
+			$label = sprintf( _x( 'Package %1$d/%2$d', 'shipments-inner-box', 'shiptastic-for-woocommerce' ), $box['index'], $box['count'] );
 		}
 
 		/**

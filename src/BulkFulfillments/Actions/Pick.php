@@ -88,9 +88,13 @@ class Pick extends Action {
 			$product   = $product_id ? wc_get_product( $product_id ) : null;
 			$location  = $product ? LocationSchema::normalize_code( wc_shiptastic_get_product( $product )->get_warehouse_location( 'view', $warehouse ) ) : '';
 
-			// Inner boxes are stored at their own location within the product's box warehouse.
-			if ( '' !== $inner_box && ( $box = InnerBoxes::get_order_item_box( $order_item, $inner_box ) ) && ! empty( $box['location'] ) && ( ! $product || \Vendidero\Shiptastic\Warehouse\Helper::get_product_box_warehouse_name( $product ) === $warehouse ) ) {
-				$location = LocationSchema::normalize_code( $box['location'] );
+			// Inner boxes may be stored at their own location within the warehouse the line ships from.
+			if ( '' !== $inner_box && ( $box = InnerBoxes::get_order_item_box( $order_item, $inner_box ) ) ) {
+				$box_location = InnerBoxes::get_box_location( $box, $warehouse, $product );
+
+				if ( '' !== $box_location ) {
+					$location = $box_location;
+				}
 			}
 
 			$result[ $line_key ] = array(

@@ -1123,8 +1123,9 @@ class Order {
 						$packaging_boxes = Helper::get_packaging_boxes( $available_packaging );
 					}
 
-					$items        = $package['items'];
-					$packed_boxes = Helper::pack( $items, $packaging_boxes, 'order' );
+					$items          = $package['items'];
+					$packed_boxes   = Helper::pack( $items, $packaging_boxes, 'order' );
+					$unpacked_items = Helper::get_last_unpacked_items();
 
 					if ( empty( $packaging_boxes ) && 0 === count( $packed_boxes ) ) {
 						$shipment = wc_stc_create_shipment(
@@ -1199,6 +1200,52 @@ class Order {
 								foreach ( $shipment->get_error_messages() as $code => $message ) {
 									$errors->add( $code, $message );
 								}
+							}
+						}
+					}
+
+					/*
+					 * No packaging is available but inner boxes with a fixed packaging have been packed into it: the other
+					 * items are shipped without packaging (as in case nothing was packed).
+					 */
+					if ( empty( $packaging_boxes ) && count( $packed_boxes ) > 0 && count( $unpacked_items ) > 0 ) {
+						$shipment_items = array();
+
+						foreach ( $unpacked_items as $packing_item ) {
+							$order_item_id = $packing_item->get_id();
+							$box_key       = $packing_item->get_inner_box_key();
+
+							if ( '' !== $box_key ) {
+								if ( ! isset( $shipment_items[ $order_item_id ] ) || ! is_array( $shipment_items[ $order_item_id ] ) ) {
+									$shipment_items[ $order_item_id ] = array();
+								}
+
+								$shipment_items[ $order_item_id ][ $box_key ] = ( isset( $shipment_items[ $order_item_id ][ $box_key ] ) ? $shipment_items[ $order_item_id ][ $box_key ] : 0 ) + 1;
+							} elseif ( ! isset( $shipment_items[ $order_item_id ] ) ) {
+								$shipment_items[ $order_item_id ] = 1;
+							} else {
+								++$shipment_items[ $order_item_id ];
+							}
+						}
+
+						$shipment = wc_stc_create_shipment(
+							$this,
+							array(
+								'items' => $shipment_items,
+								'props' => array(
+									'status'          => $default_status,
+									'shipping_method' => $this->get_shipping_method_id( $method_id ),
+									'location'        => $package['location'],
+								),
+							)
+						);
+
+						if ( ! is_wp_error( $shipment ) ) {
+							$this->add_shipment( $shipment );
+							$shipments_created[ $shipment->get_id() ] = $shipment;
+						} else {
+							foreach ( $shipment->get_error_messages() as $code => $message ) {
+								$errors->add( $code, $message );
 							}
 						}
 					}

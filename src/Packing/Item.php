@@ -75,6 +75,13 @@ abstract class Item implements PackingItem {
 	}
 
 	/**
+	 * @return int The fixed packaging of the inner box (packed alone into it), 0 in case it is packed automatically.
+	 */
+	public function get_fixed_packaging_id() {
+		return $this->inner_box && ! empty( $this->inner_box['packaging'] ) ? absint( $this->inner_box['packaging'] ) : 0;
+	}
+
+	/**
 	 * Whether this item is the first part of a unit, e.g. to count units instead of inner boxes.
 	 *
 	 * @return bool
@@ -113,7 +120,34 @@ abstract class Item implements PackingItem {
 			'depth'  => $depth,
 		);
 
-		if ( $product = $this->get_product() ) {
+		$fixed_packaging_id = $this->get_fixed_packaging_id();
+
+		if ( $fixed_packaging_id ) {
+			/**
+			 * Inner boxes with a fixed packaging are packed alone into that packaging (regardless of shipping class
+			 * restrictions or grouping).
+			 */
+			$fits    = absint( $box->get_packaging()->get_id() ) === $fixed_packaging_id && 0 === $already_packed_items->count();
+			$product = null;
+		} elseif ( is_callable( array( $box, 'is_fixed_packaging_only' ) ) && $box->is_fixed_packaging_only() ) {
+			// Packaging added for inner boxes with a fixed packaging only (not available otherwise).
+			$fits    = false;
+			$product = null;
+		} else {
+			// Other items are never added to a box holding an inner box with a fixed packaging.
+			foreach ( $already_packed_items as $packed_item ) {
+				$packed = is_callable( array( $packed_item, 'getItem' ) ) ? $packed_item->getItem() : null;
+
+				if ( $packed && is_callable( array( $packed, 'get_fixed_packaging_id' ) ) && $packed->get_fixed_packaging_id() ) {
+					$fits = false;
+					break;
+				}
+			}
+
+			$product = $fits ? $this->get_product() : null;
+		}
+
+		if ( $product ) {
 			$shipping_class = $product->get_shipping_class_id();
 
 			if ( $box->get_packaging()->has_shipping_class_restrictions() ) {

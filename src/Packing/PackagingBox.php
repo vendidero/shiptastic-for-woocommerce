@@ -37,6 +37,14 @@ class PackagingBox implements PackingBox {
 	protected $quantity_available = PHP_INT_MAX;
 
 	/**
+	 * Whether the box has been added for inner boxes with this fixed packaging only (it is not available otherwise,
+	 * e.g. for the shipping method) - other items are not packed into it.
+	 *
+	 * @var bool
+	 */
+	protected $fixed_packaging_only = false;
+
+	/**
 	 * Box constructor.
 	 *
 	 * @param Packaging $packaging
@@ -149,6 +157,14 @@ class PackagingBox implements PackingBox {
 	 */
 	public function get_packaging() {
 		return $this->packaging;
+	}
+
+	public function set_fixed_packaging_only( $fixed_only ) {
+		$this->fixed_packaging_only = (bool) $fixed_only;
+	}
+
+	public function is_fixed_packaging_only() {
+		return $this->fixed_packaging_only;
 	}
 
 	/**

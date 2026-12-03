@@ -92,7 +92,7 @@ class Helper {
 		 * @var \Vendidero\Shiptastic\Packing\Packer $packer
 		 */
 		$packer = apply_filters( 'woocommerce_shiptastic_packer_instance', new Packer(), $items, $boxes, $context );
-		$packer->set_boxes( $boxes );
+		$packer->set_boxes( self::add_fixed_packaging_boxes( $boxes, $items ) );
 		$packer->set_items( $items );
 
 		if ( 'yes' !== get_option( 'woocommerce_shiptastic_packing_balance_weights' ) ) {
@@ -116,6 +116,56 @@ class Helper {
 		}
 
 		return $packed_boxes;
+	}
+
+	/**
+	 * Inner boxes with a fixed packaging are packed into that packaging - even in case it is not part of the available
+	 * packaging (e.g. of a shipping method): add the fixed packaging of the items to the boxes.
+	 *
+	 * @param PackagingList|PackagingBox[]|array $boxes
+	 * @param ItemList|Item[]                    $items
+	 *
+	 * @return PackagingList|PackagingBox[]|array
+	 */
+	protected static function add_fixed_packaging_boxes( $boxes, $items ) {
+		$fixed_ids = array();
+
+		foreach ( $items as $item ) {
+			if ( is_callable( array( $item, 'get_fixed_packaging_id' ) ) && ( $packaging_id = $item->get_fixed_packaging_id() ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.Found
+				$fixed_ids[ $packaging_id ] = $packaging_id;
+			}
+		}
+
+		if ( empty( $fixed_ids ) ) {
+			return $boxes;
+		}
+
+		$list = array();
+
+		if ( is_a( $boxes, '\Vendidero\Shiptastic\Packing\PackagingList' ) ) {
+			foreach ( $boxes as $box ) {
+				$list[ $box->get_id() ] = $box;
+			}
+		} elseif ( ! empty( $boxes ) ) {
+			$first_box = array_values( (array) $boxes )[0];
+			$boxes     = is_a( $first_box, '\Vendidero\Shiptastic\Packing\PackagingBox' ) ? (array) $boxes : self::get_packaging_boxes( (array) $boxes );
+
+			foreach ( $boxes as $box ) {
+				$list[ $box->get_id() ] = $box;
+			}
+		}
+
+		foreach ( self::get_packaging_boxes( array_values( $fixed_ids ) ) as $packaging_id => $box ) {
+			if ( ! array_key_exists( $packaging_id, $list ) ) {
+				// A copy (boxes are shared) only accepting the inner boxes requiring this packaging.
+				$box = clone $box;
+				$box->set_fixed_packaging_only( true );
+
+				$list[ $packaging_id ] = $box;
+			}
+		}
+
+		return $list;
 	}
 
 	/**
