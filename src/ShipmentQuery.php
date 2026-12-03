@@ -70,6 +70,7 @@ class ShipmentQuery extends WC_Object_Query {
 			'search'            => '',
 			'search_columns'    => array(),
 			'meta_query'        => array(), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+			'return_reason'     => '',
 		);
 	}
 
@@ -212,6 +213,10 @@ class ShipmentQuery extends WC_Object_Query {
 
 		if ( isset( $this->args['parent_id'] ) ) {
 			$this->args['parent_id'] = absint( $this->args['parent_id'] );
+		}
+
+		if ( isset( $this->args['return_reason'] ) ) {
+			$this->args['return_reason'] = array_values( array_filter( array_map( 'wc_clean', (array) $this->args['return_reason'] ) ) );
 		}
 
 		if ( isset( $this->args['product_ids'] ) ) {
@@ -371,6 +376,13 @@ class ShipmentQuery extends WC_Object_Query {
 			$this->query_from  .= " JOIN {$wpdb->prefix}woocommerce_stc_shipment_items AS shipment_items ON {$wpdb->prefix}woocommerce_stc_shipments.shipment_id = shipment_items.shipment_id ";
 			$this->query_from  .= " JOIN {$wpdb->prefix}term_relationships AS term_relationships ON term_relationships.object_id = shipment_items.shipment_item_product_id ";
 			$this->query_where .= $wpdb->prepare( " AND term_relationships.term_taxonomy_id IN ({$product_category_placeholders})", $this->args['product_category'] ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		}
+
+		// return reason (code) of at least one item
+		if ( ! empty( $this->args['return_reason'] ) ) {
+			$return_reason_placeholders = implode( ', ', array_fill( 0, count( $this->args['return_reason'] ), '%s' ) );
+
+			$this->query_where .= $wpdb->prepare( " AND EXISTS ( SELECT 1 FROM {$wpdb->stc_shipment_items} AS return_reason_items JOIN {$wpdb->stc_shipment_itemmeta} AS return_reason_meta ON return_reason_meta.stc_shipment_item_id = return_reason_items.shipment_item_id WHERE return_reason_items.shipment_id = {$wpdb->stc_shipments}.shipment_id AND return_reason_meta.meta_key = '_return_reason_code' AND return_reason_meta.meta_value IN ({$return_reason_placeholders}) )", $this->args['return_reason'] ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
 		}
 
 		// country

@@ -16,19 +16,126 @@ defined( 'ABSPATH' ) || exit;
  */
 class ReturnTable extends Table {
 
+	/**
+	 * @var array|null code => reason
+	 */
+	protected $return_reasons = null;
+
+	/**
+	 * @return array code => reason of the configured return reasons.
+	 */
+	protected function get_return_reasons() {
+		if ( is_null( $this->return_reasons ) ) {
+			$this->return_reasons = array();
+
+			foreach ( wc_stc_get_return_shipment_reasons() as $reason ) {
+				$this->return_reasons[ $reason->get_code() ] = $reason->get_reason();
+			}
+		}
+
+		return $this->return_reasons;
+	}
+
+	/**
+	 * @return string The return reason (code) to filter by.
+	 */
+	protected function get_return_reason_filter() {
+		return isset( $_GET['return_reason'] ) ? wc_clean( wp_unslash( $_GET['return_reason'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	}
+
+	protected function custom_filters() {
+		$reasons = $this->get_return_reasons();
+		$current = $this->get_return_reason_filter();
+
+		if ( empty( $reasons ) ) {
+			return;
+		}
+		?>
+		<label for="filter-by-return-reason" class="screen-reader-text"><?php echo esc_html_x( 'Filter by return reason', 'shipments', 'shiptastic-for-woocommerce' ); ?></label>
+		<select name="return_reason" id="filter-by-return-reason">
+			<option value=""><?php echo esc_html_x( 'All return reasons', 'shipments', 'shiptastic-for-woocommerce' ); ?></option>
+			<?php foreach ( $reasons as $code => $reason ) : ?>
+				<option value="<?php echo esc_attr( $code ); ?>" <?php selected( $current, (string) $code ); ?>><?php echo esc_html( $reason ); ?></option>
+			<?php endforeach; ?>
+		</select>
+		<?php
+	}
+
+	protected function get_custom_query_args( $args ) {
+		$reason = $this->get_return_reason_filter();
+
+		if ( '' !== $reason ) {
+			$args['return_reason'] = $reason;
+		}
+
+		return $args;
+	}
+
+	/**
+	 * @param string $code
+	 *
+	 * @return string The reason, the code in case the reason is no longer configured.
+	 */
+	protected function get_return_reason_title( $code ) {
+		$reasons = $this->get_return_reasons();
+
+		return array_key_exists( $code, $reasons ) ? $reasons[ $code ] : (string) $code;
+	}
+
+	/**
+	 * The (distinct) return reasons of the returned items.
+	 *
+	 * @param ReturnShipment $shipment
+	 */
+	public function column_return_reason( $shipment ) {
+		$reasons = array();
+
+		foreach ( $shipment->get_items() as $item ) {
+			$code = is_callable( array( $item, 'get_return_reason_code' ) ) ? (string) $item->get_return_reason_code() : '';
+
+			if ( '' !== $code ) {
+				$reasons[ $code ] = $this->get_return_reason_title( $code );
+			}
+		}
+
+		if ( empty( $reasons ) ) {
+			echo '<span class="na">&ndash;</span>';
+			return;
+		}
+
+		echo wp_kses_post( implode( '<br/>', array_map( 'esc_html', $reasons ) ) );
+	}
+
+	/**
+	 * @param \Vendidero\Shiptastic\ShipmentReturnItem $item
+	 * @param ReturnShipment                         $shipment
+	 */
+	protected function render_item_details( $item, $shipment ) {
+		$code = is_callable( array( $item, 'get_return_reason_code' ) ) ? (string) $item->get_return_reason_code() : '';
+
+		if ( '' === $code ) {
+			return;
+		}
+
+		$reason = $this->get_return_reason_title( $code );
+
+		echo '<br/><small class="wc-stc-shipment-item-return-reason">' . esc_html_x( 'Return reason:', 'shipments', 'shiptastic-for-woocommerce' ) . ' ' . esc_html( $reason ) . '</small>';
+	}
+
 	protected function get_custom_columns() {
 		$columns = array();
 
-		$columns['cb']         = '<input type="checkbox" />';
-		$columns['title']      = _x( 'Title', 'shipments', 'shiptastic-for-woocommerce' );
-		$columns['date']       = _x( 'Date', 'shipments', 'shiptastic-for-woocommerce' );
-		$columns['status']     = _x( 'Status', 'shipments', 'shiptastic-for-woocommerce' );
-		$columns['items']      = _x( 'Items', 'shipments', 'shiptastic-for-woocommerce' );
-		$columns['sender']     = _x( 'Sender', 'shipments', 'shiptastic-for-woocommerce' );
-		$columns['weight']     = _x( 'Weight', 'shipments', 'shiptastic-for-woocommerce' );
-		$columns['dimensions'] = _x( 'Dimensions', 'shipments', 'shiptastic-for-woocommerce' );
-		$columns['order']      = _x( 'Order', 'shipments', 'shiptastic-for-woocommerce' );
-		$columns['actions']    = _x( 'Actions', 'shipments', 'shiptastic-for-woocommerce' );
+		$columns['cb']            = '<input type="checkbox" />';
+		$columns['title']         = _x( 'Title', 'shipments', 'shiptastic-for-woocommerce' );
+		$columns['date']          = _x( 'Date', 'shipments', 'shiptastic-for-woocommerce' );
+		$columns['status']        = _x( 'Status', 'shipments', 'shiptastic-for-woocommerce' );
+		$columns['return_reason'] = _x( 'Return reason', 'shipments', 'shiptastic-for-woocommerce' );
+		$columns['items']         = _x( 'Items', 'shipments', 'shiptastic-for-woocommerce' );
+		$columns['sender']        = _x( 'Sender', 'shipments', 'shiptastic-for-woocommerce' );
+		$columns['weight']        = _x( 'Weight', 'shipments', 'shiptastic-for-woocommerce' );
+		$columns['dimensions']    = _x( 'Dimensions', 'shipments', 'shiptastic-for-woocommerce' );
+		$columns['order']         = _x( 'Order', 'shipments', 'shiptastic-for-woocommerce' );
+		$columns['actions']       = _x( 'Actions', 'shipments', 'shiptastic-for-woocommerce' );
 
 		return $columns;
 	}

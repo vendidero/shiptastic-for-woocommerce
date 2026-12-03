@@ -355,6 +355,8 @@ class Table extends WP_List_Table {
 			$args['search'] = $search;
 		}
 
+		$args = $this->get_custom_query_args( $args );
+
 		// Query the user IDs for this page
 		$this->query = new ShipmentQuery( apply_filters( "{$this->get_hook_prefix()}query_args", $args, $this ) );
 		$this->items = $this->query->get_shipments();
@@ -640,6 +642,7 @@ class Table extends WP_List_Table {
 				$this->months_dropdown( 'shipment' );
 				$this->order_filter();
 				$this->shipping_provider_filter();
+				$this->custom_filters();
 
 				/**
 				 * Action that fires after outputting Shipments table view filters.
@@ -669,6 +672,28 @@ class Table extends WP_List_Table {
 		<?php
 		do_action( 'manage_posts_extra_tablenav', $which );
 	}
+
+	/**
+	 * Additional filters of a shipment type (e.g. the return reason of returns).
+	 */
+	protected function custom_filters() {}
+
+	/**
+	 * @param array $args Query args built from the request (filters).
+	 *
+	 * @return array
+	 */
+	protected function get_custom_query_args( $args ) {
+		return $args;
+	}
+
+	/**
+	 * Additional data of a shipment item within the items column (e.g. the return reason of returns).
+	 *
+	 * @param ShipmentItem $item
+	 * @param Shipment     $shipment
+	 */
+	protected function render_item_details( $item, $shipment ) {}
 
 	protected function shipping_provider_filter() {
 		$shipping_provider = '';
@@ -1038,6 +1063,8 @@ class Table extends WP_List_Table {
 						<?php endif; ?>
 
 						<?php echo ( $item->get_sku() ? '<br/><small>' . esc_html_x( 'SKU:', 'shipments', 'shiptastic-for-woocommerce' ) . ' ' . esc_html( $item->get_sku() ) . '</small>' : '' ); ?>
+
+						<?php $this->render_item_details( $item, $shipment ); ?>
 
 						<?php
 						/**
