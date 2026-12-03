@@ -1530,7 +1530,13 @@ class Admin {
 				if ( $return_count ) {
 					foreach ( $submenu['woocommerce'] as $key => $menu_item ) {
 						if ( isset( $menu_item[2] ) && 'wc-stc-return-shipments' === $menu_item[2] ) {
-							$submenu['woocommerce'][ $key ][0] .= ' <span class="awaiting-mod update-plugins count-' . esc_attr( $return_count ) . '"><span class="requested-count">' . number_format_i18n( $return_count ) . '</span></span>'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+							/*
+							 * Like the WooCommerce order count: the core highlighting of current items targets .awaiting-mod only
+							 * (e.g. a dark bubble within the modern color scheme). .menu-counter is available since WP 6.1.
+							 */
+							$counter_class = version_compare( get_bloginfo( 'version' ), '6.1', '>=' ) ? 'menu-counter' : 'awaiting-mod update-plugins';
+
+							$submenu['woocommerce'][ $key ][0] .= ' <span class="' . esc_attr( $counter_class ) . ' count-' . esc_attr( $return_count ) . '"><span class="requested-count">' . number_format_i18n( $return_count ) . '</span></span>'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 							break;
 						}
 					}
