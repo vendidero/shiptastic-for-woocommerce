@@ -583,8 +583,17 @@ class Label extends WC_Data implements ShipmentLabel {
 		return isset( $formats[ $format ] ) ? $formats[ $format ]['mime'] : 'application/pdf';
 	}
 
-	protected function get_new_filename( $file_type = '', $file_format = 'pdf' ) {
-		$file_parts = array(
+	/**
+	 * The file format (e.g. zpl) is passed as an optional second argument (func_get_arg()): label classes of
+	 * shipping provider integrations override this method with the original signature.
+	 *
+	 * @param string $file_type
+	 *
+	 * @return string
+	 */
+	protected function get_new_filename( $file_type = '' ) {
+		$file_format = func_num_args() > 1 ? (string) func_get_arg( 1 ) : 'pdf';
+		$file_parts  = array(
 			$this->get_shipping_provider(),
 		);
 
@@ -606,12 +615,17 @@ class Label extends WC_Data implements ShipmentLabel {
 	}
 
 	/**
+	 * Optionally accepts the file format as second argument, e.g. zpl (leave empty to use the format of the existing
+	 * file). Not part of the signature (func_get_arg()): label classes of shipping provider integrations (e.g. older
+	 * versions of the DHL integration) override this method with the original signature.
+	 *
 	 * @param string $file_type
-	 * @param string $file_format The format of the file, e.g. zpl. Leave empty to use the format of the existing file.
 	 *
 	 * @return string
 	 */
-	public function get_filename( $file_type = '', $file_format = '' ) {
+	public function get_filename( $file_type = '' ) {
+		$file_format = func_num_args() > 1 ? (string) func_get_arg( 1 ) : '';
+
 		if ( ! $path = $this->get_path( 'view', $file_type ) ) {
 			return $this->get_new_filename( $file_type, empty( $file_format ) ? 'pdf' : $file_format );
 		}
@@ -698,17 +712,29 @@ class Label extends WC_Data implements ShipmentLabel {
 	}
 
 	/**
+	 * Optionally accepts the file format (e.g. pdf or zpl) as third argument, detected from the stream in case it is
+	 * empty. Not part of the signature (func_get_arg()) to stay compatible with overrides of shipping provider integrations.
+	 *
 	 * @param string $stream
 	 * @param string $file_type The (additional) file type, e.g. plain, empty for the main label file.
-	 * @param string $file_format The file format, e.g. pdf or zpl. Detected from the stream in case it is empty.
 	 *
 	 * @return false|string
 	 */
-	public function upload_label_file( $stream, $file_type = '', $file_format = '' ) {
+	public function upload_label_file( $stream, $file_type = '' ) {
+		$file_format = func_num_args() > 2 ? (string) func_get_arg( 2 ) : '';
 		$file_format = empty( $file_format ) ? wc_stc_detect_label_file_format( $stream ) : $file_format;
 		$filename    = $this->get_filename( $file_type, $file_format );
-		$old_path    = $this->get_path( 'edit', $file_type );
-		$path        = wc_shiptastic_upload_data( $filename, $stream );
+
+		/**
+		 * Overrides of get_filename() with the original signature (e.g. older versions of the DHL integration)
+		 * do not pass the file format: make sure the extension matches the file.
+		 */
+		if ( ! empty( $file_format ) && wc_stc_get_label_file_format_by_path( $filename ) !== $file_format ) {
+			$filename = pathinfo( $filename, PATHINFO_FILENAME ) . '.' . $file_format;
+		}
+
+		$old_path = $this->get_path( 'edit', $file_type );
+		$path     = wc_shiptastic_upload_data( $filename, $stream );
 
 		if ( ! is_wp_error( $path ) ) {
 			$this->set_path( $path, $file_type );
