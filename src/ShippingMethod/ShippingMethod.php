@@ -308,6 +308,7 @@ class ShippingMethod extends \WC_Shipping_Method {
 				'default' => array(),
 			),
 			'cache'                                    => array(
+				'title'   => '',
 				'type'    => 'stc_cache',
 				'default' => array(),
 			),

@@ -61,6 +61,54 @@ class MethodHelper {
 		add_filter( 'woocommerce_hidden_order_itemmeta', array( __CLASS__, 'set_shipping_order_meta_hidden' ) );
 
 		add_filter( 'woocommerce_shipping_method_add_rate', array( __CLASS__, 'register_rate_meta' ), 1000, 3 );
+		add_filter( 'rest_request_before_callbacks', array( __CLASS__, 'maybe_complete_rest_method_settings' ), 10, 3 );
+	}
+
+	/**
+	 * The WC REST API (shipping zone methods) reads a stored value for each instance form field. Settings added later
+	 * (e.g. the settings added to built-in methods, headings which are never saved) are missing within settings
+	 * stored before and lead to PHP warnings (undefined array key): complete the stored settings with the defaults.
+	 *
+	 * @param mixed           $response
+	 * @param array           $handler
+	 * @param WP_REST_Request $request
+	 *
+	 * @return mixed
+	 */
+	public static function maybe_complete_rest_method_settings( $response, $handler, $request ) {
+		if ( ! preg_match( '#^/wc/v\d+/shipping/zones/(?P<zone_id>\d+)/methods#', $request->get_route(), $matches ) ) {
+			return $response;
+		}
+
+		$zone = \WC_Shipping_Zones::get_zone( absint( $matches['zone_id'] ) );
+
+		if ( ! $zone ) {
+			return $response;
+		}
+
+		foreach ( $zone->get_shipping_methods() as $method ) {
+			if ( ! $method->instance_id ) {
+				continue;
+			}
+
+			$fields   = $method->get_instance_form_fields();
+			$defaults = array_fill_keys( array_keys( $fields ), '' );
+
+			foreach ( $fields as $key => $field ) {
+				if ( isset( $field['default'] ) ) {
+					$defaults[ $key ] = $field['default'];
+				}
+			}
+
+			add_filter(
+				'option_' . $method->get_instance_option_key(),
+				function ( $value ) use ( $defaults ) {
+					return is_array( $value ) ? array_merge( $defaults, $value ) : $value;
+				}
+			);
+		}
+
+		return $response;
 	}
 
 	public static function register_rate_meta( $rate, $args, $method ) {
