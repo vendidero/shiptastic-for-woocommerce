@@ -32,6 +32,8 @@ class App {
 		);
 
 		add_action( 'admin_menu', array( __CLASS__, 'add_page' ), 60 );
+		// Late, after other plugins added their WooCommerce submenu items.
+		add_action( 'admin_menu', array( __CLASS__, 'move_page_below_orders' ), 9999 );
 		add_action( 'admin_init', array( __CLASS__, 'render' ), 20 );
 
 		// Service worker (offline support): served below /wp-admin/ so that it may control the app page.
@@ -287,6 +289,53 @@ JS;
 
 	public static function add_page() {
 		add_submenu_page( 'woocommerce', _x( 'Fulfillment', 'shipments', 'shiptastic-for-woocommerce' ), _x( 'Fulfillment', 'shipments', 'shiptastic-for-woocommerce' ), 'edit_shop_orders', self::PAGE, '__return_null' );
+	}
+
+	/**
+	 * Places the fulfillment link right beneath the orders within the WooCommerce menu (HPOS: wc-orders, legacy:
+	 * edit.php?post_type=shop_order). The menu stays as is in case one of the items is not available.
+	 */
+	public static function move_page_below_orders() {
+		global $submenu;
+
+		if ( empty( $submenu['woocommerce'] ) || ! is_array( $submenu['woocommerce'] ) ) {
+			return;
+		}
+
+		$orders = array( 'wc-orders', 'edit.php?post_type=shop_order' );
+		$page   = null;
+		$found  = false;
+
+		foreach ( $submenu['woocommerce'] as $key => $item ) {
+			if ( isset( $item[2] ) && self::PAGE === $item[2] ) {
+				$page = $item;
+				unset( $submenu['woocommerce'][ $key ] );
+			} elseif ( isset( $item[2] ) && in_array( $item[2], $orders, true ) ) {
+				$found = true;
+			}
+		}
+
+		if ( ! $page ) {
+			return;
+		}
+
+		$items = array();
+
+		foreach ( $submenu['woocommerce'] as $item ) {
+			$items[] = $item;
+
+			if ( $found && isset( $item[2] ) && in_array( $item[2], $orders, true ) ) {
+				$items[] = $page;
+				$found   = false;
+			}
+		}
+
+		// Orders not available (e.g. missing capabilities): keep the link at the end.
+		if ( ! in_array( $page, $items, true ) ) {
+			$items[] = $page;
+		}
+
+		$submenu['woocommerce'] = $items; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 	}
 
 	/**
