@@ -22,6 +22,8 @@ class FulfillmentsRestController extends \Automattic\WooCommerce\Admin\Features\
 			array(
 				'order_id'      => $order_id,
 				'shipment_type' => 'simple',
+				// All shipments of the order (the query defaults to 10).
+				'limit'         => -1,
 			)
 		);
 		$shipments    = $query->get_shipments();
@@ -79,6 +81,15 @@ class FulfillmentsRestController extends \Automattic\WooCommerce\Admin\Features\
 
 			if ( ! empty( $fulfillment_id ) ) {
 				$shipment = wc_stc_get_shipment( $fulfillment_id );
+
+				// Drafts of this order only: a shipment of another order (or a return) must not be moved to this order.
+				if ( ! $shipment || 'simple' !== $shipment->get_type() || (int) $shipment->get_order_id() !== $order_id ) {
+					return $this->prepare_error_response(
+						'woocommerce_fulfillment_invalid_fulfillment',
+						_x( 'Invalid fulfillment ID.', 'shipments', 'shiptastic-for-woocommerce' ),
+						\WP_Http::NOT_FOUND
+					);
+				}
 			}
 
 			if ( ! $shipment ) {

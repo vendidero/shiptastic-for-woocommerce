@@ -220,7 +220,15 @@ class ShipmentsController extends \WC_REST_Controller {
 		);
 
 		// Shipments of a warehouse (e.g. an external fulfillment partner fetching its open shipments).
-		if ( ! empty( $request['warehouse'] ) && ( $warehouse = wc_stc_get_warehouse( wc_clean( wp_unslash( $request['warehouse'] ) ) ) ) ) {
+		if ( ! empty( $request['warehouse'] ) ) {
+			$warehouse = wc_stc_get_warehouse( wc_clean( wp_unslash( $request['warehouse'] ) ) );
+
+			// An unknown warehouse must not return the shipments of all warehouses.
+			if ( ! $warehouse ) {
+				/* translators: %s warehouse name */
+				return new WP_Error( 'rest_invalid_param', sprintf( _x( 'The warehouse %s does not exist.', 'shipments', 'shiptastic-for-woocommerce' ), wc_clean( wp_unslash( $request['warehouse'] ) ) ), array( 'status' => 400 ) );
+			}
+
 			$prepared_args['location'] = $warehouse->get_location_name();
 		}
 
