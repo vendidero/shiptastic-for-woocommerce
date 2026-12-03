@@ -78,28 +78,53 @@ class Fulfillment extends \Automattic\WooCommerce\Admin\Features\Fulfillments\Fu
 		return '';
 	}
 
+	/**
+	 * Dates of WooCommerce fulfillments are UTC (Y-m-d H:i:s, formatted as ISO 8601 with Z by the REST API).
+	 *
+	 * @param \WC_DateTime|null $date
+	 *
+	 * @return string
+	 */
+	protected static function format_utc_date( $date ) {
+		return $date ? gmdate( 'Y-m-d H:i:s', $date->getTimestamp() ) : '';
+	}
+
+	/**
+	 * @param string|null $date A UTC date (Y-m-d H:i:s) or a date incl. timezone (e.g. ISO 8601).
+	 *
+	 * @return int|null Timestamp
+	 */
+	protected static function parse_utc_date( $date ) {
+		$date = trim( (string) $date );
+
+		if ( '' === $date ) {
+			return null;
+		}
+
+		// Without timezone information (e.g. stored by WooCommerce): UTC.
+		if ( ! preg_match( '/(Z|[+-]\d{2}:?\d{2}|UTC|GMT)$/i', $date ) ) {
+			$date .= ' UTC';
+		}
+
+		$timestamp = strtotime( $date );
+
+		return false === $timestamp ? null : $timestamp;
+	}
+
 	public function get_date_updated(): ?string {
-		return $this->shipment->get_date_modified() ? $this->shipment->get_date_modified()->date_i18n( 'Y-m-d H:i:s' ) : '';
+		return self::format_utc_date( $this->shipment->get_date_modified() );
 	}
 
 	public function set_date_updated( ?string $date_updated ): void {
-		if ( '' !== $date_updated ) {
-			$this->shipment->set_date_modified( $date_updated );
-		} else {
-			$this->shipment->set_date_modified( null );
-		}
+		$this->shipment->set_date_modified( self::parse_utc_date( $date_updated ) );
 	}
 
 	public function get_date_fulfilled(): ?string {
-		return $this->shipment->get_date_sent() ? $this->shipment->get_date_sent()->date_i18n( 'Y-m-d H:i:s' ) : '';
+		return self::format_utc_date( $this->shipment->get_date_sent() );
 	}
 
 	public function set_date_fulfilled( string $date_fulfilled ): void {
-		if ( '' !== $date_fulfilled ) {
-			$this->shipment->set_date_sent( $date_fulfilled );
-		} else {
-			$this->shipment->set_date_sent( null );
-		}
+		$this->shipment->set_date_sent( self::parse_utc_date( $date_fulfilled ) );
 	}
 
 	public function get_items(): array {
@@ -148,17 +173,23 @@ class Fulfillment extends \Automattic\WooCommerce\Admin\Features\Fulfillments\Fu
 	}
 
 	public function set_is_fulfilled( bool $is_fulfilled ): void {
-		if ( $is_fulfilled ) {
-			$this->shipment->set_status( 'shipped' );
-		} else {
-			$this->shipment->set_status( 'draft' );
-		}
+		$this->set_status( $is_fulfilled ? 'fulfilled' : 'unfulfilled' );
 	}
 
+	/**
+	 * Accepts shipment statuses as well as the statuses of WooCommerce fulfillments (fulfilled, unfulfilled), e.g. set
+	 * by the "Mark as fulfilled" bulk action of WooCommerce.
+	 *
+	 * @param string|null $status
+	 */
 	public function set_status( ?string $status ): void {
 		$statuses = wc_stc_get_shipment_statuses();
 
-		if ( ! isset( $statuses[ $status ] ) ) {
+		if ( 'fulfilled' === $status ) {
+			$status = $this->get_is_fulfilled() ? $this->shipment->get_status() : 'shipped';
+		} elseif ( 'unfulfilled' === $status ) {
+			$status = $this->get_is_fulfilled() ? 'processing' : $this->shipment->get_status();
+		} elseif ( ! isset( $statuses[ $status ] ) ) {
 			$status = $this->get_is_fulfilled() ? 'shipped' : 'draft';
 		}
 

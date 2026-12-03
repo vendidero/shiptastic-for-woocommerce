@@ -36,7 +36,7 @@ class FulfillmentsRestController extends \Automattic\WooCommerce\Admin\Features\
 		return new \WP_REST_Response(
 			array_map(
 				function ( $fulfillment ) {
-					return $fulfillment->get_raw_data(); },
+					return self::prepare_response_data( $fulfillment->get_raw_data() ); },
 				$fulfillments
 			),
 			\WP_Http::OK
@@ -129,7 +129,7 @@ class FulfillmentsRestController extends \Automattic\WooCommerce\Admin\Features\
 			);
 		}
 
-		return new \WP_REST_Response( $fulfillment->get_raw_data(), \WP_Http::CREATED );
+		return new \WP_REST_Response( self::prepare_response_data( $fulfillment->get_raw_data() ), \WP_Http::CREATED );
 	}
 
 	/**
@@ -158,7 +158,7 @@ class FulfillmentsRestController extends \Automattic\WooCommerce\Admin\Features\
 		}
 
 		return new \WP_REST_Response(
-			$fulfillment->get_raw_data(),
+			self::prepare_response_data( $fulfillment->get_raw_data() ),
 			\WP_Http::OK
 		);
 	}
@@ -226,7 +226,7 @@ class FulfillmentsRestController extends \Automattic\WooCommerce\Admin\Features\
 		}
 
 		return new \WP_REST_Response(
-			$fulfillment->get_raw_data(),
+			self::prepare_response_data( $fulfillment->get_raw_data() ),
 			\WP_Http::OK
 		);
 	}
@@ -277,6 +277,157 @@ class FulfillmentsRestController extends \Automattic\WooCommerce\Admin\Features\
 			),
 			\WP_Http::OK
 		);
+	}
+
+	/**
+	 * Dates are UTC and formatted as ISO 8601 (with Z), like the fulfillments of WooCommerce (10.8+).
+	 *
+	 * @param array $data Raw fulfillment data.
+	 *
+	 * @return array
+	 */
+	protected static function prepare_response_data( $data ) {
+		foreach ( array( 'date_updated', 'date_deleted', 'date_fulfilled' ) as $key ) {
+			if ( isset( $data[ $key ] ) ) {
+				$data[ $key ] = self::format_date( $data[ $key ] );
+			}
+		}
+
+		if ( isset( $data['meta_data'] ) && is_array( $data['meta_data'] ) ) {
+			$data['meta_data'] = self::prepare_meta_data( $data['meta_data'] );
+		}
+
+		return $data;
+	}
+
+	/**
+	 * @param array $meta_data
+	 *
+	 * @return array
+	 */
+	protected static function prepare_meta_data( $meta_data ) {
+		foreach ( $meta_data as $index => $meta ) {
+			if ( is_array( $meta ) && isset( $meta['key'] ) && '_date_fulfilled' === $meta['key'] ) {
+				$meta_data[ $index ]['value'] = self::format_date( $meta['value'] );
+			}
+		}
+
+		return $meta_data;
+	}
+
+	/**
+	 * @param string|null $date UTC date (Y-m-d H:i:s)
+	 *
+	 * @return string|null
+	 */
+	protected static function format_date( $date ) {
+		if ( empty( $date ) || ! is_string( $date ) ) {
+			return null;
+		}
+
+		$timestamp = strtotime( $date . ( preg_match( '/(Z|[+-]\d{2}:?\d{2})$/', $date ) ? '' : ' UTC' ) );
+
+		return false === $timestamp ? null : gmdate( 'Y-m-d\TH:i:s\Z', $timestamp );
+	}
+
+	/**
+	 * The meta data of a fulfillment (shipment). WooCommerce reads its own fulfillments otherwise.
+	 *
+	 * @param \WP_REST_Request $request
+	 *
+	 * @return \WP_REST_Response
+	 */
+	public function get_fulfillment_meta( \WP_REST_Request $request ): \WP_REST_Response {
+		try {
+			$fulfillment = $this->get_request_fulfillment( $request );
+		} catch ( \Exception $e ) {
+			return $this->prepare_error_response( 'woocommerce_fulfillment_invalid_fulfillment', $e->getMessage(), \WP_Http::BAD_REQUEST );
+		}
+
+		return new \WP_REST_Response( self::prepare_meta_data( $fulfillment->get_raw_meta_data() ), \WP_Http::OK );
+	}
+
+	/**
+	 * Updates the meta data of a fulfillment (shipment): keys missing within the request are removed.
+	 *
+	 * @param \WP_REST_Request $request
+	 *
+	 * @return \WP_REST_Response
+	 */
+	public function update_fulfillment_meta( \WP_REST_Request $request ): \WP_REST_Response {
+		try {
+			$fulfillment = $this->get_request_fulfillment( $request );
+			$params      = $request->get_json_params();
+			$meta_data   = isset( $params['meta_data'] ) && is_array( $params['meta_data'] ) ? $params['meta_data'] : array();
+			$keys        = array();
+
+			foreach ( $meta_data as $meta ) {
+				$meta = (array) $meta;
+
+				if ( ! isset( $meta['key'] ) || '' === (string) $meta['key'] ) {
+					continue;
+				}
+
+				$key    = sanitize_text_field( (string) $meta['key'] );
+				$value  = isset( $meta['value'] ) ? $meta['value'] : '';
+				$keys[] = $key;
+
+				if ( '_date_fulfilled' === $key ) {
+					$fulfillment->set_date_fulfilled( (string) $value );
+				} else {
+					$fulfillment->update_meta_data( $key, $value, isset( $meta['id'] ) ? absint( $meta['id'] ) : 0 );
+				}
+			}
+
+			// Skip removing in case all entries were malformed (avoids accidental data loss).
+			if ( empty( $meta_data ) || ! empty( $keys ) ) {
+				foreach ( $fulfillment->get_meta_data() as $meta ) {
+					if ( ! in_array( $meta->key, $keys, true ) ) {
+						$fulfillment->delete_meta_data( $meta->key );
+					}
+				}
+			}
+
+			$fulfillment->save();
+		} catch ( \Exception $e ) {
+			return $this->prepare_error_response( 'woocommerce_fulfillment_invalid_fulfillment', $e->getMessage(), \WP_Http::BAD_REQUEST );
+		}
+
+		return new \WP_REST_Response( self::prepare_meta_data( $fulfillment->get_raw_meta_data() ), \WP_Http::OK );
+	}
+
+	/**
+	 * @param \WP_REST_Request $request
+	 *
+	 * @return \WP_REST_Response
+	 */
+	public function delete_fulfillment_meta( \WP_REST_Request $request ) {
+		try {
+			$fulfillment = $this->get_request_fulfillment( $request );
+
+			$fulfillment->delete_meta_data( sanitize_text_field( wp_unslash( (string) $request->get_param( 'meta_key' ) ) ) );
+			$fulfillment->save();
+		} catch ( \Exception $e ) {
+			return $this->prepare_error_response( 'woocommerce_fulfillment_invalid_fulfillment', $e->getMessage(), \WP_Http::BAD_REQUEST );
+		}
+
+		return new \WP_REST_Response( self::prepare_meta_data( $fulfillment->get_raw_meta_data() ), \WP_Http::OK );
+	}
+
+	/**
+	 * @param \WP_REST_Request $request
+	 *
+	 * @return Fulfillment
+	 * @throws \Exception In case the fulfillment does not belong to the order.
+	 */
+	protected function get_request_fulfillment( $request ) {
+		$order_id       = (int) $request->get_param( 'order_id' );
+		$fulfillment_id = (int) $request->get_param( 'fulfillment_id' );
+		$fulfillment    = new Fulfillment( $fulfillment_id );
+
+		$this->validate_fulfillment( $fulfillment, $fulfillment_id, $order_id );
+
+		return $fulfillment;
 	}
 
 	/**
