@@ -851,7 +851,9 @@ class Package {
 		/**
 		 * If the sender country belongs to EU customs area but the postcode (e.g. Helgoland in DE) not, do not consider domestic shipping
 		 */
-		if ( $is_domestic && in_array( wc_strtoupper( (string) $args['sender_country'] ), WC()->countries->get_european_union_countries(), true ) && self::country_belongs_to_eu_customs_area( $args['sender_country'], $args['sender_postcode'] ) ) {
+		$countries = WC()->countries ? WC()->countries : new \WC_Countries();
+
+		if ( $is_domestic && in_array( wc_strtoupper( (string) $args['sender_country'] ), $countries->get_european_union_countries(), true ) && self::country_belongs_to_eu_customs_area( $args['sender_country'], $args['sender_postcode'] ) ) {
 			if ( ! self::country_belongs_to_eu_customs_area( $country, $args['postcode'] ) ) {
 				$is_domestic = false;
 			}

@@ -106,6 +106,11 @@ class USPS extends Auto {
 		);
 
 		foreach ( $formats as $id => $format ) {
+			// Raw printer formats (ZPL) are stored as such as of Shiptastic 6.0 - older versions store PDF files only.
+			if ( 'pdf' !== $format['file_format'] && ! method_exists( '\Vendidero\Shiptastic\Labels\Label', 'is_raw_file' ) ) {
+				continue;
+			}
+
 			$this->register_print_format( $id, array_merge( $format, array( 'media' => '4x6' ) ) );
 		}
 	}
@@ -134,6 +139,11 @@ class USPS extends Auto {
 				'labelType' => '4X6LABEL',
 			),
 		);
+
+		// Raw printer formats (ZPL) need Shiptastic 6.0+, see register_print_formats().
+		if ( 'PDF' !== ( isset( $formats[ $print_format ] ) ? $formats[ $print_format ]['imageType'] : 'PDF' ) && ! method_exists( '\Vendidero\Shiptastic\Labels\Label', 'is_raw_file' ) ) {
+			$print_format = '4x6';
+		}
 
 		return isset( $formats[ $print_format ] ) ? $formats[ $print_format ] : $formats['4x6'];
 	}
@@ -183,7 +193,6 @@ class USPS extends Auto {
 		$return_products = array(
 			'USPS_GROUND_ADVANTAGE_RETURN_SERVICE' => _x( 'USPS Ground Advantage Return', 'usps', 'shiptastic-integration-for-usps' ),
 			'PRIORITY_MAIL_RETURN_SERVICE'         => _x( 'Priority Mail Return Service', 'usps', 'shiptastic-integration-for-usps' ),
-			'FIRST-CLASS_PACKAGE_RETURN_SERVICE'   => _x( 'First-Class Package Return Service', 'usps', 'shiptastic-integration-for-usps' ),
 		);
 
 		foreach ( $return_products as $product_id => $label ) {
@@ -285,7 +294,7 @@ class USPS extends Auto {
 			array(
 				'title'    => _x( 'Sandbox', 'usps', 'shiptastic-integration-for-usps' ),
 				'desc'     => _x( 'Use the USPS test environment (apis-tem.usps.com).', 'usps', 'shiptastic-integration-for-usps' ),
-				'desc_tip' => _x( 'Enable while testing. Labels created in the test environment are not valid for shipping.', 'usps', 'shiptastic-integration-for-usps' ),
+				'desc_tip' => _x( 'Enable while testing. The test environment uses your production credentials and payment account, labels created there are not valid for shipping. Shipment tracking is not available within the test environment.', 'usps', 'shiptastic-integration-for-usps' ),
 				'id'       => 'sandbox_mode',
 				'type'     => 'shiptastic_toggle',
 				'value'    => $this->get_setting( 'sandbox_mode', 'no' ),
@@ -294,7 +303,7 @@ class USPS extends Auto {
 			array(
 				'title'             => _x( 'Consumer key', 'usps', 'shiptastic-integration-for-usps' ),
 				'type'              => 'text',
-				'desc'              => '<div class="wc-shiptastic-additional-desc">' . _x( 'Your USPS app consumer key. Create an app at developer.usps.com and request access to the Payments, Domestic Labels, International Labels, Addresses, Locations, SCAN Form, Carrier Pickup and Tracking APIs.', 'usps', 'shiptastic-integration-for-usps' ) . '</div>',
+				'desc'              => '<div class="wc-shiptastic-additional-desc">' . _x( 'Your USPS app consumer key. Your account needs to be enrolled in USPS Ship (Outbound and Returns). Create an app at developer.usps.com and request access to the Payments, Domestic Labels, International Labels, Addresses, Locations, SCAN Form, Carrier Pickup and Tracking APIs (API Onboarding/Upgrade request).', 'usps', 'shiptastic-integration-for-usps' ) . '</div>',
 				'id'                => 'api_client_id',
 				'default'           => '',
 				'value'             => $this->get_setting( 'api_client_id', '' ),
@@ -350,6 +359,15 @@ class USPS extends Auto {
 				'id'      => 'account_number',
 				'default' => '',
 				'value'   => $this->get_setting( 'account_number', '' ),
+			),
+			array(
+				'title'             => _x( 'Permit ZIP Code', 'usps', 'shiptastic-integration-for-usps' ),
+				'type'              => 'text',
+				'desc'              => '<div class="wc-shiptastic-additional-desc">' . _x( 'The ZIP Code of the Post Office your permit belongs to.', 'usps', 'shiptastic-integration-for-usps' ) . '</div>',
+				'id'                => 'permit_zip',
+				'default'           => '',
+				'value'             => $this->get_setting( 'permit_zip', '' ),
+				'custom_attributes' => array( 'data-show_if_account_type' => 'PERMIT' ),
 			),
 			array(
 				'type' => 'sectionend',
@@ -829,14 +847,15 @@ class USPS extends Auto {
 	}
 
 	/**
-	 * Shipment status updates are retrieved periodically via the USPS Tracking API (pull).
+	 * Shipment status updates are retrieved periodically via the USPS Tracking API (pull). The Tracking API is not
+	 * available within the test environment (TEM), labels created there are not trackable anyway.
 	 *
 	 * @param string $type
 	 *
 	 * @return bool
 	 */
 	public function supports_remote_shipment_status( $type ) {
-		return 'pull' === $type;
+		return 'pull' === $type && ! $this->is_sandbox();
 	}
 
 	public function get_number_of_shipments_per_status_check( $type ) {

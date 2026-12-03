@@ -62,8 +62,10 @@ class Api extends REST {
 	 * @return string|ShipmentError
 	 */
 	public function get_payment_token( $force = false ) {
+		$transient = $this->get_payment_token_transient();
+
 		if ( ! $force ) {
-			$cached = get_transient( self::PAYMENT_TOKEN_TRANSIENT . ( $this->is_sandbox() ? '_sandbox' : '' ) );
+			$cached = get_transient( $transient );
 
 			if ( ! empty( $cached ) ) {
 				return $cached;
@@ -78,12 +80,19 @@ class Api extends REST {
 		}
 
 		$role = array(
-			'CRID'          => $crid,
-			'MID'           => $mid,
-			'manifestMID'   => Package::get_manifest_mid(),
-			'accountType'   => Package::get_account_type(),
-			'accountNumber' => Package::get_account_number(),
+			'CRID'        => $crid,
+			'MID'         => $mid,
+			'manifestMID' => Package::get_manifest_mid(),
+			'accountType' => Package::get_account_type(),
 		);
+
+		// Permits are identified by the permit number and its ZIP Code.
+		if ( 'PERMIT' === $role['accountType'] ) {
+			$role['permitNumber'] = Package::get_account_number();
+			$role['permitZIP']    = substr( preg_replace( '/[^0-9]/', '', Package::get_permit_zip() ), 0, 5 );
+		} else {
+			$role['accountNumber'] = Package::get_account_number();
+		}
 
 		$request = array(
 			'roles' => array(
@@ -106,16 +115,26 @@ class Api extends REST {
 		}
 
 		/**
-		 * The token is valid for several hours; cache it conservatively and refetch on an authentication failure.
+		 * The token is valid for eight hours (USPS asks not to request it per label): cached a little shorter, refetched
+		 * on an authentication failure.
 		 */
-		set_transient( self::PAYMENT_TOKEN_TRANSIENT . ( $this->is_sandbox() ? '_sandbox' : '' ), $token, HOUR_IN_SECONDS );
+		set_transient( $transient, $token, 7 * HOUR_IN_SECONDS );
 
 		return $token;
 	}
 
+	/**
+	 * @return string The transient caching the payment token - per environment and payment account, a token is not
+	 *                reused after changing the credentials.
+	 */
+	protected function get_payment_token_transient() {
+		$account = implode( '|', array( Package::get_crid(), Package::get_mid(), Package::get_manifest_mid(), Package::get_account_type(), Package::get_account_number(), Package::get_permit_zip() ) );
+
+		return self::PAYMENT_TOKEN_TRANSIENT . ( $this->is_sandbox() ? '_sandbox' : '' ) . '_' . substr( md5( $account ), 0, 10 );
+	}
+
 	protected function invalidate_payment_token() {
-		delete_transient( self::PAYMENT_TOKEN_TRANSIENT );
-		delete_transient( self::PAYMENT_TOKEN_TRANSIENT . '_sandbox' );
+		delete_transient( $this->get_payment_token_transient() );
 	}
 
 	/* ---------------------------------------------------------------------
@@ -143,15 +162,27 @@ class Api extends REST {
 			return $payment_token;
 		}
 
-		$is_return     = 'return' === $label->get_type();
+		$is_return = 'return' === $label->get_type();
 		/**
 		 * Domestic mail includes US territories and military mail (see Shipment::is_shipping_domestic()), which may
 		 * still require a customs form (see Shipment::is_shipping_international()).
 		 */
-		$is_intl       = ! $shipment->is_shipping_domestic();
-		$request       = $is_intl ? $this->build_international_request( $label ) : $this->build_domestic_request( $label );
-		$endpoint      = $is_intl ? 'international-labels/v3/international-label' : 'labels/v3/label';
-		$filter_suffix = $is_intl ? 'international' : 'domestic';
+		$is_intl = ! $shipment->is_shipping_domestic();
+
+		// USPS return labels (Ship Returns) are domestic only.
+		if ( $is_return && $is_intl ) {
+			return new ShipmentError( 'usps_return_international', _x( 'USPS return labels are available for returns within the US (incl. territories and military mail) only.', 'usps', 'shiptastic-integration-for-usps' ) );
+		}
+
+		if ( $is_return ) {
+			$request       = $this->build_return_request( $label );
+			$endpoint      = 'labels/v3/return-label';
+			$filter_suffix = 'return';
+		} else {
+			$request       = $is_intl ? $this->build_international_request( $label ) : $this->build_domestic_request( $label );
+			$endpoint      = $is_intl ? 'international-labels/v3/international-label' : 'labels/v3/label';
+			$filter_suffix = $is_intl ? 'international' : 'domestic';
+		}
 
 		/**
 		 * Allow adjusting the label request before it is sent to USPS.
@@ -228,22 +259,10 @@ class Api extends REST {
 	 * @return array
 	 */
 	protected function build_domestic_request( $label ) {
-		$shipment  = $label->get_shipment();
-		$is_return = 'return' === $label->get_type();
-		$provider  = $shipment->get_shipping_provider_instance();
-
-		// For returns, the merchant (sender) is the recipient and the customer is the sender.
-		$to_address   = $is_return ? $this->get_sender_address( $shipment ) : $this->get_recipient_address( $shipment );
-		$from_address = $is_return ? $this->get_recipient_address( $shipment ) : $this->get_sender_address( $shipment );
-
-		$printer = ( $provider && is_callable( array( $provider, 'get_printer_params' ) ) ) ? $provider->get_printer_params( $label->get_page_format() ) : array();
-		$printer = wp_parse_args(
-			$printer,
-			array(
-				'imageType' => 'PDF',
-				'labelType' => '4X6LABEL',
-			)
-		);
+		$shipment     = $label->get_shipment();
+		$to_address   = $this->get_recipient_address( $shipment );
+		$from_address = $this->get_sender_address( $shipment );
+		$printer      = $this->get_image_params( $label );
 
 		$package = array(
 			'mailClass'                    => $label->get_product_id() ? $label->get_product_id() : 'USPS_GROUND_ADVANTAGE',
@@ -256,10 +275,10 @@ class Api extends REST {
 			'length'                       => Package::to_in( $label->get_length() ),
 			'width'                        => Package::to_in( $label->get_width() ),
 			'height'                       => Package::to_in( $label->get_height() ),
-			'mailingDate'                  => $label->get_shipping_date() ? $label->get_shipping_date() : gmdate( 'Y-m-d' ),
+			'mailingDate'                  => $this->get_mailing_date( $label ),
 		);
 
-		$package = array_merge( $package, $this->get_services_payload( $label ) );
+		$package = array_merge( $package, $this->get_services_payload( $label, true ) );
 
 		$request = array(
 			'imageInfo'          => array(
@@ -267,7 +286,6 @@ class Api extends REST {
 				'labelType'       => $printer['labelType'],
 				'receiptOption'   => 'NONE',
 				'suppressPostage' => false,
-				'returnLabel'     => $is_return,
 			),
 			'toAddress'          => $to_address,
 			'fromAddress'        => $from_address,
@@ -286,7 +304,7 @@ class Api extends REST {
 		 * Delivery to a Post Office (Hold For Pickup) or a USPS Smart Locker chosen by the customer. The shipment
 		 * address has been replaced by the location's address already.
 		 */
-		if ( ! $is_return && $shipment->has_pickup_location() && ( $location = $shipment->get_pickup_location() ) ) {
+		if ( $shipment->has_pickup_location() && ( $location = $shipment->get_pickup_location() ) ) {
 			$facility = $this->get_pickup_location_facility( $location );
 
 			if ( ! empty( $facility['facility_id'] ) ) {
@@ -355,28 +373,20 @@ class Api extends REST {
 	 */
 	protected function build_international_request( $label ) {
 		$shipment = $label->get_shipment();
-		$provider = $shipment->get_shipping_provider_instance();
-
-		$printer = ( $provider && is_callable( array( $provider, 'get_printer_params' ) ) ) ? $provider->get_printer_params( $label->get_page_format() ) : array();
-		$printer = wp_parse_args(
-			$printer,
-			array(
-				'imageType' => 'PDF',
-				'labelType' => '4X6LABEL',
-			)
-		);
+		$printer  = $this->get_image_params( $label );
 
 		$package = array(
-			'mailClass'          => $label->get_product_id() ? $label->get_product_id() : 'PRIORITY_MAIL_INTERNATIONAL',
-			'rateIndicator'      => $this->get_rate_indicator( $label ),
-			'processingCategory' => apply_filters( 'woocommerce_shiptastic_usps_processing_category', 'MACHINABLE', $label ),
-			'weightUOM'          => 'lb',
-			'weight'             => Package::to_lb( $label->get_weight() ),
-			'dimensionsUOM'      => 'in',
-			'length'             => Package::to_in( $label->get_length() ),
-			'width'              => Package::to_in( $label->get_width() ),
-			'height'             => Package::to_in( $label->get_height() ),
-			'mailingDate'        => $label->get_shipping_date() ? $label->get_shipping_date() : gmdate( 'Y-m-d' ),
+			'mailClass'                    => $label->get_product_id() ? $label->get_product_id() : 'PRIORITY_MAIL_INTERNATIONAL',
+			'rateIndicator'                => $this->get_rate_indicator( $label ),
+			'processingCategory'           => apply_filters( 'woocommerce_shiptastic_usps_processing_category', 'MACHINABLE', $label ),
+			'destinationEntryFacilityType' => 'NONE',
+			'weightUOM'                    => 'lb',
+			'weight'                       => Package::to_lb( $label->get_weight() ),
+			'dimensionsUOM'                => 'in',
+			'length'                       => Package::to_in( $label->get_length() ),
+			'width'                        => Package::to_in( $label->get_width() ),
+			'height'                       => Package::to_in( $label->get_height() ),
+			'mailingDate'                  => $this->get_mailing_date( $label ),
 		);
 
 		$package = array_merge( $package, $this->get_services_payload( $label ) );
@@ -387,20 +397,140 @@ class Api extends REST {
 			array( 'nonDeliveryOption' => apply_filters( 'woocommerce_shiptastic_usps_non_delivery_option', 'RETURN', $label ) )
 		);
 
-		$sender_address = $this->get_sender_address( $shipment, true );
+		/**
+		 * The sender is a domestic (US) address. The firm is required within international requests (customs form).
+		 */
+		$sender_address = $this->get_sender_address( $shipment );
+
+		if ( empty( $sender_address['firm'] ) ) {
+			$sender_address['firm'] = $this->limit( trim( $shipment->get_sender_first_name() . ' ' . $shipment->get_sender_last_name() ), 50 );
+		}
+
+		$customs_form = $this->build_customs_form( $shipment );
+
+		/**
+		 * The AES Internal Transaction Number (ITN, filed via AESDirect for shipments above $2,500 or requiring a
+		 * license) or the exemption, e.g. NO EEI 30.37(a) for shipments valued at $2,500 or less per Schedule B number.
+		 *
+		 * @param string $aesitn
+		 * @param Simple $label
+		 */
+		$customs_form['AESITN'] = $this->limit( apply_filters( 'woocommerce_shiptastic_usps_aesitn', 'NO EEI 30.37(a)', $label ), 35 );
 
 		return array(
+			// International labels support 4x6 labels only, ImageInfo does not allow additional properties.
 			'imageInfo'          => array(
-				'imageType'     => $printer['imageType'],
-				'labelType'     => $printer['labelType'],
-				'receiptOption' => 'NONE',
+				'imageType' => $printer['imageType'],
+				'labelType' => '4X6LABEL',
 			),
 			'toAddress'          => $this->get_recipient_address( $shipment, true ),
-			'fromAddress'        => $sender_address,
-			'senderAddress'      => $sender_address,
+			'fromAddress'        => $this->clean_request( $sender_address ),
+			'senderAddress'      => $this->clean_request( $sender_address ),
 			'packageDescription' => $this->clean_request( $package ),
-			'customsForm'        => $this->build_customs_form( $shipment ),
+			'customsForm'        => $customs_form,
 		);
+	}
+
+	/**
+	 * Build the request body for a domestic return label (USPS Ship Returns, POST labels/v3/return-label): the
+	 * customer (shipment address) sends the package back to the merchant (return address).
+	 *
+	 * @param Simple $label
+	 *
+	 * @return array
+	 */
+	protected function build_return_request( $label ) {
+		$shipment = $label->get_shipment();
+		$printer  = $this->get_image_params( $label );
+
+		$package = array(
+			'mailClass'          => $label->get_product_id() ? $label->get_product_id() : 'USPS_GROUND_ADVANTAGE_RETURN_SERVICE',
+			'rateIndicator'      => $this->get_rate_indicator( $label ),
+			'processingCategory' => apply_filters( 'woocommerce_shiptastic_usps_processing_category', 'MACHINABLE', $label ),
+			'weightUOM'          => 'lb',
+			'weight'             => Package::to_lb( $label->get_weight() ),
+			'dimensionsUOM'      => 'in',
+			'length'             => Package::to_in( $label->get_length() ),
+			'width'              => Package::to_in( $label->get_width() ),
+			'height'             => Package::to_in( $label->get_height() ),
+		);
+
+		$request = array(
+			'imageInfo'          => array(
+				'imageType'       => $printer['imageType'],
+				'labelType'       => $printer['labelType'],
+				'receiptOption'   => 'NONE',
+				'suppressPostage' => false,
+			),
+			// Return shipments: the shipment address is the merchant's return address, the sender is the customer.
+			'toAddress'          => $this->get_recipient_address( $shipment ),
+			'fromAddress'        => $this->get_sender_address( $shipment ),
+			'packageDescription' => $this->clean_request( $package ),
+		);
+
+		if ( $shipment->is_shipping_international() ) {
+			$request['customsForm'] = $this->build_customs_form( $shipment );
+		}
+
+		return $request;
+	}
+
+	/**
+	 * @param Simple $label
+	 *
+	 * @return array imageType, labelType for the label's print format.
+	 */
+	protected function get_image_params( $label ) {
+		$shipment = $label->get_shipment();
+		$provider = $shipment ? $shipment->get_shipping_provider_instance() : false;
+		$printer  = ( $provider && is_callable( array( $provider, 'get_printer_params' ) ) ) ? $provider->get_printer_params( $label->get_page_format() ) : array();
+
+		return wp_parse_args(
+			$printer,
+			array(
+				'imageType' => 'PDF',
+				'labelType' => '4X6LABEL',
+			)
+		);
+	}
+
+	/**
+	 * @param string $value
+	 * @param int $length
+	 *
+	 * @return string
+	 */
+	protected function limit( $value, $length ) {
+		return function_exists( 'wc_shiptastic_substring' ) ? wc_shiptastic_substring( (string) $value, 0, $length ) : mb_substr( (string) $value, 0, $length );
+	}
+
+	/**
+	 * The date the package is mailed (mailingDate, Y-m-d): today (store timezone) or - with Shiptastic handovers - the
+	 * next handover day, e.g. tomorrow for labels created after the close time.
+	 *
+	 * @param Simple $label
+	 *
+	 * @return string
+	 */
+	protected function get_mailing_date( $label ) {
+		$today    = ( new \WC_DateTime( 'now', wp_timezone() ) )->format( 'Y-m-d' );
+		$date     = $today;
+		$provider = Package::get_usps_shipping_provider();
+
+		// Handovers are available as of Shiptastic 6.0.
+		if ( $provider && is_callable( array( $provider, 'get_next_handover_date' ) ) && ( $next = $provider->get_next_handover_date() ) ) {
+			$date = max( $today, $next->date_i18n( 'Y-m-d' ) );
+		}
+
+		/**
+		 * Filter the date (Y-m-d, store timezone, today or later) the package is mailed.
+		 *
+		 * @param string $date
+		 * @param Simple $label
+		 */
+		$date = apply_filters( 'woocommerce_shiptastic_usps_label_mailing_date', $date, $label );
+
+		return max( $today, (string) $date );
 	}
 
 	/**
@@ -411,7 +541,7 @@ class Api extends REST {
 	 *
 	 * @return array
 	 */
-	protected function get_services_payload( $label ) {
+	protected function get_services_payload( $label, $domestic = false ) {
 		$payload  = array();
 		$provider = $label->get_shipment() ? $label->get_shipment()->get_shipping_provider_instance() : false;
 
@@ -449,6 +579,14 @@ class Api extends REST {
 
 		if ( ! empty( $extra_services ) ) {
 			$payload['extraServices'] = array_values( array_unique( $extra_services ) );
+
+			/**
+			 * Signature services (domestic) require choosing whether a physical signature is required (otherwise a USPS
+			 * Electronic Signature Online on record may be used).
+			 */
+			if ( $domestic && array_intersect( $payload['extraServices'], array( 910, 911, 912, 913, 921, 922, 923, 924, 925, 931, 934, 955, 981 ) ) ) {
+				$payload['physicalSignatureRequired'] = (bool) apply_filters( 'woocommerce_shiptastic_usps_physical_signature_required', false, $label );
+			}
 		}
 
 		return $payload;
@@ -470,27 +608,21 @@ class Api extends REST {
 	 * @return array
 	 */
 	protected function get_recipient_address( $shipment, $international = false ) {
-		$address = array(
-			'firm'             => $shipment->get_company(),
-			'firstName'        => $shipment->get_first_name(),
-			'lastName'         => $shipment->get_last_name(),
-			'streetAddress'    => $shipment->get_address_1(),
-			'secondaryAddress' => $shipment->get_address_2(),
-			'city'             => $shipment->get_city(),
-			'phone'            => $shipment->get_phone(),
+		return $this->format_address(
+			array(
+				'company'    => $shipment->get_company(),
+				'first_name' => $shipment->get_first_name(),
+				'last_name'  => $shipment->get_last_name(),
+				'address_1'  => $shipment->get_address_1(),
+				'address_2'  => $shipment->get_address_2(),
+				'city'       => $shipment->get_city(),
+				'state'      => $shipment->get_state(),
+				'postcode'   => $shipment->get_postcode(),
+				'country'    => $shipment->get_country(),
+				'phone'      => $shipment->get_phone(),
+			),
+			$international
 		);
-
-		if ( $international ) {
-			$address['province']             = $shipment->get_state();
-			$address['postalCode']           = $shipment->get_postcode();
-			$address['country']              = $this->get_country_name( $shipment->get_country() );
-			$address['countryISOAlpha2Code'] = $shipment->get_country();
-		} else {
-			$address['state']   = $this->get_domestic_state( $shipment->get_country(), $shipment->get_state() );
-			$address['ZIPCode'] = $shipment->get_postcode();
-		}
-
-		return $this->clean_request( $address );
 	}
 
 	/**
@@ -500,27 +632,96 @@ class Api extends REST {
 	 * @return array
 	 */
 	protected function get_sender_address( $shipment, $international = false ) {
-		$address = array(
-			'firm'             => $shipment->get_sender_company(),
-			'firstName'        => $shipment->get_sender_first_name(),
-			'lastName'         => $shipment->get_sender_last_name(),
-			'streetAddress'    => $shipment->get_sender_address_1(),
-			'secondaryAddress' => $shipment->get_sender_address_2(),
-			'city'             => $shipment->get_sender_city(),
-			'phone'            => $shipment->get_sender_phone(),
+		return $this->format_address(
+			array(
+				'company'    => $shipment->get_sender_company(),
+				'first_name' => $shipment->get_sender_first_name(),
+				'last_name'  => $shipment->get_sender_last_name(),
+				'address_1'  => $shipment->get_sender_address_1(),
+				'address_2'  => $shipment->get_sender_address_2(),
+				'city'       => $shipment->get_sender_city(),
+				'state'      => $shipment->get_sender_state(),
+				'postcode'   => $shipment->get_sender_postcode(),
+				'country'    => $shipment->get_sender_country(),
+				'phone'      => $shipment->get_sender_phone(),
+			),
+			$international
+		);
+	}
+
+	/**
+	 * Map an address to the USPS address shape, following the USPS schema constraints: names, firm and street max.
+	 * 50 characters, city max. 28, ZIPCode exactly 5 digits (+ ZIPPlus4), phone numbers without punctuation. Either the
+	 * first and last name or the firm are required.
+	 *
+	 * @param array $address company, first_name, last_name, address_1, address_2, city, state, postcode, country, phone
+	 * @param bool  $international
+	 *
+	 * @return array
+	 */
+	protected function format_address( $address, $international = false ) {
+		$address = wp_parse_args(
+			$address,
+			array(
+				'company'    => '',
+				'first_name' => '',
+				'last_name'  => '',
+				'address_1'  => '',
+				'address_2'  => '',
+				'city'       => '',
+				'state'      => '',
+				'postcode'   => '',
+				'country'    => '',
+				'phone'      => '',
+			)
+		);
+
+		$first_name = $this->limit( $address['first_name'], 50 );
+		$last_name  = $this->limit( $address['last_name'], 50 );
+		$firm       = $this->limit( $address['company'], 50 );
+
+		// Either the first and last name or the firm.
+		if ( '' === $firm && ( '' === $first_name || '' === $last_name ) ) {
+			$firm = $this->limit( trim( $first_name . ' ' . $last_name ), 50 );
+		}
+
+		$formatted = array(
+			'firm'             => $firm,
+			'firstName'        => $first_name,
+			'lastName'         => $last_name,
+			'streetAddress'    => $this->limit( $address['address_1'], 50 ),
+			'secondaryAddress' => $this->limit( $address['address_2'], 50 ),
+			'city'             => $this->limit( $address['city'], $international ? 50 : 28 ),
+			'phone'            => $this->format_phone( $address['phone'] ),
 		);
 
 		if ( $international ) {
-			$address['province']             = $shipment->get_sender_state();
-			$address['postalCode']           = $shipment->get_sender_postcode();
-			$address['country']              = $this->get_country_name( $shipment->get_sender_country() );
-			$address['countryISOAlpha2Code'] = $shipment->get_sender_country();
+			$formatted['province']             = $address['state'];
+			$formatted['postalCode']           = $address['postcode'];
+			$formatted['country']              = $this->get_country_name( $address['country'] );
+			$formatted['countryISOAlpha2Code'] = $address['country'];
 		} else {
-			$address['state']   = $this->get_domestic_state( $shipment->get_sender_country(), $shipment->get_sender_state() );
-			$address['ZIPCode'] = $shipment->get_sender_postcode();
+			$zip = preg_replace( '/[^0-9]/', '', (string) $address['postcode'] );
+
+			$formatted['state']    = $this->get_domestic_state( $address['country'], $address['state'] );
+			$formatted['ZIPCode']  = substr( $zip, 0, 5 );
+			$formatted['ZIPPlus4'] = strlen( $zip ) >= 9 ? substr( $zip, 5, 4 ) : '';
 		}
 
-		return $this->clean_request( $address );
+		return $this->clean_request( $formatted );
+	}
+
+	/**
+	 * @param string $phone
+	 *
+	 * @return string Digits only (incl. a leading +), as required by USPS - empty in case the number is not valid.
+	 */
+	protected function format_phone( $phone ) {
+		$phone = trim( (string) $phone );
+		$plus  = 0 === strpos( $phone, '+' ) ? '+' : '';
+		$phone = $plus . preg_replace( '/[^0-9]/', '', $phone );
+
+		return preg_match( '/^\+?[1-9][0-9]{7,14}$|^[0-9]{6,15}$/', $phone ) ? $phone : '';
 	}
 
 	/**
@@ -603,9 +804,10 @@ class Api extends REST {
 				array(
 					'itemDescription' => mb_substr( (string) $name, 0, 30 ),
 					'itemQuantity'    => $qty,
-					'itemTotalValue'  => (float) wc_format_decimal( $item->get_total(), 2 ),
+					// USPS requires a value of at least 0.01 and a weight above 0 per line.
+					'itemTotalValue'  => max( 0.01, (float) wc_format_decimal( $item->get_total(), 2 ) ),
 					'weightUOM'       => 'lb',
-					'itemTotalWeight' => $item->get_weight() ? Package::to_lb( (float) $item->get_weight() * $qty, $shipment->get_weight_unit() ) : 0,
+					'itemTotalWeight' => max( 0.01, $item->get_weight() ? Package::to_lb( (float) $item->get_weight() * $qty, $shipment->get_weight_unit() ) : 0 ),
 					'HSTariffNumber'  => $item->get_hs_code(),
 					'countryofOrigin' => $item->get_manufacture_country() ? $item->get_manufacture_country() : $base_country,
 				)
@@ -616,7 +818,7 @@ class Api extends REST {
 			/**
 			 * The customs content type. A webshop ships merchandise (sold goods).
 			 *
-			 * @param string                         $type     MERCHANDISE|GIFT|DOCUMENTS|SAMPLE|RETURN|OTHER.
+			 * @param string                         $type     E.g. MERCHANDISE, GIFT, DOCUMENT, COMMERCIAL_SAMPLE, RETURNED_GOODS, OTHER.
 			 * @param \Vendidero\Shiptastic\Shipment $shipment The shipment.
 			 */
 			'customsContentType' => apply_filters( 'woocommerce_shiptastic_usps_customs_content_type', 'MERCHANDISE', $shipment ),
@@ -644,9 +846,24 @@ class Api extends REST {
 		$is_intl  = $shipment ? ! $shipment->is_shipping_domestic() : false;
 		$endpoint = ( $is_intl ? 'international-labels/v3/international-label/' : 'labels/v3/label/' ) . rawurlencode( $label->get_number() );
 
-		$response = $this->delete( $endpoint );
+		$payment_token = $this->get_payment_token();
 
-		if ( $response->is_error() && 404 !== $response->get_code() ) {
+		if ( is_a( $payment_token, '\Vendidero\Shiptastic\ShipmentError' ) ) {
+			return $payment_token;
+		}
+
+		$response = $this->delete( $endpoint, array(), array( 'X-Payment-Authorization-Token' => $payment_token ) );
+
+		if ( $response->is_error() && in_array( $response->get_code(), array( 401, 403 ), true ) ) {
+			$payment_token = $this->get_payment_token( true );
+
+			if ( ! is_a( $payment_token, '\Vendidero\Shiptastic\ShipmentError' ) ) {
+				$response = $this->delete( $endpoint, array(), array( 'X-Payment-Authorization-Token' => $payment_token ) );
+			}
+		}
+
+		// USPS answers 400 for unknown (e.g. cancelled already) tracking numbers.
+		if ( $response->is_error() && ! in_array( $response->get_code(), array( 400, 404 ), true ) ) {
 			return $response->get_error();
 		}
 
@@ -1383,12 +1600,21 @@ class Api extends REST {
 			return $current->get_error();
 		}
 
-		$body = (array) $current->get_body();
-		$etag = $this->get_response_header( $current, 'etag' );
+		// USPS returns a list of pickup confirmations, the ETag (If-Match) is required to update the pickup.
+		$body    = (array) $current->get_body();
+		$pickup  = isset( $body[0] ) && is_array( $body[0] ) ? $body[0] : $body;
+		$etag    = $this->get_response_header( $current, 'etag' );
+		$request = array(
+			'confirmationNumber'   => isset( $pickup['confirmationNumber'] ) ? $pickup['confirmationNumber'] : $handover->get_pickup_confirmation(),
+			'pickupDate'           => isset( $pickup['pickupDate'] ) ? $pickup['pickupDate'] : '',
+			'carrierPickupRequest' => $this->get_pickup_request( $handover, isset( $pickup['pickupDate'] ) ? $pickup['pickupDate'] : '' ),
+		);
 
-		$body['carrierPickupRequest'] = $this->get_pickup_request( $handover, isset( $body['pickupDate'] ) ? $body['pickupDate'] : '' );
+		if ( empty( $etag ) ) {
+			return new ShipmentError( 'usps_pickup', _x( 'The USPS pickup could not be updated (missing version).', 'usps', 'shiptastic-integration-for-usps' ) );
+		}
 
-		$response = $this->put( "pickup/v3/carrier-pickup/{$confirmation}", $body, array_filter( array( 'If-Match' => $etag ) ) );
+		$response = $this->put( "pickup/v3/carrier-pickup/{$confirmation}", $this->clean_request( $request ), array( 'If-Match' => $etag ) );
 
 		if ( $response->is_error() ) {
 			return $response->get_error();
@@ -1457,19 +1683,31 @@ class Api extends REST {
 			$pickup_date = $handover->get_date_handover() ? $handover->get_date_handover()->date_i18n( 'Y-m-d' ) : '';
 		}
 
+		/**
+		 * At least one contact (email or mobile number) is required: USPS sends the pickup confirmation to it. Falls
+		 * back to the store email.
+		 */
 		$contact = array();
+		$email   = ! empty( $sender['email'] ) ? $sender['email'] : get_option( 'woocommerce_email_from_address', get_option( 'admin_email' ) );
+		$phone   = $this->format_phone( $sender['phone'] );
 
-		if ( ! empty( $sender['email'] ) ) {
-			$contact[] = array( 'email' => $sender['email'] );
+		if ( is_email( $email ) ) {
+			$contact[] = array( 'email' => $email );
+		} elseif ( '' !== $phone ) {
+			$contact[] = array( 'cellNumber' => $phone );
 		}
+
+		// First and last name are required.
+		$first_name = $sender['first_name'] ? $sender['first_name'] : ( $sender['company'] ? $sender['company'] : get_bloginfo( 'name' ) );
+		$last_name  = $sender['last_name'] ? $sender['last_name'] : ( $sender['company'] ? $sender['company'] : get_bloginfo( 'name' ) );
 
 		return array(
 			'pickupDate'      => $pickup_date,
 			'pickupAddress'   => $this->clean_request(
 				array(
-					'firstName' => $sender['first_name'],
-					'lastName'  => $sender['last_name'] ? $sender['last_name'] : $sender['company'],
-					'firm'      => $sender['company'],
+					'firstName' => $this->limit( $first_name, 50 ),
+					'lastName'  => $this->limit( $last_name, 50 ),
+					'firm'      => $this->limit( $sender['company'], 50 ),
 					'address'   => array(
 						'streetAddress'    => $sender['address_1'],
 						'secondaryAddress' => $sender['address_2'],
@@ -1628,15 +1866,27 @@ class Api extends REST {
 		$content_type = $this->get_response_content_type( $response );
 		$raw          = $response->get_body_raw();
 
-		// Some error responses or single-part answers come back as plain JSON.
+		/**
+		 * Single JSON answers (e.g. Accept: application/vnd.usps.labels+json): the metadata incl. the base64 encoded
+		 * image (labelImage, returnLabelImage for return labels).
+		 */
 		if ( false === stripos( $content_type, 'multipart/' ) ) {
 			$body = json_decode( $raw, true );
 
+			if ( is_array( $body ) && isset( $body['returnLabelMetadata'] ) && is_array( $body['returnLabelMetadata'] ) ) {
+				$body = array_merge( $body['returnLabelMetadata'], $body );
+			}
+
 			if ( is_array( $body ) && isset( $body[ $metadata_key ] ) ) {
 				$image = '';
-				if ( ! empty( $body['labelImage'] ) ) {
-					$image = base64_decode( $body['labelImage'] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+
+				foreach ( array( 'labelImage', 'returnLabelImage' ) as $image_key ) {
+					if ( ! empty( $body[ $image_key ] ) ) {
+						$image = $this->decode_image( $body[ $image_key ] );
+						break;
+					}
 				}
+
 				return array(
 					'metadata' => $body,
 					'image'    => $image,
@@ -1650,6 +1900,11 @@ class Api extends REST {
 			return new ShipmentError( 'usps_label_parse', _x( 'Could not read the USPS label response.', 'usps', 'shiptastic-integration-for-usps' ) );
 		}
 
+		/**
+		 * The parts are ordered: the metadata (JSON), the label image and - in case requested - the receipt image
+		 * (labelMetadata/returnLabelMetadata, labelImage/returnLabelImage, receiptImage). The image parts are always
+		 * base64 encoded, regardless of the Content-Transfer-Encoding header.
+		 */
 		$boundary = $matches[1];
 		$parts    = explode( '--' . $boundary, $raw );
 		$result   = array(
@@ -1664,7 +1919,7 @@ class Api extends REST {
 				continue;
 			}
 
-			$segments = preg_split( "/\r\n\r\n/", $part, 2 );
+			$segments = preg_split( "/\r?\n\r?\n/", $part, 2 );
 
 			if ( count( $segments ) < 2 ) {
 				continue;
@@ -1672,20 +1927,29 @@ class Api extends REST {
 
 			list( $part_headers, $part_body ) = $segments;
 			$part_body                        = rtrim( $part_body, "\r\n" );
+			$name                             = preg_match( '/name="([^"]+)"/i', $part_headers, $name_match ) ? $name_match[1] : '';
 
-			if ( false !== stripos( $part_headers, 'application/json' ) ) {
-				$result['metadata'] = json_decode( $part_body, true );
-			} else {
-				// The image part may be base64-encoded (Content-Transfer-Encoding: base64) or raw binary.
-				if ( false !== stripos( $part_headers, 'base64' ) ) {
-					$part_body = base64_decode( $part_body ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+			if ( false !== stripos( $part_headers, 'application/json' ) || false !== stripos( $name, 'metadata' ) ) {
+				if ( empty( $result['metadata'] ) ) {
+					$result['metadata'] = (array) json_decode( $part_body, true );
 				}
-
-				$result['image'] = $part_body;
+			} elseif ( '' === $result['image'] && false === stripos( $name, 'receipt' ) ) {
+				$result['image'] = $this->decode_image( $part_body );
 			}
 		}
 
 		return $result;
+	}
+
+	/**
+	 * @param string $data A base64 encoded image as returned by USPS.
+	 *
+	 * @return string The binary image - the data as is in case it is not base64 encoded.
+	 */
+	protected function decode_image( $data ) {
+		$decoded = base64_decode( preg_replace( '/\s+/', '', (string) $data ), true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+
+		return false === $decoded || '' === $decoded ? (string) $data : $decoded;
 	}
 
 	/**
