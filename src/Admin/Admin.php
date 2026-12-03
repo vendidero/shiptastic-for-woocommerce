@@ -122,6 +122,7 @@ class Admin {
 		add_action( 'admin_post_woocommerce_stc_oauth', array( __CLASS__, 'oauth' ) );
 		add_action( 'admin_post_woocommerce_stc_oauth_init', array( __CLASS__, 'oauth_init' ) );
 		add_action( 'admin_post_woocommerce_stc_oauth_revoke', array( __CLASS__, 'oauth_revoke' ) );
+		add_action( 'admin_notices', array( __CLASS__, 'oauth_error_notice' ) );
 
 		add_action( 'woocommerce_shiptastic_shipment_after_attachment_actions', array( __CLASS__, 'shipment_attachment_actions_html' ), 10, 4 );
 	}
@@ -272,6 +273,8 @@ class Admin {
 			}
 		}
 
+		self::set_oauth_error( $auth_type, _x( 'The connection could not be started: the integration does not support connecting via vendidero.', 'shipments', 'shiptastic-for-woocommerce' ) );
+
 		wp_safe_redirect( esc_url_raw( add_query_arg( array( 'has_error' => 'yes' ), $referer ) ) );
 		exit();
 	}
@@ -292,6 +295,7 @@ class Admin {
 			if ( $auth = $api->get_auth_api() ) {
 				if ( is_a( $auth, '\Vendidero\Shiptastic\API\Auth\OAuthGateway' ) ) {
 					$auth->revoke();
+					\Vendidero\Shiptastic\API\Auth\OAuthGateway::delete_connection_error( $api->get_setting_name() );
 				}
 			}
 		}
@@ -320,23 +324,120 @@ class Admin {
 		$code     = isset( $_GET['code'] ) ? wc_clean( wp_unslash( $_GET['code'] ) ) : '';
 		$referer  = wp_get_referer();
 		$is_error = true;
+		$api      = Helper::get_api( $auth_type );
+		$auth     = $api ? $api->get_auth_api() : null;
 
-		if ( ! empty( $code ) ) {
-			if ( $api = Helper::get_api( $auth_type ) ) {
-				if ( $auth = $api->get_auth_api() ) {
-					if ( is_a( $auth, '\Vendidero\Shiptastic\API\Auth\OAuthGateway' ) ) {
-						$response = $auth->get_token( $code );
+		if ( ! $auth || ! is_a( $auth, '\Vendidero\Shiptastic\API\Auth\OAuthGateway' ) ) {
+			self::set_oauth_error( $auth_type, _x( 'The integration does not support connecting via vendidero.', 'shipments', 'shiptastic-for-woocommerce' ) );
+		} elseif ( empty( $code ) ) {
+			// E.g. the login was cancelled or the provider denied the authorization (OAuth error parameters).
+			$error = isset( $_GET['error_description'] ) ? wc_clean( wp_unslash( $_GET['error_description'] ) ) : ( isset( $_GET['error'] ) ? wc_clean( wp_unslash( $_GET['error'] ) ) : '' );
 
-						if ( ! $response->is_error() ) {
-							$is_error = false;
-						}
-					}
+			self::set_oauth_error( $auth_type, sprintf( _x( '%1$s did not return an authorization code, e.g. because the login was cancelled or the authorization was denied.%2$s', 'shipments', 'shiptastic-for-woocommerce' ), $api->get_title(), $error ? ' ' . sprintf( _x( 'Reason: %s', 'shipments', 'shiptastic-for-woocommerce' ), $error ) : '' ) );
+		} else {
+			$response = $auth->get_token( $code );
+
+			if ( ! $response->is_error() ) {
+				$is_error = false;
+				delete_transient( self::get_oauth_error_transient() );
+			} else {
+				$error    = $response->get_error();
+				$messages = is_callable( array( $error, 'get_error_messages' ) ) ? $error->get_error_messages() : array();
+				$messages = array_filter( array_map( 'wp_strip_all_tags', $messages ) );
+
+				// No HTTP response at all: the request did not reach the gateway (e.g. blocked by a firewall).
+				if ( is_wp_error( $error ) && in_array( 'http_request_failed', $error->get_error_codes(), true ) ) {
+					$message = sprintf( _x( 'Your server could not connect to %1$s: %2$s. Please make sure outgoing requests to %1$s are allowed.', 'shipments', 'shiptastic-for-woocommerce' ), 'oauth.vendidero.com', implode( ', ', $messages ) );
+				} else {
+					$message = sprintf( _x( 'The access token could not be retrieved (HTTP %1$s): %2$s', 'shipments', 'shiptastic-for-woocommerce' ), $response->get_code(), $messages ? implode( ', ', $messages ) : _x( 'Unknown error', 'shipments', 'shiptastic-for-woocommerce' ) );
 				}
+
+				self::set_oauth_error( $auth_type, $message );
 			}
 		}
 
 		wp_safe_redirect( esc_url_raw( add_query_arg( array( 'has_error' => wc_bool_to_string( $is_error ) ), $referer ) ) );
 		exit();
+	}
+
+	/**
+	 * @return string Transient holding the error of the last OAuth connection attempt of the current user.
+	 */
+	protected static function get_oauth_error_transient() {
+		return 'woocommerce_stc_oauth_error_' . get_current_user_id();
+	}
+
+	/**
+	 * Failed connection attempts are shown on the page the user returns to and logged - regardless of the debug mode,
+	 * the connection is set up once only and is hard to analyze otherwise.
+	 *
+	 * @param string $auth_type
+	 * @param string $message
+	 */
+	protected static function set_oauth_error( $auth_type, $message ) {
+		set_transient( self::get_oauth_error_transient(), $message, 10 * MINUTE_IN_SECONDS );
+
+		if ( $logger = wc_get_logger() ) {
+			$logger->error( sprintf( 'OAuth connection (%s) failed: %s', $auth_type, $message ), array( 'source' => 'wc-shiptastic-oauth' ) );
+		}
+	}
+
+	/**
+	 * Connections removed because the provider rejected the refresh token (e.g. revoked or expired): shown on
+	 * Shiptastic pages until reconnected (or revoked manually).
+	 */
+	protected static function oauth_connection_error_notices() {
+		if ( ! self::is_shiptastic_screen() ) {
+			return;
+		}
+
+		foreach ( \Vendidero\Shiptastic\API\Auth\OAuthGateway::get_connection_errors() as $api_name => $message ) {
+			$api = Helper::get_api( $api_name );
+
+			if ( ! $api ) {
+				continue;
+			}
+
+			$provider = wc_stc_get_shipping_provider( $api->get_name() );
+			?>
+			<div class="notice notice-error is-dismissible">
+				<p>
+					<?php
+					/* translators: 1: API title, e.g. UPS 2: error message */
+					printf( esc_html_x( '%1$s: the connection was removed as the authorization was rejected (%2$s), e.g. because it was revoked or expired. Please connect again.', 'shipments', 'shiptastic-for-woocommerce' ), esc_html( $api->get_title() ), esc_html( $message ) );
+					?>
+					<?php if ( $provider ) : ?>
+						<a href="<?php echo esc_url( $provider->get_edit_link() ); ?>"><?php echo esc_html_x( 'Connect again', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
+					<?php endif; ?>
+				</p>
+			</div>
+			<?php
+		}
+	}
+
+	public static function oauth_error_notice() {
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			return;
+		}
+
+		self::oauth_connection_error_notices();
+
+		if ( ! isset( $_GET['has_error'] ) || 'yes' !== $_GET['has_error'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			return;
+		}
+
+		$message = get_transient( self::get_oauth_error_transient() );
+
+		if ( false === $message ) {
+			return;
+		}
+
+		delete_transient( self::get_oauth_error_transient() );
+		?>
+		<div class="notice notice-error is-dismissible">
+			<p><strong><?php echo esc_html_x( 'The connection failed.', 'shipments', 'shiptastic-for-woocommerce' ); ?></strong> <?php echo esc_html( $message ); ?></p>
+		</div>
+		<?php
 	}
 
 	public static function get_template_info() {

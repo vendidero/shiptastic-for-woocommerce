@@ -71,6 +71,7 @@ class OAuthGateway extends OAuth {
 
 			if ( isset( $body['access_token'] ) ) {
 				$this->update_access_and_refresh_token( $body );
+				self::delete_connection_error( $this->get_api()->get_setting_name() );
 			} else {
 				$response->set_error( new ShipmentError( 'auth', 'Error while generating access token.' ) );
 			}
@@ -99,9 +100,49 @@ class OAuthGateway extends OAuth {
 			} else {
 				$response->set_error( new ShipmentError( 'auth', 'Error while refreshing token.' ) );
 			}
+		} elseif ( in_array( $response->get_code(), array( 400, 401 ), true ) ) {
+			/**
+			 * The refresh token was rejected (e.g. revoked or expired at the provider): keeping it would leave the
+			 * connection in a broken state (connected, but every request fails). Remove it to allow reconnecting.
+			 * Temporary errors (e.g. network errors, 5xx) keep the refresh token.
+			 */
+			$error    = $response->get_error();
+			$messages = is_callable( array( $error, 'get_error_messages' ) ) ? array_filter( array_map( 'wp_strip_all_tags', $error->get_error_messages() ) ) : array();
+			$message  = sprintf( 'HTTP %1$s: %2$s', $response->get_code(), $messages ? implode( ', ', $messages ) : 'Unknown error' );
+
+			$this->revoke();
+			self::add_connection_error( $this->get_api()->get_setting_name(), $message );
+
+			if ( $logger = wc_get_logger() ) {
+				$logger->error( sprintf( 'OAuth refresh token (%s) rejected, connection removed: %s', $this->get_api()->get_setting_name(), $message ), array( 'source' => 'wc-shiptastic-oauth' ) );
+			}
 		}
 
 		return $response;
+	}
+
+	/**
+	 * @return array Connections removed because the refresh token was rejected: API setting name => error message.
+	 */
+	public static function get_connection_errors() {
+		return array_filter( (array) get_option( 'woocommerce_stc_oauth_connection_errors', array() ) );
+	}
+
+	protected static function add_connection_error( $api_name, $message ) {
+		$errors              = self::get_connection_errors();
+		$errors[ $api_name ] = $message;
+
+		update_option( 'woocommerce_stc_oauth_connection_errors', $errors, false );
+	}
+
+	public static function delete_connection_error( $api_name ) {
+		$errors = self::get_connection_errors();
+
+		if ( isset( $errors[ $api_name ] ) ) {
+			unset( $errors[ $api_name ] );
+
+			update_option( 'woocommerce_stc_oauth_connection_errors', $errors, false );
+		}
 	}
 
 	public function auth() {
