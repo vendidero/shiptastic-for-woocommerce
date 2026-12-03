@@ -77,10 +77,16 @@ defined( 'ABSPATH' ) || exit;
 				<label for="shipment-shipping-provider-<?php echo esc_attr( $shipment->get_id() ); ?>"><?php echo esc_html_x( 'Shipping Service Provider', 'shipments', 'shiptastic-for-woocommerce' ); ?></label>
 				<select class="shipment-shipping-provider-select" id="shipment-shipping-provider-<?php echo esc_attr( $shipment->get_id() ); ?>" name="shipment_shipping_provider[<?php echo esc_attr( $shipment->get_id() ); ?>]">
 					<?php
-					foreach ( wc_stc_get_shipping_provider_select() as $provider => $provider_title ) :  // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+					$provider_options = wc_stc_get_shipping_provider_select();
+
+					foreach ( $provider_options as $provider => $provider_title ) :  // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 						$provider_instance = wc_stc_get_shipping_provider( $provider );
 
-						if ( '' === $provider && $shipment->get_shipping_provider_title() ) {
+						/**
+						 * Providers not available for selection (e.g. a carrier of an imported tracking number): shown as
+						 * the title of the empty option. Providers listed already are not shown twice.
+						 */
+						if ( '' === $provider && ( '' === $shipment->get_shipping_provider() || ! array_key_exists( $shipment->get_shipping_provider(), $provider_options ) ) && $shipment->get_shipping_provider_title() ) {
 							$provider_title = $shipment->get_shipping_provider_title();
 						}
 						?>
