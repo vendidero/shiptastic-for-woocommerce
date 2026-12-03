@@ -137,7 +137,7 @@ abstract class REST extends \Vendidero\Shiptastic\API\Api {
 					Package::log( sprintf( '%s error during REST (%s) call to %s:', $response->get_error_code(), $type, $url ), 'info', $this->get_title() );
 					Package::log( wc_print_r( $response->get_error_messages(), true ), 'info', $this->get_title() );
 					Package::log( 'Body:', 'info', $this->get_title() );
-					Package::log( wc_print_r( $body_args, true ), 'info', $this->get_title() );
+					Package::log( wc_print_r( $this->get_loggable_body( $body_args, $is_auth_request ), true ), 'info', $this->get_title() );
 				}
 
 				return new Response( 500, array(), array(), $response );
@@ -165,7 +165,7 @@ abstract class REST extends \Vendidero\Shiptastic\API\Api {
 					Package::log( sprintf( '%s error during REST (%s) call to %s:', $response_obj->get_code(), $type, $url ), 'info', $this->get_title() );
 					Package::log( wc_print_r( $response_obj->get_error()->get_error_messages(), true ), 'info', $this->get_title() );
 					Package::log( 'Body:', 'info', $this->get_title() );
-					Package::log( wc_print_r( $body_args, true ), 'info', $this->get_title() );
+					Package::log( wc_print_r( $this->get_loggable_body( $body_args, $is_auth_request ), true ), 'info', $this->get_title() );
 				}
 			}
 		}
@@ -177,6 +177,50 @@ abstract class REST extends \Vendidero\Shiptastic\API\Api {
 		do_action( "woocommerce_shiptastic_after_{$this->get_setting_name()}_api_request", $url, $type, $body_args, $headers, $is_retry, $this );
 
 		return $response_obj;
+	}
+
+	/**
+	 * Request body for the debug log: credentials (passwords, client secrets, tokens) are never written to the log.
+	 * The body of auth requests (e.g. OAuth token requests) is omitted completely.
+	 *
+	 * @param array|string $body_args
+	 * @param bool         $is_auth_request
+	 *
+	 * @return array|string
+	 */
+	protected function get_loggable_body( $body_args, $is_auth_request = false ) {
+		if ( $is_auth_request ) {
+			return '[omitted: auth request]';
+		}
+
+		if ( is_string( $body_args ) ) {
+			$decoded = json_decode( $body_args, true );
+
+			if ( ! is_array( $decoded ) ) {
+				return $body_args;
+			}
+
+			$body_args = $decoded;
+		}
+
+		return is_array( $body_args ) ? self::redact_sensitive_data( $body_args ) : $body_args;
+	}
+
+	/**
+	 * @param array $data
+	 *
+	 * @return array
+	 */
+	public static function redact_sensitive_data( $data ) {
+		foreach ( $data as $key => $value ) {
+			if ( is_array( $value ) ) {
+				$data[ $key ] = self::redact_sensitive_data( $value );
+			} elseif ( is_string( $key ) && preg_match( '/pass(word|wd)?|secret|token|api_?key|signature|authorization|credential/i', $key ) ) {
+				$data[ $key ] = '[redacted]';
+			}
+		}
+
+		return $data;
 	}
 
 	/**
