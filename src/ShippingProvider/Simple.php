@@ -554,6 +554,11 @@ class Simple extends WC_Data implements ShippingProvider {
 	}
 
 	public function get_shipper_state() {
+		// The address fields are split into country and state already (see wc_stc_get_shipment_setting_address_fields()).
+		if ( '' !== (string) $this->get_address_prop( 'state' ) ) {
+			return $this->get_address_prop( 'state' );
+		}
+
 		$country_data = wc_format_country_state_string( $this->get_address_prop( 'country' ) );
 
 		return $country_data['state'];
@@ -614,6 +619,10 @@ class Simple extends WC_Data implements ShippingProvider {
 	}
 
 	public function get_return_state() {
+		if ( '' !== (string) $this->get_address_prop( 'state', 'return' ) ) {
+			return $this->get_address_prop( 'state', 'return' );
+		}
+
 		$country_data = wc_format_country_state_string( $this->get_address_prop( 'country', 'return' ) );
 
 		return $country_data['state'];

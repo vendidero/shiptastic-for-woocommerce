@@ -4,8 +4,9 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Plugins - Shiptastic for WooCommerce - Stable (latest "
 "release)\n"
-"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/master-head\n"
-"POT-Creation-Date: 2026-12-03T10:28:25+00:00\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/shiptastic-for-"
+"woocommerce-master\n"
+"POT-Creation-Date: 2026-12-03T10:36:20+00:00\n"
 "PO-Revision-Date: 2026-12-02 12:33:33+0000\n"
 "Language: de\n"
 "MIME-Version: 1.0\n"
@@ -85,7 +86,7 @@ msgstr "Versandmethode"
 #: includes/admin/views/html-order-shipment-content.php:77
 #: includes/admin/views/wizard/shipping-provider.php:71
 #: src/Admin/PackagingSettings.php:137 src/Admin/Setup/Wizard.php:126
-#: src/ShippingMethod/MethodHelper.php:872 src/ShippingProvider/Simple.php:977
+#: src/ShippingMethod/MethodHelper.php:872 src/ShippingProvider/Simple.php:986
 msgctxt "shipments"
 msgid "Shipping Service Provider"
 msgstr "Versanddienstleister"
@@ -392,7 +393,7 @@ msgstr "Art.-Nr.:"
 #: includes/admin/views/wizard/shipping-provider.php:85
 #: src/Admin/ReturnTable.php:23 src/Admin/Table.php:720
 #: src/ShippingMethod/ShippingMethod.php:240
-#: src/ShippingProvider/Simple.php:992
+#: src/ShippingProvider/Simple.php:1001
 msgctxt "shipments"
 msgid "Title"
 msgstr "Titel"
@@ -400,7 +401,7 @@ msgstr "Titel"
 #: includes/admin/views/html-settings-provider-list.php:15
 #: includes/admin/views/tabs/html-admin-settings-tabs.php:15
 #: src/Admin/Admin.php:1331 src/Admin/Admin.php:1872
-#: src/Admin/PackagingSettings.php:122 src/ShippingProvider/Simple.php:1001
+#: src/Admin/PackagingSettings.php:122 src/ShippingProvider/Simple.php:1010
 msgctxt "shipments"
 msgid "Description"
 msgstr "Beschreibung"
@@ -738,7 +739,7 @@ msgid "Allow guests to submit return requests"
 msgstr "Erlaube es Gästen Retourenanträge zu stellen"
 
 #: includes/admin/views/wizard/returns.php:76
-#: src/ShippingProvider/Simple.php:1269
+#: src/ShippingProvider/Simple.php:1278
 msgctxt "shipments"
 msgid "Return requests need manual confirmation."
 msgstr "Rücksendeanträge benötigen eine manuelle Bestätigung."
@@ -770,7 +771,7 @@ msgid "Create a new shipping service provider"
 msgstr "Einen neuen Versanddienstleister hinzufügen"
 
 #: includes/admin/views/wizard/shipping-provider.php:72
-#: src/ShippingProvider/Simple.php:978
+#: src/ShippingProvider/Simple.php:987
 msgctxt "shipments"
 msgid "Start from a known shipping provider or provide the settings yourself."
 msgstr ""
@@ -778,13 +779,13 @@ msgstr ""
 "manuell ein."
 
 #: includes/admin/views/wizard/shipping-provider.php:92
-#: src/ShippingProvider/Simple.php:1038
+#: src/ShippingProvider/Simple.php:1047
 msgctxt "shipments"
 msgid "Tracking URL"
 msgstr "Sendungsverfolgung URL"
 
 #: includes/admin/views/wizard/shipping-provider.php:93
-#: src/ShippingProvider/Simple.php:1039
+#: src/ShippingProvider/Simple.php:1048
 #, php-format
 msgctxt "shipments"
 msgid ""
@@ -1330,6 +1331,7 @@ msgid "House Number"
 msgstr "Hausnummer"
 
 #: includes/wc-stc-shipment-functions.php:1116 src/PickupDelivery.php:333
+#: build/checkout-pickup-location-select.js:1
 msgctxt "shipments"
 msgid "Postcode"
 msgstr "Postleitzahl"
@@ -1375,7 +1377,7 @@ msgid "UK VAT ID (HMRC)"
 msgstr "UK USt.-ID (HMRC)"
 
 #: includes/wc-stc-shipment-functions.php:1207 src/Labels/ReturnLabel.php:140
-#: src/Shipment.php:1686 src/Shipment.php:1695 src/Shipment.php:2041
+#: src/Shipment.php:1774 src/Shipment.php:1783 src/Shipment.php:2129
 #, php-format
 msgctxt "full name"
 msgid "%1$s %2$s"
@@ -2433,7 +2435,7 @@ msgctxt "shipments"
 msgid "Filter by order"
 msgstr "Nach Bestellung filtern"
 
-#: src/Admin/Table.php:724
+#: src/Admin/Table.php:724 build/checkout-pickup-location-select.js:1
 msgctxt "shipments"
 msgid "Address"
 msgstr "Adresse"
@@ -2524,7 +2526,7 @@ msgstr ""
 
 #: src/Admin/Tabs/General.php:16 src/Admin/Tabs/General.php:25
 #: src/ShippingMethod/ShippingMethod.php:355 src/ShippingProvider/Auto.php:1273
-#: src/ShippingProvider/Simple.php:1326
+#: src/ShippingProvider/Simple.php:1335
 msgctxt "shipments"
 msgid "General"
 msgstr "Allgemein"
@@ -3819,82 +3821,82 @@ msgctxt "shipments"
 msgid "Sorry, this order is invalid and cannot be returned."
 msgstr "Sorry, diese Bestellung existiert nicht."
 
-#: src/Package.php:668
+#: src/Package.php:676
 msgctxt "shipments"
 msgid "Delivered at Place (DAP)"
 msgstr "Delivered at Place (DAP)"
 
-#: src/Package.php:669
+#: src/Package.php:677
 msgctxt "shipments"
 msgid "Delivered at Place Unloaded (DPU)"
 msgstr "Delivered at Place Unloaded (DPU)"
 
-#: src/Package.php:670
+#: src/Package.php:678
 msgctxt "shipments"
 msgid "Delivered Duty Paid (DDP)"
 msgstr "Delivered Duty Paid (DDP)"
 
-#: src/Package.php:671
+#: src/Package.php:679
 msgctxt "shipments"
 msgid "Delivered Duty Unpaid (DDU)"
 msgstr "Delivered Duty Unpaid (DDU)"
 
-#: src/Package.php:672
+#: src/Package.php:680
 msgctxt "shipments"
 msgid "ExWorks (EXW)"
 msgstr "ExWorks (EXW)"
 
-#: src/Package.php:673
+#: src/Package.php:681
 msgctxt "shipments"
 msgid "Free Carrier (FCA)"
 msgstr "Free Carrier (FCA)"
 
-#: src/Package.php:674
+#: src/Package.php:682
 msgctxt "shipments"
 msgid "Carriage Paid To (CPT)"
 msgstr "Carriage Paid To (CPT)"
 
-#: src/Package.php:675
+#: src/Package.php:683
 msgctxt "shipments"
 msgid "Carriage and Insurance Paid To (CIP)"
 msgstr "Carriage and Insurance Paid To (CIP)"
 
-#: src/Package.php:676
+#: src/Package.php:684
 msgctxt "shipments"
 msgid "Free Alongside Ship (FAS)"
 msgstr "Free Alongside Ship (FAS)"
 
-#: src/Package.php:677
+#: src/Package.php:685
 msgctxt "shipments"
 msgid "Free on Board (FOB)"
 msgstr "Free on Board (FOB)"
 
-#: src/Package.php:678
+#: src/Package.php:686
 msgctxt "shipments"
 msgid "Cost and Freight (CFR)"
 msgstr "Cost and Freight (CFR)"
 
-#: src/Package.php:679
+#: src/Package.php:687
 msgctxt "shipments"
 msgid "Cost, Insurance and Freight (CIF)"
 msgstr "Cost, Insurance and Freight (CIF)"
 
-#: src/Package.php:680
+#: src/Package.php:688
 msgctxt "shipments"
 msgid "Delivered at Frontier (DAF)"
 msgstr "Delivered at Frontier (DAF)"
 
-#: src/Package.php:681
+#: src/Package.php:689
 msgctxt "shipments"
 msgid "Delivered at Terminal (DAT)"
 msgstr "Delivered at Terminal (DAT)"
 
-#: src/Package.php:682
+#: src/Package.php:690
 msgctxt "shipments"
 msgid "Delivery ex Quay (DEQ)"
 msgstr "Delivery ex Quay (DEQ)"
 
-#: src/Package.php:683
+#: src/Package.php:691
 msgctxt "shipments"
 msgid "Delivered ex Ship (DES)"
 msgstr "Delivered ex Ship (DES)"
@@ -4038,6 +4040,7 @@ msgid "Customer Number"
 msgstr "Kundennummer"
 
 #: src/PickupDelivery.php:307 src/PickupDelivery.php:462
+#: build/checkout-pickup-location-select.js:1
 msgctxt "shipments"
 msgid "Choose a pickup location"
 msgstr "Wähle eine Abholstation aus"
@@ -4912,13 +4915,43 @@ msgctxt "shipments"
 msgid "Encryption of type %s"
 msgstr "Verschlüsselung des Typs %s"
 
-#: src/Shipment.php:1202
+#: src/Shipment.php:392
+msgctxt "shipments"
+msgid "HS code"
+msgstr "HS-Code"
+
+#: src/Shipment.php:400
+msgctxt "shipments"
+msgid "country of origin"
+msgstr "Herkunftsland"
+
+#. translators: 1: item name 2: missing fields, e.g. HS code, country of origin
+#: src/Shipment.php:436
+#, php-format
+msgctxt "shipments-missing-customs-data"
+msgid "%1$s (%2$s)"
+msgstr "%1$s (%2$s)"
+
+#. translators: %s list of items incl. their missing customs data
+#: src/Shipment.php:440
+#, php-format
+msgctxt "shipments"
+msgid ""
+"Customs data missing: %s. Customs may hold or return the parcel, e.g. every "
+"shipment to the US needs full customs data. Complete the customs data within "
+"the product settings."
+msgstr ""
+"Zolldaten fehlen: %s. Der Zoll kann das Paket zurückhalten oder "
+"zurücksenden, z.B. benötigt jede Sendung in die USA vollständige Zolldaten. "
+"Ergänze die Zolldaten in den Produkteinstellungen."
+
+#: src/Shipment.php:1290
 #, php-format
 msgctxt "shipments-tracking-instruction"
 msgid "Shipping via %s."
 msgstr "Versand via %s."
 
-#: src/Shipment.php:1205
+#: src/Shipment.php:1293
 #, php-format
 msgctxt "shipments-tracking-instruction"
 msgid "You may use %s to track your shipment."
@@ -5687,22 +5720,22 @@ msgstr ""
 "die Paketverfolgungsdaten zum Zeitpunkt des Erhalts dieser E-Mail noch nicht "
 "den neuesten Stand wiedergeben."
 
-#: src/ShippingProvider/Simple.php:993
+#: src/ShippingProvider/Simple.php:1002
 msgctxt "shipments"
 msgid "Choose a title for the shipping provider."
 msgstr "Wähle einen Titel für den Versanddienstleister."
 
-#: src/ShippingProvider/Simple.php:1002
+#: src/ShippingProvider/Simple.php:1011
 msgctxt "shipments"
 msgid "Choose a description for the shipping provider."
 msgstr "Wähle eine Beschreibung für den Versanddienstleister."
 
-#: src/ShippingProvider/Simple.php:1049
+#: src/ShippingProvider/Simple.php:1058
 msgctxt "shipments"
 msgid "Tracking description"
 msgstr "Sendungsverfolgung Hinweis"
 
-#: src/ShippingProvider/Simple.php:1050
+#: src/ShippingProvider/Simple.php:1059
 #, php-format
 msgctxt "shipments"
 msgid ""
@@ -5716,17 +5749,17 @@ msgstr ""
 "verwenden um die Paketverfolgungsnummer oder andere dynamische Daten "
 "einzufügen: %s"
 
-#: src/ShippingProvider/Simple.php:1232
+#: src/ShippingProvider/Simple.php:1241
 msgctxt "shipments"
 msgid "Customer returns"
 msgstr "Rücksendungen"
 
-#: src/ShippingProvider/Simple.php:1233
+#: src/ShippingProvider/Simple.php:1242
 msgctxt "shipments"
 msgid "Allow customers to submit return requests to shipments."
 msgstr "Erlaube Kunden eine Rücksendung zu einer Sendung zu beantragen."
 
-#: src/ShippingProvider/Simple.php:1233
+#: src/ShippingProvider/Simple.php:1242
 #, php-format
 msgctxt "shipments"
 msgid ""
@@ -5743,17 +5776,17 @@ msgstr ""
 "href=\"https://vendidero.de/doc/shiptastic/retouren-"
 "verwalten\">Dokumentation</a>."
 
-#: src/ShippingProvider/Simple.php:1242
+#: src/ShippingProvider/Simple.php:1251
 msgctxt "shipments"
 msgid "Guest returns"
 msgstr "Retouren für Gäste"
 
-#: src/ShippingProvider/Simple.php:1243
+#: src/ShippingProvider/Simple.php:1252
 msgctxt "shipments"
 msgid "Allow guests to submit return requests to shipments."
 msgstr "Erlaube Gästen Rücksendeanträge zu Bestellungen zu beantragen."
 
-#: src/ShippingProvider/Simple.php:1243
+#: src/ShippingProvider/Simple.php:1252
 #, php-format
 msgctxt "shipments"
 msgid ""
@@ -5766,18 +5799,18 @@ msgstr ""
 "Rücksendeantrags per E-Mail. Der Shortcode %s kann verwendet werden um das "
 "Rücksende-Formular für Gäste auf deiner Seite zu platzieren."
 
-#: src/ShippingProvider/Simple.php:1254
+#: src/ShippingProvider/Simple.php:1263
 #, php-format
 msgctxt "shipments"
 msgid "Costs (%s)"
 msgstr "Kosten (%s)"
 
-#: src/ShippingProvider/Simple.php:1255
+#: src/ShippingProvider/Simple.php:1264
 msgctxt "shipments"
 msgid "Choose whether returns are subject to a fee for your customers."
 msgstr "Wähle aus ob Kunden eine Gebühr für Rücksendungen bezahlen sollen."
 
-#: src/ShippingProvider/Simple.php:1255
+#: src/ShippingProvider/Simple.php:1264
 msgctxt "shipments"
 msgid ""
 "Costs are automatically deducted from the refund created to the return "
@@ -5785,12 +5818,12 @@ msgid ""
 msgstr ""
 "Die Rücksendekosten werden automatisch von der Rückerstattung abgezogen."
 
-#: src/ShippingProvider/Simple.php:1268
+#: src/ShippingProvider/Simple.php:1277
 msgctxt "shipments"
 msgid "Manual confirmation"
 msgstr "Manuelle Bestätigung"
 
-#: src/ShippingProvider/Simple.php:1269
+#: src/ShippingProvider/Simple.php:1278
 msgctxt "shipments"
 msgid ""
 "By default return request need manual confirmation e.g. a shop manager needs "
@@ -5806,12 +5839,12 @@ msgstr ""
 "Status \"in Bearbeitung\" angelegt und Kunden erhalten ggfs. Direkt eine E-"
 "Mail-Bestätigung samt Retouren-Label."
 
-#: src/ShippingProvider/Simple.php:1281
+#: src/ShippingProvider/Simple.php:1290
 msgctxt "shipments"
 msgid "Return instructions"
 msgstr "Rücksende-Anweisungen"
 
-#: src/ShippingProvider/Simple.php:1282
+#: src/ShippingProvider/Simple.php:1291
 msgctxt "shipments"
 msgid ""
 "Provide your customer with instructions on how to return the shipment after "
@@ -5824,12 +5857,12 @@ msgstr ""
 "kann, solltest du deine Kunden darüber informieren, woher ein Label für die "
 "Rücksendung bezogen werden kann."
 
-#: src/ShippingProvider/Simple.php:1330
+#: src/ShippingProvider/Simple.php:1339
 msgctxt "shipments"
 msgid "Return Requests"
 msgstr "Rücksendeanträge"
 
-#: src/ShippingProvider/Simple.php:1357
+#: src/ShippingProvider/Simple.php:1366
 msgctxt "shipments"
 msgid "This shipping provider does not support creating labels."
 msgstr "Dieser Versanddienstleister unterstützt keine Label-Erzeugung."
@@ -6161,61 +6194,43 @@ msgctxt "shipments"
 msgid "Shipment details"
 msgstr "Details zur Sendung"
 
-#~ msgctxt "shipments"
-#~ msgid "HS code"
-#~ msgstr "HS-Code"
+#: build/blocks-checkout.js:1
+msgctxt "shipments"
+msgid "Please select a valid option"
+msgstr "Bitte wähle eine gültige Option aus"
 
-#~ msgctxt "shipments"
-#~ msgid "country of origin"
-#~ msgstr "Herkunftsland"
+#: build/checkout-pickup-location-select.js:1
+msgctxt "shipments"
+msgid ""
+"Managed by&nbsp;<a href=\"#current-pickup-location\">pickup location</a>"
+msgstr ""
+"Von der&nbsp;<a href=\"#current-pickup-location\">Abholstation</"
+"a>&nbsp;vorgegeben"
 
-#, php-format
-#~ msgctxt "shipments-missing-customs-data"
-#~ msgid "%1$s (%2$s)"
-#~ msgstr "%1$s (%2$s)"
+#: build/checkout-pickup-location-select.js:1
+msgctxt "shipments"
+msgid "Currently shipping to: %s"
+msgstr "Versand an: %s"
 
-#, php-format
-#~ msgctxt "shipments"
-#~ msgid ""
-#~ "Customs data missing: %s. Customs may hold or return the parcel, e.g. "
-#~ "every shipment to the US needs full customs data. Complete the customs "
-#~ "data within the product settings."
-#~ msgstr ""
-#~ "Zolldaten fehlen: %s. Der Zoll kann das Paket zurückhalten oder "
-#~ "zurücksenden, z.B. benötigt jede Sendung in die USA vollständige "
-#~ "Zolldaten. Ergänze die Zolldaten in den Produkteinstellungen."
+#: build/checkout-pickup-location-select.js:1
+msgctxt "shipments"
+msgid "Not at home? Choose a pickup location"
+msgstr "Nicht zuhause? Wähle eine Abholstation"
 
-#~ msgctxt "shipments"
-#~ msgid "Please select a valid option"
-#~ msgstr "Bitte wähle eine gültige Option aus"
+#: build/checkout-pickup-location-select.js:1
+msgctxt "shipments"
+msgid "Sorry, we did not find any pickup locations nearby."
+msgstr "Leider wurden keine Abholstationen in deiner Nähe gefunden."
 
-#~ msgctxt "shipments"
-#~ msgid ""
-#~ "Managed by&nbsp;<a href=\"#current-pickup-location\">pickup location</a>"
-#~ msgstr ""
-#~ "Von der&nbsp;<a href=\"#current-pickup-location\">Abholstation</"
-#~ "a>&nbsp;vorgegeben"
+#: build/checkout-pickup-location-select.js:1
+msgctxt "shipments"
+msgid "Please review your shipping address."
+msgstr "Bitte überprüfe deine Lieferadresse."
 
-#~ msgctxt "shipments"
-#~ msgid "Currently shipping to: %s"
-#~ msgstr "Versand an: %s"
-
-#~ msgctxt "shipments"
-#~ msgid "Not at home? Choose a pickup location"
-#~ msgstr "Nicht zuhause? Wähle eine Abholstation"
-
-#~ msgctxt "shipments"
-#~ msgid "Sorry, we did not find any pickup locations nearby."
-#~ msgstr "Leider wurden keine Abholstationen in deiner Nähe gefunden."
-
-#~ msgctxt "shipments"
-#~ msgid "Please review your shipping address."
-#~ msgstr "Bitte überprüfe deine Lieferadresse."
-
-#~ msgctxt "shipments"
-#~ msgid ""
-#~ "Your pickup location chosen is not available any longer. Please review "
-#~ "your shipping address."
-#~ msgstr ""
-#~ "Deine Abholstation ist nicht mehr verfügbar. Bitte prüfe deine "
-#~ "Lieferadresse."
+#: build/checkout-pickup-location-select.js:1
+msgctxt "shipments"
+msgid ""
+"Your pickup location chosen is not available any longer. Please review your "
+"shipping address."
+msgstr ""
+"Deine Abholstation ist nicht mehr verfügbar. Bitte prüfe deine Lieferadresse."

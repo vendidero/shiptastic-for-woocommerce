@@ -237,6 +237,19 @@ class Product {
 		return $data;
 	}
 
+	/**
+	 * Whether the country of origin is set explicitly (product, WooCommerce customs field or legacy data) - the base
+	 * country is used otherwise.
+	 *
+	 * @return bool
+	 */
+	public function has_manufacture_country() {
+		$product = $this->get_parent_product_if_available();
+		$woo     = is_callable( array( $this->product, 'get_customs_country_of_origin' ) ) ? $this->product->get_customs_country_of_origin( 'edit' ) : '';
+
+		return '' !== (string) $product->get_meta( '_manufacture_country', true, 'edit' ) || '' !== (string) $woo || '' !== (string) $product->get_meta( '_dhl_manufacture_country', true, 'edit' );
+	}
+
 	public function get_main_category() {
 		$ids       = $this->get_parent_product_if_available()->get_category_ids();
 		$term_name = '';

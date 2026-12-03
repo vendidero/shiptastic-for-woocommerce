@@ -187,6 +187,13 @@ class Package {
 	/**
 	 * Account type used for the payment authorization: EPS or PERMIT.
 	 */
+	/**
+	 * @return string The ZIP Code of the permit (account type PERMIT).
+	 */
+	public static function get_permit_zip() {
+		return self::get_credential( 'permit_zip', 'WC_STC_USPS_PERMIT_ZIP' );
+	}
+
 	public static function get_account_type() {
 		$type = self::get_credential( 'account_type', 'WC_STC_USPS_ACCOUNT_TYPE' );
 
