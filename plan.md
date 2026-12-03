@@ -221,7 +221,8 @@ of carrier manifests (`FulfillmentDocuments\Install`), "Handover list" button on
 sandboxes: UPS book/cancel, Austrian Post Tagesabschluss PDF. Open:
 - ✅ DHL Express: booked (PRG261202000934) and cancelled via the fulfillment app in the sandbox (earlier next-day
   attempts failed with the generic sandbox error 100101, same-day ones with the cutoff error 5001).
-- Austrian Post: closing fails in case the day was closed already (SN#10120) - close without manifest then.
+- ✅ Austrian Post: closing fails in case the day was closed already (SN#10120) - closed without manifest then
+  (`AustrianPost::create_manifest()` matches "10120" within the error, not verified against the API yet).
 - ✅ 4. REST + fulfillment app (2026-12-01): `Rest\HandoversController` (wc/v3/shiptastic/fulfillment/handovers: GET open
   + closed today, POST {id}/pickup, DELETE {id}/pickup, POST {id}/close; read: edit_shop_orders, changes:
   edit_others_shop_orders like the handovers page). Prepared data: title/method text (shared with the admin table via
@@ -882,8 +883,8 @@ Namespace `wc/v3/shiptastic/fulfillment` (or own `shiptastic/v1`):
    `woocommerce_shiptastic_fulfillment_clear_local_data_on_logout`) removes the cached app page (service worker
    caches) and the stored runs (IndexedDB `run-*`); unsynced outboxes are kept (synced when that user opens the app
    again), empty ones removed. Sessions expiring without logging out keep the data.
-8. **Batch picking** (storage location sorting ✅ done early, §3.8) (before_queue phase, pick list, sort-to-order, short picks) + **more actions**: labels, documents,
-   mark shipped, after-queue (bulk print, manifest).
+8. ✅ **Batch picking** (storage location sorting ✅ done early, §3.8) (before_queue phase, pick list, sort-to-order, short picks) + **more actions**: labels, documents,
+   mark shipped, after-queue (bulk print, manifest). Tote/bin numbers: see §5 (future, optional).
 8b. ✅ **Packaging suggestions (bin packing)** (with M8 or after 6d): when shipments are edited in the app (shipments
    overlay, Pack step), suggest the best fitting packaging per shipment instead of the full packaging list; staff
    confirm or change it. Splitting into several shipments only happens when the shipments are first created (decided).
@@ -1136,8 +1137,33 @@ Namespace `wc/v3/shiptastic/fulfillment` (or own `shiptastic/v1`):
      workflows.js/report.js on demand.
    - Gestures: swipe (± 1), drag & drop, steppers exist; nothing changed.
 
+10. ✅ **App review fixes (2026-12-02/03)**:
+   - Orders cancelled meanwhile: checked before every step and via the heartbeat (prefetched orders leave the run).
+   - Run counts: an order counts once (completed when actually released, claimed again within a run: total
+     unchanged), steps of actions not available (e.g. of an inactive extension) do not keep orders claimable.
+   - Offline/multi-tab: the app stops sending requests in case another user logged in meanwhile (cached page of the
+     previous user, `api.js`), locks of other users are refused by release/skip/heartbeat as well; the outbox is
+     changed within one IndexedDB transaction per change (several tabs); responses only update the order they were
+     made for (going back while a request runs); queued shipment changes reference created shipments by id, the
+     server maps temporary keys of created shipments (`_fulfillment_key`).
+   - Run screen: customer note, product images and variation attributes; form drafts of steps left without
+     submitting (e.g. going back while packing) are restored.
+   - Handovers: cancelling a pickup is confirmed (naming the handovers sharing it), errors shown as errors.
+   - REST: WooCommerce fulfillments may not move shipments of other orders and list all shipments, an unknown
+     `warehouse` filter is an error (400); download links are renewed hourly/when the app is shown again; the
+     queue list and the run report load their orders at once (`Queue::prime_orders()`).
+   - Polish: plural forms (`plural.js`, texts as [one, other]), the reason of exceptions (step error, default
+     translated when shown), end of run summary + "Finish and show report", queue rows (order link, date, address),
+     background badge, mode label of background runs without Pro, touch sizes (`pointer: coarse`), the documents
+     step waits for running uploads, the fulfillment menu entry below the orders.
+
 ---
 
 ## 5. Open questions
 
-- Packaging suggestions (8b): remember manual overrides per product combination?
+- ~~Packaging suggestions (8b): remember manual overrides per product combination?~~ Decided 2026-12-03: no, not for now.
+- Future (optional, not planned now, decided 2026-12-03): **tote/bin numbers for batch picking**. Each order of a
+  batch gets a numbered container at claim time (1-N per batch), the pick list names the tote per line (e.g. "2× →
+  tote 3, 1× → tote 7") and the pack step shows the order's tote, so items are put into the right tote while
+  picking instead of being sorted at the packing table. Later: tote barcodes (scanning a tote opens its order).
+  Mainly for larger warehouses batch-picking many multi-item orders (Pro candidate).
