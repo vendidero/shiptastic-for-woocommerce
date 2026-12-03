@@ -109,14 +109,14 @@ abstract class REST extends \Vendidero\Shiptastic\API\Api {
 					'body'    => $this->maybe_encode_body( $body_args, $headers['Content-Type'] ),
 				)
 			);
-		} elseif ( 'PUT' === $type ) {
+		} elseif ( 'PUT' === $type || 'PATCH' === $type ) {
 			$response = wp_remote_request(
 				esc_url_raw( $url ),
 				array(
 					'headers' => $headers,
 					'timeout' => $this->get_timeout( $type ),
 					'body'    => $this->maybe_encode_body( $body_args, $headers['Content-Type'] ),
-					'method'  => 'PUT',
+					'method'  => $type,
 				)
 			);
 		} elseif ( 'DELETE' === $type ) {
@@ -297,6 +297,16 @@ abstract class REST extends \Vendidero\Shiptastic\API\Api {
 	 */
 	public function put( $endpoint = '', $body_args = array(), $header = array() ) {
 		return $this->get_response( $this->get_request_url( $endpoint ), 'PUT', $body_args, $header );
+	}
+
+	/**
+	 * @param string $endpoint
+	 * @param array  $body_args
+	 *
+	 * @return Response
+	 */
+	public function patch( $endpoint = '', $body_args = array(), $header = array() ) {
+		return $this->get_response( $this->get_request_url( $endpoint ), 'PATCH', $body_args, $header );
 	}
 
 	/**
