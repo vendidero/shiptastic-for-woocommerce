@@ -17,6 +17,13 @@ output() {
 
 wp i18n make-pot ./ ./i18n/languages/shiptastic-for-woocommerce.pot --ignore-domain --exclude="assets/,release/,node_modules/,plugins/"
 
+# Refresh the bundled German translations (de_DE, de_DE_formal) from the POT file - e.g. after importing the latest
+# translations from translate.wordpress.org - and compile them. Missing strings are translated within the PO files.
+for LOCALE in de_DE de_DE_formal; do
+	msgmerge -U --suffix=off --backup=none "./i18n/languages/shiptastic-for-woocommerce-$LOCALE.po" ./i18n/languages/shiptastic-for-woocommerce.pot
+	msgfmt -o "./i18n/languages/shiptastic-for-woocommerce-$LOCALE.mo" "./i18n/languages/shiptastic-for-woocommerce-$LOCALE.po"
+done
+
 # Plugins maintained within the monorepo (plugins/*) keep their own text domain and POT file. Translations of plugins
 # available on wordpress.org are managed via translate.wordpress.org.
 for PLUGIN in $(php bin/plugin-info.php --list); do
