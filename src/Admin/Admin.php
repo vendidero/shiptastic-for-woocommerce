@@ -1327,6 +1327,18 @@ class Admin {
 		$row_class    = $is_variation ? 'form-row form-row-full' : '';
 		$available    = array();
 		$warehouses   = wc_stc_get_warehouse_list();
+
+		// The default warehouse (holding the stock not assigned to other warehouses) comes first, the others follow
+		// their priority.
+		if ( $default ) {
+			$others     = array_filter(
+				$warehouses,
+				function ( $warehouse ) use ( $default ) {
+					return $warehouse->get_name() !== $default->get_name();
+				}
+			);
+			$warehouses = count( $others ) < count( $warehouses ) ? array_merge( array( $default ), array_values( $others ) ) : $warehouses;
+		}
 		?>
 		<div class="wc-stc-product-warehouses <?php echo $is_variation ? 'wc-stc-product-warehouses-is-variation' : ''; ?>">
 			<?php
