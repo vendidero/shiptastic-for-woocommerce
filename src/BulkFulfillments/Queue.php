@@ -72,6 +72,77 @@ class Queue {
 	}
 
 	/**
+	 * @param int[] $queue_ids
+	 *
+	 * @return QueueItem[] keyed by queue id (missing items are left out)
+	 */
+	public static function get_many( $queue_ids ) {
+		global $wpdb;
+
+		$queue_ids = array_values( array_unique( array_filter( array_map( 'absint', (array) $queue_ids ) ) ) );
+		$items     = array();
+
+		if ( empty( $queue_ids ) ) {
+			return $items;
+		}
+
+		$placeholders = implode( ', ', array_fill( 0, count( $queue_ids ), '%d' ) );
+
+		// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->stc_fulfillment_queue} WHERE queue_id IN ({$placeholders})", $queue_ids ) ) as $row ) {
+			$item                     = new QueueItem( $row );
+			$items[ $item->get_id() ] = $item;
+		}
+
+		return $items;
+	}
+
+	/**
+	 * Loads the orders of several queue items at once (e.g. a list), instead of one by one.
+	 *
+	 * @param QueueItem[] $items
+	 *
+	 * @return QueueItem[]
+	 */
+	public static function prime_orders( $items ) {
+		$order_ids = array_values(
+			array_unique(
+				array_filter(
+					array_map(
+						function ( $item ) {
+							return $item->get_order_id();
+						},
+						$items
+					)
+				)
+			)
+		);
+
+		if ( empty( $order_ids ) ) {
+			return $items;
+		}
+
+		$orders = array();
+
+		foreach ( wc_get_orders(
+			array(
+				// Supported by both, the posts storage and HPOS (unlike `include`, which is ignored).
+				'post__in' => $order_ids,
+				'limit'    => -1,
+				'type'     => wc_get_order_types(),
+			)
+		) as $order ) {
+			$orders[ $order->get_id() ] = $order;
+		}
+
+		foreach ( $items as $item ) {
+			$item->set_order( isset( $orders[ $item->get_order_id() ] ) ? $orders[ $item->get_order_id() ] : false );
+		}
+
+		return $items;
+	}
+
+	/**
 	 * @param int $order_id
 	 *
 	 * @return QueueItem[] keyed by package key

@@ -131,6 +131,23 @@
   font-size: 13px;
 }
 
+// The customer's note of the current order (run header).
+.stc-customer-note {
+  flex-basis: 100%;
+  margin: 4px 0 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--stc-color-warning, #dba617);
+  border-radius: 2px;
+  background: var(--stc-color-surface);
+  font-size: 13px;
+  white-space: pre-line;
+
+  .stc-label {
+    margin-right: 4px;
+    font-weight: 600;
+  }
+}
+
 .stc-page-actions {
   display: flex;
   align-items: center;
@@ -437,6 +454,23 @@
   &:empty {
     display: none;
   }
+}
+
+// Product thumbnail within the check list (pick, pack).
+.stc-item-image {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  object-fit: cover;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.stc-item-attributes {
+  font-size: 13px;
 }
 
 .stc-list-body, .stc-item-body {
@@ -3284,4 +3318,33 @@ option.is-unfit {
    (16px, avoiding the iOS zoom on focus). */
 .stc-workflow-sheet .stc-input::placeholder {
   font-size: 13px;
+}
+
+// Touch devices (e.g. phones, handhelds): all controls at least the touch size, inputs without zooming in (16px).
+@media (pointer: coarse) {
+  .stc-button.is-small,
+  .stc-tab,
+  .stc-segmented label,
+  .stc-breadcrumb-link,
+  .stc-breadcrumb-order {
+    min-height: var(--stc-touch);
+  }
+
+  .stc-chip button {
+    min-width: var(--stc-touch);
+    min-height: var(--stc-touch);
+  }
+
+  .stc-toggle-field input[type="checkbox"],
+  .stc-field input[type="checkbox"],
+  .stc-field input[type="radio"] {
+    width: 24px;
+    height: 24px;
+  }
+
+  .stc-input,
+  select.stc-input,
+  textarea.stc-input {
+    font-size: 16px;
+  }
 }

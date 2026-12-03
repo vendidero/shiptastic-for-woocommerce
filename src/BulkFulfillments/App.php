@@ -485,7 +485,7 @@ JS;
 					'title'             => _x( 'Fulfillment', 'shipments', 'shiptastic-for-woocommerce' ),
 					'continue'          => _x( 'Continue', 'shipments', 'shiptastic-for-woocommerce' ),
 					/* translators: %d number of items */
-					'items'             => _x( '%d item(s)', 'shipments', 'shiptastic-for-woocommerce' ),
+					'items'             => array( _nx( '%d item', '%d items', 1, 'shipments', 'shiptastic-for-woocommerce' ), _nx( '%d item', '%d items', 2, 'shipments', 'shiptastic-for-woocommerce' ) ),
 					'defaultLocation'   => _x( 'Default location', 'shipments', 'shiptastic-for-woocommerce' ),
 					/* translators: %d quantity */
 					'backordered'       => _x( '%d on backorder', 'shipments', 'shiptastic-for-woocommerce' ),
@@ -499,19 +499,20 @@ JS;
 					/* translators: %s order number */
 					'movedWaiting'      => _x( 'Order #%s needs a connection for its next step and continues once you are back online.', 'shipments', 'shiptastic-for-woocommerce' ),
 					/* translators: %d number of changes */
-					'syncPending'       => _x( '%d change(s) waiting to sync', 'shipments', 'shiptastic-for-woocommerce' ),
+					'syncPending'       => array( _nx( '%d change waiting to sync', '%d changes waiting to sync', 1, 'shipments', 'shiptastic-for-woocommerce' ), _nx( '%d change waiting to sync', '%d changes waiting to sync', 2, 'shipments', 'shiptastic-for-woocommerce' ) ),
 					'syncRunning'       => _x( 'Syncing…', 'shipments', 'shiptastic-for-woocommerce' ),
 					'syncDone'          => _x( 'All changes are synced.', 'shipments', 'shiptastic-for-woocommerce' ),
 					'syncAuth'          => _x( 'Your session expired. Please log in again in another tab, your changes are kept on this device.', 'shipments', 'shiptastic-for-woocommerce' ),
+					'userChanged'       => _x( 'Another user is logged in on this device now. Please reload the app - changes made before are kept for the previous user and are synced once they log in again.', 'shipments', 'shiptastic-for-woocommerce' ),
 					/* translators: %s order number */
 					'syncAttention'     => _x( 'Order #%s is ready to finish.', 'shipments', 'shiptastic-for-woocommerce' ),
 					'syncConflict'      => _x( 'Your changes could not be saved: the order is no longer reserved for you (e.g. the reservation expired while you were offline and someone else took it).', 'shipments', 'shiptastic-for-woocommerce' ),
 					'requiresNetwork'   => _x( 'This requires a connection.', 'shipments', 'shiptastic-for-woocommerce' ),
 					'stopPending'       => _x( 'Some changes are not synced yet. Please wait until you are back online before ending the run.', 'shipments', 'shiptastic-for-woocommerce' ),
 					/* translators: %d number of orders */
-					'waitingOrders'     => _x( '%d order(s) waiting for the connection', 'shipments', 'shiptastic-for-woocommerce' ),
+					'waitingOrders'     => array( _nx( '%d order waiting for the connection', '%d orders waiting for the connection', 1, 'shipments', 'shiptastic-for-woocommerce' ), _nx( '%d order waiting for the connection', '%d orders waiting for the connection', 2, 'shipments', 'shiptastic-for-woocommerce' ) ),
 					/* translators: %d number of orders */
-					'readyOrders'       => _x( '%d order(s) ready to finish', 'shipments', 'shiptastic-for-woocommerce' ),
+					'readyOrders'       => array( _nx( '%d order ready to finish', '%d orders ready to finish', 1, 'shipments', 'shiptastic-for-woocommerce' ), _nx( '%d order ready to finish', '%d orders ready to finish', 2, 'shipments', 'shiptastic-for-woocommerce' ) ),
 					'waitingStatus'     => _x( 'Waiting for the connection', 'shipments', 'shiptastic-for-woocommerce' ),
 					/* translators: %s step title */
 					'readyStatus'       => _x( 'Ready to finish: %s', 'shipments', 'shiptastic-for-woocommerce' ),
@@ -523,6 +524,8 @@ JS;
 					'lockExpired'       => _x( 'Reservation expired, available again shortly', 'shipments-lock', 'shiptastic-for-woocommerce' ),
 					'lockLost'          => _x( 'This order is no longer reserved for you and has been removed from your list.', 'shipments', 'shiptastic-for-woocommerce' ),
 					'noItems'           => _x( 'No orders left for this workflow.', 'shipments', 'shiptastic-for-woocommerce' ),
+					/* translators: %d number of orders */
+					'runSummary'        => array( _nx( '%d order processed in this run.', '%d orders processed in this run.', 1, 'shipments', 'shiptastic-for-woocommerce' ), _nx( '%d order processed in this run.', '%d orders processed in this run.', 2, 'shipments', 'shiptastic-for-woocommerce' ) ),
 					'confirmStop'       => _x( 'Stop? Unfinished orders are put back into the queue.', 'shipments', 'shiptastic-for-woocommerce' ),
 					/* translators: %s scanned code */
 					'unknownCode'       => _x( 'No item matches the scanned code %s.', 'shipments', 'shiptastic-for-woocommerce' ),
@@ -543,6 +546,7 @@ JS;
 					'documentUpload'    => _x( 'Upload', 'shipments-document', 'shiptastic-for-woocommerce' ),
 					'documentReplace'   => _x( 'Replace', 'shipments-document', 'shiptastic-for-woocommerce' ),
 					'documentUploading' => _x( 'Uploading…', 'shipments-document', 'shiptastic-for-woocommerce' ),
+					'documentsBusy'     => _x( 'Please wait until the document is uploaded.', 'shipments-document', 'shiptastic-for-woocommerce' ),
 					'documentSave'      => _x( 'Save', 'shipments-document', 'shiptastic-for-woocommerce' ),
 					'documentSaving'    => _x( 'Saving…', 'shipments-document', 'shiptastic-for-woocommerce' ),
 					/* translators: %s document title */
@@ -625,18 +629,22 @@ JS;
 						/* translators: %d batch number */
 						'batch'   => _x( 'Start of batch %d', 'shipments', 'shiptastic-for-woocommerce' ),
 						/* translators: %d number of orders */
-						'orders'  => _x( '%d order(s)', 'shipments', 'shiptastic-for-woocommerce' ),
+						'orders'  => array( _nx( '%d order', '%d orders', 1, 'shipments', 'shiptastic-for-woocommerce' ), _nx( '%d order', '%d orders', 2, 'shipments', 'shiptastic-for-woocommerce' ) ),
 						/* translators: %s step title */
 						'failed'  => _x( '%s failed (start of batch):', 'shipments', 'shiptastic-for-woocommerce' ),
 						'resumed' => _x( 'The orders of this batch continue.', 'shipments', 'shiptastic-for-woocommerce' ),
 					),
 					'handovers'         => array(
 						/* translators: %d number of shipments */
-						'shipments' => _x( '%d shipment(s)', 'shipments', 'shiptastic-for-woocommerce' ),
-						'notClosed' => _x( 'Not closed yet', 'shipments', 'shiptastic-for-woocommerce' ),
-						'booked'    => _x( 'Pickup booked', 'shipments', 'shiptastic-for-woocommerce' ),
-						'cancelled' => _x( 'Pickup cancelled', 'shipments', 'shiptastic-for-woocommerce' ),
-						'closed'    => _x( 'Handover closed', 'shipments', 'shiptastic-for-woocommerce' ),
+						'shipments'  => array( _nx( '%d shipment', '%d shipments', 1, 'shipments', 'shiptastic-for-woocommerce' ), _nx( '%d shipment', '%d shipments', 2, 'shipments', 'shiptastic-for-woocommerce' ) ),
+						'notClosed'  => _x( 'Not closed yet', 'shipments', 'shiptastic-for-woocommerce' ),
+						'booked'     => _x( 'Pickup booked', 'shipments', 'shiptastic-for-woocommerce' ),
+						'cancelled'  => _x( 'Pickup cancelled', 'shipments', 'shiptastic-for-woocommerce' ),
+						'closed'     => _x( 'Handover closed', 'shipments', 'shiptastic-for-woocommerce' ),
+						'confirm'    => _x( 'Cancel the booked pickup? The carrier will not collect the parcels.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'sharedOne'  => _x( 'Cancel the booked pickup? It is shared with another handover and is cancelled for it as well.', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %d number of other handovers */
+						'sharedMany' => _x( 'Cancel the booked pickup? It is shared with %d other handovers and is cancelled for them as well.', 'shipments', 'shiptastic-for-woocommerce' ),
 					),
 					'runs'              => array(
 						'listTitle'         => _x( 'History', 'shipments-runs', 'shiptastic-for-woocommerce' ),
@@ -660,7 +668,7 @@ JS;
 						'startSession'      => _x( 'Start', 'shipments', 'shiptastic-for-woocommerce' ),
 						'continueSession'   => _x( 'Continue', 'shipments', 'shiptastic-for-woocommerce' ),
 						/* translators: %d number of files */
-						'files'             => _x( '%d file(s)', 'shipments', 'shiptastic-for-woocommerce' ),
+						'files'             => array( _nx( '%d file', '%d files', 1, 'shipments', 'shiptastic-for-woocommerce' ), _nx( '%d file', '%d files', 2, 'shipments', 'shiptastic-for-woocommerce' ) ),
 						/* translators: 1: processed orders 2: total orders */
 						'progress'          => _x( '%1$d of %2$d orders', 'shipments', 'shiptastic-for-woocommerce' ),
 						/* translators: 1: succeeded orders 2: failed orders */
@@ -670,11 +678,11 @@ JS;
 						/* translators: %d number of orders put back */
 						'putBack'           => _x( '%d put back', 'shipments', 'shiptastic-for-woocommerce' ),
 						/* translators: %d number of files */
-						'exportFiles'       => _x( '%d file(s) created by the steps.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'exportFiles'       => array( _nx( '%d file created by the steps.', '%d files created by the steps.', 1, 'shipments', 'shiptastic-for-woocommerce' ), _nx( '%d file created by the steps.', '%d files created by the steps.', 2, 'shipments', 'shiptastic-for-woocommerce' ) ),
 						/* translators: %d number of files */
-						'exportFilesActive' => _x( '%d file(s) created so far, more are added while the run continues.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'exportFilesActive' => array( _nx( '%d file created so far, more are added while the run continues.', '%d files created so far, more are added while the run continues.', 1, 'shipments', 'shiptastic-for-woocommerce' ), _nx( '%d file created so far, more are added while the run continues.', '%d files created so far, more are added while the run continues.', 2, 'shipments', 'shiptastic-for-woocommerce' ) ),
 						/* translators: %d number of errors */
-						'errors'            => _x( '%d error(s)', 'shipments', 'shiptastic-for-woocommerce' ),
+						'errors'            => array( _nx( '%d error', '%d errors', 1, 'shipments', 'shiptastic-for-woocommerce' ), _nx( '%d error', '%d errors', 2, 'shipments', 'shiptastic-for-woocommerce' ) ),
 						'status'            => array(
 							'running'   => _x( 'Running', 'shipments-run-status', 'shiptastic-for-woocommerce' ),
 							'paused'    => _x( 'Paused', 'shipments-run-status', 'shiptastic-for-woocommerce' ),
@@ -684,6 +692,8 @@ JS;
 						),
 						'modes'             => array(
 							'interactive' => _x( 'Worked in the app', 'shipments', 'shiptastic-for-woocommerce' ),
+							// Runs in the background (e.g. of Shiptastic Pro, which names its modes itself).
+							'automation'  => _x( 'Automation', 'shipments', 'shiptastic-for-woocommerce' ),
 						),
 					),
 					/* translators: 1: checked items 2: total items */
@@ -698,7 +708,7 @@ JS;
 					/* translators: %s list of items */
 					'notPacked'         => _x( 'Not packed yet: %s. Remove missing items from the shipment in case they are not available.', 'shipments', 'shiptastic-for-woocommerce' ),
 					/* translators: %d number of orders */
-					'openOrders'        => _x( '%d order(s) waiting', 'shipments', 'shiptastic-for-woocommerce' ),
+					'openOrders'        => array( _nx( '%d order waiting', '%d orders waiting', 1, 'shipments', 'shiptastic-for-woocommerce' ), _nx( '%d order waiting', '%d orders waiting', 2, 'shipments', 'shiptastic-for-woocommerce' ) ),
 					/* translators: 1: first item 2: last item 3: total */
 					'queueRange'        => _x( '%1$d–%2$d of %3$d', 'shipments', 'shiptastic-for-woocommerce' ),
 					/* translators: %d number of shipments */
@@ -895,6 +905,10 @@ JS;
 					'items'   => array(),
 					'loading' => true,
 					'notice'  => '',
+					// The notice is an error (e.g. a failed cancellation).
+					'error'   => false,
+					// The handover asking to confirm the cancellation of its pickup.
+					'confirm' => 0,
 					'sheet'   => array(
 						'open'   => false,
 						'mode'   => '',

@@ -587,6 +587,25 @@ class FulfillmentRunnerTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTe
 		$this->assertEquals( 1, $new_shipment->get_item_count() );
 		$this->assertEquals( 'flat_rate:1', $new_shipment->get_shipping_method() );
 
+		// A replay still referencing the temporary key (e.g. a later change stored offline before the first one was
+		// synced) updates the created shipment instead of creating another one.
+		$replayed = ShipmentLayout::apply(
+			$item,
+			array(
+				array(
+					'id'    => $first,
+					'items' => array( $order_item_id => 3 ),
+				),
+				array(
+					'id'    => 'new-1',
+					'items' => array( $order_item_id => 1 ),
+				),
+			)
+		);
+
+		$this->assertEquals( $new_shipment->get_id(), $replayed['id_map']['new-1'] );
+		$this->assertCount( 2, Runner::get_package_shipments( Queue::get( $item->get_id() ) ) );
+
 		// Total quantities unchanged: pick stays done, pack is reopened (per shipment + roll-up)
 		$done = StepLog::get_done_actions( $item->get_id() );
 		$this->assertContains( 'pick', $done );
@@ -922,5 +941,64 @@ class FulfillmentRunnerTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTe
 		$this->assertEquals( 1, RunItems::count_new( 4711, array( 2, 3 ) ) );
 
 		RunItems::delete_for_run( 4711 );
+	}
+
+	/**
+	 * A shipment with a label is not packed again: the pack step cannot be reopened and changes of the packaging,
+	 * weight or dimensions are refused (the label is based on them).
+	 */
+	public function test_pack_with_label() {
+		$order         = $this->create_order( 1 );
+		$order_item_id = $this->get_item_id( $order );
+		$workflow      = $this->create_workflow( array( 'pick', 'pack' ) );
+		$item          = current( Queue::claim( $workflow, array( 'user_id' => 1 ) ) );
+		$token         = $item->get_lock_token();
+
+		Runner::execute( $item->get_id(), $workflow, $token );
+		$result = Runner::execute( $item->get_id(), $workflow, $token, array( 'step' => 'pick', 'data' => array( 'picked' => array( $order_item_id => 1 ) ) ) );
+		$shipment_id = $result['step']->shipment_id;
+		$shipment    = wc_stc_get_shipment( $shipment_id );
+
+		$label = new \Vendidero\Shiptastic\Labels\Label();
+		$label->set_shipment_id( $shipment_id );
+		$label->set_number( 'TEST-4711' );
+		$label->save();
+
+		// The shipment's label (via the shipment's label filter, the test order has no label provider).
+		$prefix = new ReflectionMethod( $shipment, 'get_hook_prefix' );
+		$prefix->setAccessible( true );
+		$hook = $prefix->invoke( $shipment ) . ( $shipment->get_shipping_provider_instance() ? $shipment->get_shipping_provider_instance()->get_name() . '_' : '' ) . 'label';
+
+		add_filter(
+			$hook,
+			function ( $existing, $candidate ) use ( $shipment_id, $label ) {
+				return $candidate->get_id() === $shipment_id ? $label : $existing;
+			},
+			10,
+			2
+		);
+
+		$this->assertTrue( wc_stc_get_shipment( $shipment_id )->has_label() );
+
+		$packaging = current( wc_stc_get_packaging_list() );
+		$result    = Runner::execute(
+			$item->get_id(),
+			$workflow,
+			$token,
+			array(
+				'step' => 'pack:' . $shipment_id,
+				'data' => array(
+					'packed'       => array( $order_item_id => 1 ),
+					'packaging_id' => $packaging->get_id(),
+					'weight'       => '9.5',
+				),
+			)
+		);
+
+		$this->assertEquals( 'error', $result['status'] );
+		$this->assertEquals( 'label_exists', $result['code'] );
+		$this->assertNotEquals( 9.5, (float) wc_stc_get_shipment( $shipment_id )->get_weight() );
+
+		remove_all_filters( $hook );
 	}
 }

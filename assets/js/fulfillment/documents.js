@@ -261,6 +261,11 @@ function applyFile( response ) {
  * @return {string} Validation message in case required documents are missing (empty otherwise).
  */
 export function validateDocuments() {
+    // An upload (or a regeneration) still running: continuing would miss the document.
+    if ( state.form.uploading || state.form.regenerating || state.documents.sheet.saving ) {
+        return i18n().documentsBusy;
+    }
+
     const missing = ( state.view.documents || [] ).filter( ( row ) => row.required && ! row.file ).map( ( row ) => row.title );
 
     return missing.length > 0 ? i18n().documentsMissing.replace( '%s', missing.join( ', ' ) ) : '';

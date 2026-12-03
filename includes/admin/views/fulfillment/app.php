@@ -46,6 +46,8 @@ $overview_tabs       = array_intersect_key( $overview_tab_titles, array_flip( \V
 			<?php /* Changes made offline, waiting to be synced (outbox). */ ?>
 			<span class="stc-badge is-info stc-sync-badge" role="status" data-wp-bind--hidden="!state.syncText" data-wp-class--is-running="state.sync.running" data-wp-text="state.syncText"></span>
 			<p class="stc-page-subtitle" data-wp-bind--hidden="!state.showOrderBreadcrumb"><span class="stc-subtitle-workflow" data-wp-text="state.currentWorkflowTitle"></span><span data-wp-text="state.progressText"></span><span class="stc-subtitle-address" data-wp-bind--hidden="!state.currentItem.shipping_address" data-wp-bind--title="state.currentItem.shipping_address" data-wp-text="state.currentItem.shipping_address"></span></p>
+			<?php /* The customer's note of the order (e.g. delivery instructions), shown with every step. */ ?>
+			<p class="stc-customer-note" data-wp-bind--hidden="!state.showCustomerNote"><span class="stc-label"><?php echo esc_html_x( 'Customer note', 'shipments', 'shiptastic-for-woocommerce' ); ?></span> <span data-wp-text="state.currentItem.customer_note"></span></p>
 		</div>
 		<div class="stc-page-actions">
 			<button type="button" class="stc-button is-small" data-wp-on--click="actions.shipments.open" data-wp-bind--hidden="!state.showShipmentsButton" data-wp-text="state.shipmentsButtonText"></button>
@@ -105,7 +107,7 @@ $overview_tabs       = array_intersect_key( $overview_tab_titles, array_flip( \V
 					<template data-wp-each--workflow="state.workflows" data-wp-each-key="context.workflow.id">
 						<li class="stc-card">
 							<div class="stc-card-body">
-								<strong class="stc-card-title"><span data-wp-text="context.workflow.title"></span></strong>
+								<strong class="stc-card-title"><span data-wp-text="context.workflow.title"></span> <span class="stc-badge is-info" data-wp-bind--hidden="!state.isBackgroundWorkflow"><?php echo esc_html_x( 'Background', 'shipments-workflow-mode', 'shiptastic-for-woocommerce' ); ?></span></strong>
 								<span class="stc-card-meta" data-wp-text="state.workflowStepsText"></span>
 								<span class="stc-card-meta" data-wp-text="state.workflowOpenText"></span>
 							</div>
@@ -165,8 +167,10 @@ $overview_tabs       = array_intersect_key( $overview_tab_titles, array_flip( \V
 					<template data-wp-each--queue_item="state.queue.items" data-wp-each-key="context.queue_item.id">
 						<li class="stc-list-item">
 							<div class="stc-list-body">
-								<strong>#<span data-wp-text="context.queue_item.order_number"></span></strong>
+								<strong><a target="_blank" data-wp-bind--href="context.queue_item.order_url" title="<?php echo esc_attr_x( 'Open order', 'shipments', 'shiptastic-for-woocommerce' ); ?>">#<span data-wp-text="context.queue_item.order_number"></span></a></strong>
 								<span class="stc-list-meta" data-wp-text="state.queueItemMeta"></span>
+								<?php /* Order date and shipping address (customer, place, country). */ ?>
+								<span class="stc-list-meta" data-wp-bind--hidden="!state.queueItemOrderText" data-wp-text="state.queueItemOrderText"></span>
 								<?php /* In progress: who holds the order, for which workflow and until when. */ ?>
 								<span class="stc-list-meta stc-queue-lock" data-wp-bind--hidden="!state.queueItemLockText" data-wp-text="state.queueItemLockText"></span>
 								<span class="stc-badge is-warning" data-wp-bind--hidden="!context.queue_item.has_backorders"><?php echo esc_html_x( 'Backorder', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
@@ -385,7 +389,12 @@ $overview_tabs       = array_intersect_key( $overview_tab_titles, array_flip( \V
 
 			<div class="stc-empty" data-wp-bind--hidden="!state.showEmptyRun">
 				<p data-wp-text="state.emptyRunText"></p>
-				<button type="button" class="stc-button" data-wp-on--click="actions.stopRun"><?php echo esc_html_x( 'Back to overview', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+				<?php /* Summary of the run (orders processed so far), its report lists the outcome per order and the files. */ ?>
+				<p class="stc-hint" data-wp-bind--hidden="!state.runSummaryText" data-wp-text="state.runSummaryText"></p>
+				<div class="stc-button-row">
+					<button type="button" class="stc-button" data-wp-on--click="actions.stopRun"><?php echo esc_html_x( 'Back to overview', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+					<button type="button" class="stc-button is-primary" data-wp-on--click="actions.finishWithReport" data-wp-bind--hidden="!state.run.id"><?php echo esc_html_x( 'Finish and show report', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+				</div>
 			</div>
 		</section>
 	</main>

@@ -736,6 +736,11 @@ class FulfillmentControllerTest extends \Vendidero\Shiptastic\Tests\Framework\Un
 		wp_set_current_user( $this->factory->user->create( array( 'role' => 'subscriber' ) ) );
 		get_user_by( 'id', get_current_user_id() )->add_cap( 'edit_shop_orders' );
 		$this->assertEquals( 403, $this->request( 'POST', '/queue/' . $item['id'] . '/run', array( 'token' => $claim['token'] ) )->get_status() );
+		// Nor put it back, skip it or extend the lock (e.g. changes stored offline by another user on a shared device).
+		$this->assertEquals( 403, $this->request( 'POST', '/queue/' . $item['id'] . '/release', array( 'token' => $claim['token'] ) )->get_status() );
+		$this->assertEquals( 403, $this->request( 'POST', '/queue/' . $item['id'] . '/skip', array( 'token' => $claim['token'] ) )->get_status() );
+		$this->assertEquals( 403, $this->request( 'POST', '/queue/heartbeat', array( 'token' => $claim['token'] ) )->get_status() );
+		$this->assertEquals( 'locked', Queue::get( $item['id'] )->get_status() );
 
 		wp_set_current_user( $this->picker );
 		$this->assertEquals( 409, $this->request( 'POST', '/queue/' . $item['id'] . '/release', array( 'token' => 'invalid' ) )->get_status() );

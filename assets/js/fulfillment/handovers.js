@@ -5,12 +5,13 @@
  */
 import { store, getContext, getConfig } from '@wordpress/interactivity';
 import * as api from './api.js';
+import { plural } from './plural.js';
 
 const NAMESPACE = 'shiptastic/fulfillment';
 const i18n = () => getConfig( NAMESPACE ).i18n.handovers;
 const format = ( text, ...values ) => {
     let index = 0;
-    return text.replace( /%(\d+\$)?[sd]/g, ( match, position ) => String( position ? values[ parseInt( position, 10 ) - 1 ] : values[ index++ ] ) );
+    return plural( text, values ).replace( /%(\d+\$)?[sd]/g, ( match, position ) => String( position ? values[ parseInt( position, 10 ) - 1 ] : values[ index++ ] ) );
 };
 
 /**
@@ -55,6 +56,18 @@ const { state, actions } = store( NAMESPACE, {
             const handover = getContext().handover;
 
             return handover.is_past ? i18n().notClosed : handover.status_title;
+        },
+        get isConfirmingCancel() {
+            return getContext().handover.id === state.handovers.confirm;
+        },
+        get cancelConfirmText() {
+            const shared = getContext().handover.pickup ? parseInt( getContext().handover.pickup.shared, 10 ) || 0 : 0;
+
+            if ( shared > 1 ) {
+                return format( i18n().sharedMany, shared );
+            }
+
+            return 1 === shared ? i18n().sharedOne : i18n().confirm;
         },
         get canHandoverActions() {
             return state.online && ! state.handovers.sheet.saving;
@@ -181,9 +194,11 @@ const { state, actions } = store( NAMESPACE, {
 
                         handover = yield api.request( 'handovers/' + sheet.id + '/pickup', { method: 'POST', body: { date, ready_time, close_time, location, instructions } } );
                         state.handovers.notice = i18n().booked;
+                        state.handovers.error = false;
                     } else {
                         handover = yield api.request( 'handovers/' + sheet.id + '/close', { method: 'POST', body: { manifest: !! sheet.form.manifest } } );
                         state.handovers.notice = i18n().closed;
+                        state.handovers.error = false;
                     }
 
                     replace( handover );
@@ -194,15 +209,28 @@ const { state, actions } = store( NAMESPACE, {
                     sheet.saving = false;
                 }
             },
-            *cancelPickup() {
+            // Asks to confirm first (naming the handovers sharing the pickup), see confirmCancelPickup.
+            cancelPickup() {
+                if ( ! state.canHandoverActions ) {
+                    return;
+                }
+
+                state.handovers.notice = '';
+                state.handovers.confirm = getContext().handover.id;
+            },
+            keepPickup() {
+                state.handovers.confirm = 0;
+            },
+            *confirmCancelPickup() {
                 const handover = getContext().handover;
 
-                if ( ! state.canHandoverActions ) {
+                if ( ! state.canHandoverActions || handover.id !== state.handovers.confirm ) {
                     return;
                 }
 
                 state.handovers.sheet.saving = true;
                 state.handovers.notice = '';
+                state.handovers.error = false;
 
                 try {
                     yield api.request( 'handovers/' + handover.id + '/pickup', { method: 'DELETE' } );
@@ -211,7 +239,9 @@ const { state, actions } = store( NAMESPACE, {
                     state.handovers.notice = i18n().cancelled;
                 } catch ( error ) {
                     state.handovers.notice = error.message;
+                    state.handovers.error = true;
                 } finally {
+                    state.handovers.confirm = 0;
                     state.handovers.sheet.saving = false;
                 }
             },

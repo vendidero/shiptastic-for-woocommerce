@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
 	<div class="stc-panel-toolbar">
 		<a class="stc-button is-small is-tertiary" target="_blank" href="<?php echo esc_url( \Vendidero\Shiptastic\Handovers\Helper::get_admin_url() ); ?>"><?php echo esc_html_x( 'All handovers', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
 	</div>
-	<p class="stc-hint" role="status" data-wp-bind--hidden="!state.handovers.notice" data-wp-text="state.handovers.notice"></p>
+	<p class="stc-hint" role="status" data-wp-bind--hidden="!state.handovers.notice" data-wp-class--stc-error-text="state.handovers.error" data-wp-text="state.handovers.notice"></p>
 	<ul class="stc-list stc-skeleton-list" aria-hidden="true" data-wp-bind--hidden="!state.showHandoversSkeleton">
 		<?php for ( $i = 0; $i < 2; $i++ ) : ?>
 			<li class="stc-list-item stc-skeleton"><span class="stc-skeleton-line is-short"></span><span class="stc-skeleton-line"></span></li>
@@ -29,7 +29,15 @@ defined( 'ABSPATH' ) || exit;
 					</span>
 				</div>
 				<span data-wp-bind--class="state.handoverStatusClass" data-wp-bind--hidden="!state.showHandoverStatus" data-wp-text="state.handoverStatusText"></span>
-				<div class="stc-card-actions">
+				<?php /* Cancelling a pickup is confirmed first (it may be shared with other handovers, e.g. UPS). */ ?>
+				<div class="stc-handover-confirm" role="alert" data-wp-bind--hidden="!state.isConfirmingCancel">
+					<p data-wp-text="state.cancelConfirmText"></p>
+					<div class="stc-button-row">
+						<button type="button" class="stc-button is-small" data-wp-on--click="actions.handovers.keepPickup" data-wp-bind--disabled="state.handovers.sheet.saving"><?php echo esc_html_x( 'Keep pickup', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+						<button type="button" class="stc-button is-small is-destructive" data-wp-on--click="actions.handovers.confirmCancelPickup" data-wp-bind--disabled="!state.canHandoverActions"><?php echo esc_html_x( 'Yes, cancel pickup', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+					</div>
+				</div>
+				<div class="stc-card-actions" data-wp-bind--hidden="state.isConfirmingCancel">
 					<button type="button" class="stc-button is-tertiary" data-wp-on--click="actions.handovers.cancelPickup" data-wp-bind--hidden="!context.handover.can.cancel" data-wp-bind--disabled="!state.canHandoverActions"><?php echo esc_html_x( 'Cancel pickup', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
 					<button type="button" class="stc-button" data-wp-on--click="actions.handovers.openPickup" data-wp-bind--hidden="!context.handover.can.book" data-wp-bind--disabled="!state.canHandoverActions"><?php echo esc_html_x( 'Book pickup', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
 					<button type="button" class="stc-button is-primary" data-wp-on--click="actions.handovers.openClose" data-wp-bind--hidden="!context.handover.can.close" data-wp-bind--disabled="!state.canHandoverActions"><?php /* translators: Button finalizing a handover (no more shipments are added, the manifest may be created) - not closing a dialog, e.g. "Abschließen" in German. */ echo esc_html_x( 'Close', 'shipments-handover-action', 'shiptastic-for-woocommerce' ); ?></button>

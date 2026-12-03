@@ -842,11 +842,17 @@ class Runner {
 	 *
 	 * @return true|\WP_Error
 	 */
+	/**
+	 * Moves an item to the exceptions. Without a reason (e.g. skipped by the user), nothing is stored: the default
+	 * reason is translated when shown (see QueueItem::get_last_error()), in the language of the reader.
+	 *
+	 * @param int    $queue_id
+	 * @param string $token
+	 * @param string $message The reason, e.g. the error of the failed step.
+	 *
+	 * @return true|\WP_Error
+	 */
 	public static function skip( $queue_id, $token, $message = '' ) {
-		if ( empty( $message ) ) {
-			$message = _x( 'Skipped by user.', 'shipments', 'shiptastic-for-woocommerce' );
-		}
-
-		return Queue::mark_error( $queue_id, $token, $message );
+		return Queue::mark_error( $queue_id, $token, (string) $message );
 	}
 }

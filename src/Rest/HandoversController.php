@@ -284,6 +284,8 @@ class HandoversController extends \WC_REST_Controller {
 				'is_booked'    => $handover->has_pickup(),
 				'confirmation' => $handover->get_pickup_confirmation(),
 				'details'      => $handover->has_pickup() ? Helper::get_pickup_details( $handover ) : '',
+				// Other handovers sharing the booked pickup (e.g. UPS): cancelling it cancels theirs as well.
+				'shared'       => $is_open && $handover->has_pickup() ? count( Helper::get_handovers_sharing_pickup( $handover ) ) : 0,
 			),
 			'manifest'       => array(
 				'number'     => $handover->get_manifest_number(),

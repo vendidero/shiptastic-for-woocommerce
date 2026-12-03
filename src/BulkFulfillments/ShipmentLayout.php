@@ -138,11 +138,44 @@ class ShipmentLayout {
 			'sku'      => $product ? $product->get_sku() : '',
 			'gtin'     => $product && is_callable( array( $product->get_product(), 'get_global_unique_id' ) ) ? $product->get_product()->get_global_unique_id() : '',
 			'image'    => $product && $product->get_product() ? wp_get_attachment_image_url( $product->get_product()->get_image_id(), 'thumbnail' ) : '',
+			// Variation attributes and other visible item meta, e.g. "Color: Red, Size: L".
+			'meta'     => self::get_item_meta_text( $order_item ),
 			'weight'   => $box ? (float) $box['weight'] : ( $product ? (float) $product->get_shipping_weight() : 0.0 ),
 			'innerBox' => $box ? $box['key'] : '',
 			// Packaging suggestions (packing.js).
 			'packing'  => self::get_item_packing_data( $order_item, $box ? $box : null ),
 		);
+	}
+
+	/**
+	 * @param \WC_Order_Item $order_item
+	 *
+	 * @return string The order item's visible meta (e.g. variation attributes incl. their labels) as shown to
+	 *                customers, hidden meta (e.g. of extensions) excluded.
+	 */
+	public static function get_item_meta_text( $order_item ) {
+		if ( ! is_callable( array( $order_item, 'get_formatted_meta_data' ) ) ) {
+			return '';
+		}
+
+		$hidden = (array) apply_filters( 'woocommerce_hidden_order_itemmeta', array() );
+		$parts  = array();
+
+		// Incl. attributes WooCommerce adds to the name without their labels (e.g. "Shirt - Red, L").
+		foreach ( $order_item->get_formatted_meta_data( '_', true ) as $meta ) {
+			if ( in_array( $meta->key, $hidden, true ) ) {
+				continue;
+			}
+
+			$key   = trim( html_entity_decode( wp_strip_all_tags( (string) $meta->display_key ), ENT_QUOTES, get_bloginfo( 'charset' ) ) );
+			$value = trim( html_entity_decode( wp_strip_all_tags( (string) $meta->display_value ), ENT_QUOTES, get_bloginfo( 'charset' ) ) );
+
+			if ( '' !== $value ) {
+				$parts[] = '' !== $key ? $key . ': ' . $value : $value;
+			}
+		}
+
+		return implode( ', ', $parts );
 	}
 
 	/**
@@ -574,6 +607,32 @@ class ShipmentLayout {
 		}
 
 		$shipments = array_values( (array) $shipments );
+
+		/**
+		 * Shipments created from a temporary key (e.g. offline) remember it: a replay referencing the temporary key
+		 * once more (e.g. a later change stored before the first one was synced) updates that shipment instead of
+		 * creating another one.
+		 */
+		$temporary_keys = array();
+		$temporary_map  = array();
+
+		foreach ( $existing as $existing_id => $existing_shipment ) {
+			if ( $key = $existing_shipment->get_meta( '_fulfillment_key' ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.Found, Squiz.PHP.DisallowMultipleAssignments.FoundInControlStructure
+				$temporary_keys[ (string) $key ] = $existing_id;
+			}
+		}
+
+		foreach ( $shipments as $index => $shipment_data ) {
+			$shipment_data = (array) $shipment_data;
+			$key           = isset( $shipment_data['id'] ) ? (string) $shipment_data['id'] : '';
+
+			if ( '' !== $key && ! is_numeric( $key ) && isset( $temporary_keys[ $key ] ) ) {
+				$temporary_map[ $key ] = $temporary_keys[ $key ];
+				$shipment_data['id']   = $temporary_keys[ $key ];
+				$shipments[ $index ]   = $shipment_data;
+			}
+		}
+
 		$submitted = array_map(
 			function ( $shipment_data ) {
 				$shipment_data = (array) $shipment_data;
@@ -631,7 +690,7 @@ class ShipmentLayout {
 				$item_name                         = $order_item ? self::get_item_data( $order_shipment, $order_item, $inner_box )['name'] : $line_key;
 
 				/* translators: 1: item name 2: max quantity */
-				return new WP_Error( 'invalid_quantity', sprintf( _x( '%1$s may be added %2$d time(s) at most.', 'shipments', 'shiptastic-for-woocommerce' ), $item_name, $allowed[ $line_key ] ), array( 'status' => 400 ) );
+				return new WP_Error( 'invalid_quantity', sprintf( _nx( '%1$s may be added %2$d time at most.', '%1$s may be added %2$d times at most.', $allowed[ $line_key ], 'shipments', 'shiptastic-for-woocommerce' ), $item_name, $allowed[ $line_key ] ), array( 'status' => 400 ) );
 			}
 		}
 
@@ -639,7 +698,7 @@ class ShipmentLayout {
 			return new WP_Error( 'no_shipments', _x( 'Please add at least one item to a shipment.', 'shipments', 'shiptastic-for-woocommerce' ), array( 'status' => 400 ) );
 		}
 
-		$id_map  = array();
+		$id_map  = $temporary_map;
 		$kept    = array();
 		$changed = array();
 
@@ -698,6 +757,10 @@ class ShipmentLayout {
 
 			if ( is_wp_error( $applied ) ) {
 				return $applied;
+			}
+
+			if ( ! is_numeric( $shipment_data['id'] ) && '' !== (string) $shipment_data['id'] ) {
+				$shipment->update_meta_data( '_fulfillment_key', (string) $shipment_data['id'] );
 			}
 
 			$shipment->save();

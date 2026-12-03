@@ -37,6 +37,7 @@ import './order.js';
 import { preloadChoices, sortWorkflows } from './workflows.js';
 import { getRoute } from './router.js';
 import { preloadCountries } from './countries.js';
+import { plural } from './plural.js';
 
 const NAMESPACE = 'shiptastic/fulfillment';
 
@@ -46,16 +47,28 @@ const config = getConfig( NAMESPACE );
 
 api.setup( config );
 
+// Another user logged in meanwhile (e.g. the cached app page of the previous user on a shared device): requests are
+// stopped (see api.js), the changes stored for the app's user stay on the device.
+api.setUserChangedCallback( () => {
+    actions.notify( config.i18n.userChanged, 'error' );
+} );
+
 const sprintf = ( format, ...args ) => {
     let index = 0;
 
-    return format.replace( /%(\d+\$)?[sd]/g, ( match, position ) => {
+    return plural( format, args ).replace( /%(\d+\$)?[sd]/g, ( match, position ) => {
         const value = position ? args[ parseInt( position, 10 ) - 1 ] : args[ index++ ];
         return undefined === value ? '' : String( value );
     } );
 };
 
 const runKey = () => 'run-' + config.userId;
+
+/*
+ * Form drafts of steps left without submitting them (e.g. going back to the previous step while packing): restored
+ * once the step is shown again, discarded once it is submitted. Keyed by item id:step key.
+ */
+const formDrafts = {};
 
 /**
  * @param {Error} error
@@ -70,6 +83,9 @@ const isNetworkError = ( error ) => ! error || ! error.status;
 const isAuthError = ( error ) => !! error && ( 401 === error.status || 'rest_cookie_invalid_nonce' === error.code );
 
 const SYNC_INTERVAL = 30;
+
+// Seconds after which lists holding download links (with nonces) are reloaded.
+const LINKS_INTERVAL = 3600;
 
 /**
  * @param {Object} step A step running per shipment.
@@ -280,6 +296,9 @@ const { state, actions, callbacks } = store( NAMESPACE, {
         get showOrderBreadcrumb() {
             return state.isRunScreen && !! state.currentItem;
         },
+        get showCustomerNote() {
+            return state.showOrderBreadcrumb && !! state.currentItem.customer_note;
+        },
         get currentItemHasBackorders() {
             return state.showOrderBreadcrumb && !! state.currentItem.has_backorders;
         },
@@ -331,6 +350,11 @@ const { state, actions, callbacks } = store( NAMESPACE, {
 
             return count > 0 ? String( count ) : '';
         },
+        // Workflows running in the background (automation), started e.g. by Shiptastic Pro.
+        get isBackgroundWorkflow() {
+            const { workflow } = getContext();
+            return 'background' === workflow.mode;
+        },
         get workflowStepsText() {
             const { workflow } = getContext();
             return workflow.steps.map( ( step ) => step.title ).join( ' → ' );
@@ -378,6 +402,10 @@ const { state, actions, callbacks } = store( NAMESPACE, {
         get queueItemMeta() {
             const { queue_item: item } = getContext();
             return [ item.location_title || item.location || config.i18n.defaultLocation, sprintf( config.i18n.items, item.item_count ) ].join( ' · ' );
+        },
+        get queueItemOrderText() {
+            const { queue_item: item } = getContext();
+            return [ item.order_date, item.shipping_address ].filter( Boolean ).join( ' · ' );
         },
         // E.g. "Maria · Pick & Pack · until 14:32", "Automation · Labels · until 14:10", "Reservation expired".
         get queueItemLockText() {
@@ -653,6 +681,9 @@ const { state, actions, callbacks } = store( NAMESPACE, {
         },
         get emptyRunText() {
             return state.waitingText || state.readyText || config.i18n.noItems;
+        },
+        get runSummaryText() {
+            return state.run.done > 0 ? sprintf( config.i18n.runSummary, state.run.done ) : '';
         },
     },
     actions: {
@@ -938,7 +969,17 @@ const { state, actions, callbacks } = store( NAMESPACE, {
                 yield actions.claim();
             }
         },
-        *finishCurrent( notice = '' ) {
+        /**
+         * @param {string} notice
+         * @param {number} itemId The order the finishing request was made for: in case another order is shown by now
+         *                        (e.g. after going back while the request was running), only that order is removed.
+         */
+        *finishCurrent( notice = '', itemId = 0 ) {
+            if ( itemId && state.currentItem && state.currentItem.id !== itemId ) {
+                yield actions.finishOther( itemId, notice );
+                return;
+            }
+
             state.overlay.open = false;
             state.manualStep = { key: '', message: '' };
             state.run.items = state.run.items.slice( 1 );
@@ -986,7 +1027,7 @@ const { state, actions, callbacks } = store( NAMESPACE, {
                     return;
                 } catch ( error ) {
                     if ( ! isNetworkError( error ) ) {
-                        yield actions.handleItemError( error );
+                        yield actions.handleItemError( error, item.id );
                         return;
                     }
                 }
@@ -998,9 +1039,42 @@ const { state, actions, callbacks } = store( NAMESPACE, {
          * @param {Object}  data  The queue item response (current step, steps, layout).
          * @param {boolean} reset Whether to reset the local form state of the current step, e.g. after the shipments changed.
          */
+        /**
+         * Removes an order which is not shown (anymore) from the run, e.g. a response arriving after going back.
+         *
+         * @param {number} itemId
+         * @param {string} notice
+         */
+        *finishOther( itemId, notice = '' ) {
+            if ( ! state.run.items.some( ( candidate ) => candidate.id === itemId ) ) {
+                return;
+            }
+
+            state.run.items = state.run.items.filter( ( candidate ) => candidate.id !== itemId );
+            state.run.done += 1;
+
+            if ( notice ) {
+                actions.notify( notice, 'error' );
+            }
+
+            yield callbacks.persist();
+        },
         *applyResponse( data, reset = false ) {
             applyRunExport( data.run );
             applyCreatedLabels( data );
+
+            // The response of an order which is not shown anymore (e.g. the user went back while the request ran):
+            // it updates that order only.
+            if ( data.id && state.currentItem && state.currentItem.id !== data.id ) {
+                if ( data.current && 'completed' === data.current.status ) {
+                    yield actions.finishOther( data.id );
+                } else if ( state.run.items.some( ( candidate ) => candidate.id === data.id ) ) {
+                    state.run.items = state.run.items.map( ( candidate ) => ( candidate.id === data.id ? { ...candidate, ...data, lock_token: data.lock_token || candidate.lock_token } : candidate ) );
+                    yield callbacks.persist();
+                }
+
+                return;
+            }
 
             if ( data.current && 'completed' === data.current.status ) {
                 yield actions.finishCurrent();
@@ -1021,16 +1095,25 @@ const { state, actions, callbacks } = store( NAMESPACE, {
             callbacks.syncCurrent( reset );
             yield callbacks.persist();
         },
-        *handleItemError( error ) {
+        /**
+         * @param {Error}  error
+         * @param {number} itemId The order the request was made for (defaults to the current one).
+         */
+        *handleItemError( error, itemId = 0 ) {
+            const isOther = itemId && state.currentItem && state.currentItem.id !== itemId;
+
             // The order changed on the server (e.g. a step was recorded although its request failed): reload it.
             if ( error && 'queue_version_conflict' === error.code ) {
-                yield actions.reloadCurrent( config.i18n.orderReloaded );
+                // Not shown anymore: reloaded once it is shown again.
+                if ( ! isOther ) {
+                    yield actions.reloadCurrent( config.i18n.orderReloaded );
+                }
             } else if ( error && 'order_not_eligible' === error.code ) {
                 // Cancelled, refunded or deleted meanwhile: removed from the queue, continue with the next order.
-                yield actions.finishCurrent( error.message );
+                yield actions.finishCurrent( error.message, itemId );
             } else if ( error && [ 403, 404, 409 ].includes( error.status ) ) {
                 // The lock is gone (expired and claimed by someone else, released or deleted).
-                yield actions.finishCurrent( config.i18n.lockLost );
+                yield actions.finishCurrent( config.i18n.lockLost, itemId );
             } else {
                 actions.handleError( error );
             }
@@ -1119,6 +1202,11 @@ const { state, actions, callbacks } = store( NAMESPACE, {
                 }
 
                 yield actions.continueResponse( data );
+
+                // Submitted: its form state is not restored anymore (a reopened step is prefilled by the server).
+                if ( ! ( data.current && 'error' === data.current.status && data.current.step && data.current.step.key === step.key ) ) {
+                    delete formDrafts[ item.id + ':' + step.key ];
+                }
             } catch ( error ) {
                 yield closeAutoSteps();
 
@@ -1133,7 +1221,7 @@ const { state, actions, callbacks } = store( NAMESPACE, {
                     yield actions.reloadCurrent();
                     actions.handleError( error );
                 } else {
-                    yield actions.handleItemError( error );
+                    yield actions.handleItemError( error, item.id );
                 }
             } finally {
                 state.busy = false;
@@ -1163,6 +1251,9 @@ const { state, actions, callbacks } = store( NAMESPACE, {
             const steps = ( item.steps || [] ).map( ( candidate ) => ( candidate.key === step.key ? { ...candidate, is_done: true } : candidate ) );
 
             yield actions.continueLocally( { ...item, steps, offline_data: { ...( item.offline_data || {} ), [ step.key ]: data } } );
+
+            // Submitted (stored in the outbox): its form state is not restored anymore.
+            delete formDrafts[ item.id + ':' + step.key ];
         },
         /**
          * Continues the current item locally (offline): with its next open step in case it can be done offline
@@ -1266,7 +1357,12 @@ const { state, actions, callbacks } = store( NAMESPACE, {
          * @param {Object} item
          * @param {string} type skip|release
          */
-        *queueOffline( item, type ) {
+        /**
+         * @param {Object} item
+         * @param {string} type  skip|release
+         * @param {Object} extra Additional body data, e.g. the reason of a skip.
+         */
+        *queueOffline( item, type, extra = {} ) {
             const idempotencyKey = api.uuid();
 
             yield outbox.add( {
@@ -1275,7 +1371,7 @@ const { state, actions, callbacks } = store( NAMESPACE, {
                 orderNumber: item.order_number,
                 type,
                 path: `queue/${ item.id }/${ type }`,
-                body: { token: item.lock_token, idempotency_key: idempotencyKey },
+                body: { ...extra, token: item.lock_token, idempotency_key: idempotencyKey },
             } );
             state.sync.pending = outbox.count();
         },
@@ -1285,6 +1381,8 @@ const { state, actions, callbacks } = store( NAMESPACE, {
          * (conflict), orders needing attention afterwards (e.g. a step failed on the server) come back to the run.
          */
         *sync() {
+            // Changes stored by other tabs meanwhile.
+            yield outbox.reload();
             yield actions.restoreWaiting();
 
             if ( state.sync.running || ! state.online || 0 === outbox.count() ) {
@@ -1311,7 +1409,12 @@ const { state, actions, callbacks } = store( NAMESPACE, {
 
                         if ( isAuthError( error ) ) {
                             state.sync.authError = true;
-                            actions.notify( config.i18n.syncAuth, 'error' );
+
+                            // The user changed: notified once (see api.setUserChangedCallback()).
+                            if ( 'stc_user_changed' !== error.code ) {
+                                actions.notify( config.i18n.syncAuth, 'error' );
+                            }
+
                             break;
                         }
 
@@ -1502,7 +1605,17 @@ const { state, actions, callbacks } = store( NAMESPACE, {
          */
         *mapShipmentIds( itemId, idMap ) {
             yield outbox.update( ( entry ) => {
-                if ( entry.itemId !== itemId || ! entry.stepKey ) {
+                if ( entry.itemId !== itemId ) {
+                    return entry;
+                }
+
+                // Later shipment changes of the order reference the created shipments by their ids (otherwise the
+                // server would create them once more).
+                if ( 'shipments' === entry.type && entry.body && Array.isArray( entry.body.shipments ) ) {
+                    return { ...entry, body: { ...entry.body, shipments: entry.body.shipments.map( ( shipment ) => ( shipment && idMap[ shipment.id ] ? { ...shipment, id: idMap[ shipment.id ] } : shipment ) ) } };
+                }
+
+                if ( ! entry.stepKey ) {
                     return entry;
                 }
 
@@ -1722,7 +1835,7 @@ const { state, actions, callbacks } = store( NAMESPACE, {
 
                 yield actions.applyResponse( data, true );
             } catch ( error ) {
-                yield actions.handleItemError( error );
+                yield actions.handleItemError( error, item.id );
             } finally {
                 state.busy = false;
             }
@@ -1764,7 +1877,7 @@ const { state, actions, callbacks } = store( NAMESPACE, {
                     data = yield api.request( `queue/${ item.id }/run`, { method: 'POST', body: { token: item.lock_token, auto_steps: 1 } } );
                 } catch ( error ) {
                     yield closeAutoSteps();
-                    yield actions.handleItemError( error );
+                    yield actions.handleItemError( error, item.id );
                     return;
                 }
 
@@ -1819,7 +1932,7 @@ const { state, actions, callbacks } = store( NAMESPACE, {
                 yield actions.continueResponse( yield api.request( `queue/${ item.id }/run`, { method: 'POST', body: { token: item.lock_token, auto_steps: 0 } } ) );
             } catch ( error ) {
                 yield closeAutoSteps();
-                yield actions.handleItemError( error );
+                yield actions.handleItemError( error, item.id );
             } finally {
                 state.busy = false;
             }
@@ -1844,7 +1957,7 @@ const { state, actions, callbacks } = store( NAMESPACE, {
             try {
                 yield actions.applyResponse( yield api.request( `queue/${ item.id }/run`, { method: 'POST', body: { token: item.lock_token, auto_steps: 0, manual: failed.key } } ), true );
             } catch ( error ) {
-                yield actions.handleItemError( error );
+                yield actions.handleItemError( error, item.id );
             } finally {
                 state.busy = false;
             }
@@ -1855,6 +1968,8 @@ const { state, actions, callbacks } = store( NAMESPACE, {
         },
         *skipItem() {
             const item = state.currentItem;
+            // Moved to the exceptions because of a failed step: its error is the reason (the server's default otherwise).
+            const reason = item && item.current && 'error' === item.current.status ? item.current.message || '' : '';
 
             // Busy: e.g. a double tap would skip the next order as well.
             if ( ! item || state.busy ) {
@@ -1865,25 +1980,25 @@ const { state, actions, callbacks } = store( NAMESPACE, {
 
             try {
                 if ( ! state.online || outbox.hasItem( item.id ) ) {
-                    yield actions.queueOffline( item, 'skip' );
+                    yield actions.queueOffline( item, 'skip', { message: reason } );
                     state.busy = false;
-                    yield actions.finishCurrent();
+                    yield actions.finishCurrent( '', item.id );
                     yield actions.sync();
                     return;
                 }
 
                 try {
-                    yield api.request( `queue/${ item.id }/skip`, { method: 'POST', body: { token: item.lock_token, idempotency_key: api.uuid() } } );
+                    yield api.request( `queue/${ item.id }/skip`, { method: 'POST', body: { token: item.lock_token, idempotency_key: api.uuid(), message: reason } } );
                     state.busy = false;
-                    yield actions.finishCurrent();
+                    yield actions.finishCurrent( '', item.id );
                 } catch ( error ) {
                     state.busy = false;
 
                     if ( isNetworkError( error ) ) {
-                        yield actions.queueOffline( item, 'skip' );
-                        yield actions.finishCurrent();
+                        yield actions.queueOffline( item, 'skip', { message: reason } );
+                        yield actions.finishCurrent( '', item.id );
                     } else {
-                        yield actions.handleItemError( error );
+                        yield actions.handleItemError( error, item.id );
                     }
                 }
             } finally {
@@ -1935,6 +2050,14 @@ const { state, actions, callbacks } = store( NAMESPACE, {
          *
          * @param {boolean} showReport False e.g. for browser back navigation (the run is listed in the overview).
          */
+        // Ends the run and shows its report (outcome per order, files) in any case.
+        *finishWithReport() {
+            yield actions.stopRun( 'always' );
+        },
+        /**
+         * @param {boolean|string} showReport Whether ending an interactive run shows its report in case it has files
+         *                                    or a failed step, `always` to show it in any case.
+         */
         *stopRun( showReport = true ) {
             // Changes made offline are synced first, the run cannot end before (its orders would be released).
             if ( outbox.count() > 0 ) {
@@ -1978,7 +2101,8 @@ const { state, actions, callbacks } = store( NAMESPACE, {
             state.runStepError = { id: 0, title: '', message: '' };
 
             // Files to download or a failed step at the end of the run (e.g. a shipment list): show the report.
-            if ( finished && ( finished.export_files > 0 || ( finished.run_steps || [] ).some( ( entry ) => 'error' === entry.status ) ) && showReport ) {
+            // Called via click as well (the event as argument): anything but false shows the report if needed.
+            if ( finished && false !== showReport && ( 'always' === showReport || finished.export_files > 0 || ( finished.run_steps || [] ).some( ( entry ) => 'error' === entry.status ) ) ) {
                 yield actions.report.show( finished );
                 return;
             }
@@ -2059,12 +2183,26 @@ const { state, actions, callbacks } = store( NAMESPACE, {
                 return;
             }
 
+            // The step left keeps its (unsubmitted) form state.
+            if ( state.currentKey && key !== state.currentKey && state.form && Object.keys( state.form ).length > 0 ) {
+                formDrafts[ state.currentKey ] = JSON.parse( JSON.stringify( state.form ) );
+            }
+
             state.currentKey = key;
             state.showValidation = false;
             state.stepListOpen = false;
 
             const initForm = step ? callbacks[ 'initForm_' + step.action ] : null;
-            state.form = initForm ? initForm( state.view ) : {};
+            const form = initForm ? initForm( state.view ) : {};
+
+            // Shown again (e.g. after going back): continue with the draft, unless the view changed (reset).
+            if ( ! reset && formDrafts[ key ] ) {
+                state.form = { ...form, ...formDrafts[ key ] };
+            } else {
+                state.form = form;
+            }
+
+            delete formDrafts[ key ];
         },
         /**
          * Deep links: the loading view ends as soon as another screen is shown (e.g. the run, while its current step is
@@ -2159,6 +2297,30 @@ const { state, actions, callbacks } = store( NAMESPACE, {
 
             actions.report.loadRuns();
             actions.handovers.load();
+
+            /*
+             * Download links (run files, manifests) carry nonces which expire after 12-24 hours: the lists holding them
+             * are reloaded every hour and in case the app is shown again after a while (e.g. a device left open
+             * overnight).
+             */
+            let linksLoaded = Date.now();
+            const refreshLinks = () => {
+                if ( ! state.online ) {
+                    return;
+                }
+
+                linksLoaded = Date.now();
+                actions.report.loadRuns();
+                actions.handovers.load();
+                actions.report.refresh();
+            };
+
+            window.setInterval( refreshLinks, LINKS_INTERVAL * 1000 );
+            document.addEventListener( 'visibilitychange', () => {
+                if ( 'visible' === document.visibilityState && Date.now() - linksLoaded > LINKS_INTERVAL * 1000 ) {
+                    refreshLinks();
+                }
+            } );
 
             const route = getRoute();
             const saved = state.online ? null : yield db.get( runKey() );

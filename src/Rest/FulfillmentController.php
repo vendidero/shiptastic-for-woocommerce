@@ -1047,6 +1047,10 @@ class FulfillmentController extends \WC_REST_Controller {
 			'country'           => $item->get_country(),
 			// Compact shipping address (run header): name (company), street, postcode + city, country.
 			'shipping_address'  => $order ? self::get_short_address( $order ) : '',
+			// Shown during the run (e.g. delivery instructions).
+			'customer_note'     => $order ? trim( wp_strip_all_tags( (string) $order->get_customer_note() ) ) : '',
+			// Queue list: the date the order was paid (created otherwise).
+			'order_date'        => $order ? wc_format_datetime( $order->get_date_paid() ? $order->get_date_paid() : $order->get_date_created() ) : '',
 			'item_count'        => $item->get_item_count(),
 			'weight'            => $item->get_weight(),
 			'has_backorders'    => $item->has_backorders(),
@@ -1242,6 +1246,9 @@ class FulfillmentController extends \WC_REST_Controller {
 				)
 			)
 		);
+
+		// The page's orders are loaded at once.
+		Queue::prime_orders( $items );
 
 		$total    = Queue::count( $args );
 		$pages    = (int) ceil( $total / $request['per_page'] );
@@ -1447,6 +1454,13 @@ class FulfillmentController extends \WC_REST_Controller {
 	}
 
 	public function heartbeat( $request ) {
+		$locked = Queue::get_by_token( $request['token'] );
+		$owner  = self::check_lock_owner( $locked ? current( $locked ) : null );
+
+		if ( is_wp_error( $owner ) ) {
+			return $owner;
+		}
+
 		$released = Runner::release_ineligible_items( $request['token'], $request['ids'] );
 		$count    = Queue::heartbeat( $request['token'] );
 
@@ -1497,6 +1511,22 @@ class FulfillmentController extends \WC_REST_Controller {
 	}
 
 	/**
+	 * Locks (tokens) of other users are not accepted, e.g. changes stored offline on a shared device must not be sent
+	 * on behalf of the user logged in now. Shop managers may continue the orders of other users.
+	 *
+	 * @param QueueItem|null $item
+	 *
+	 * @return true|WP_Error
+	 */
+	protected static function check_lock_owner( $item ) {
+		if ( $item && $item->get_locked_by() && $item->get_locked_by() !== get_current_user_id() && ! current_user_can( 'manage_woocommerce' ) ) {
+			return new WP_Error( 'queue_lock_lost', _x( 'The order is reserved for another user.', 'shipments', 'shiptastic-for-woocommerce' ), array( 'status' => 403 ) );
+		}
+
+		return true;
+	}
+
+	/**
 	 * @param WP_REST_Request $request
 	 *
 	 * @return array|WP_Error queue item and workflow
@@ -1515,8 +1545,10 @@ class FulfillmentController extends \WC_REST_Controller {
 			return $verified;
 		}
 
-		if ( $item->get_locked_by() !== get_current_user_id() && ! current_user_can( 'manage_woocommerce' ) ) {
-			return new WP_Error( 'queue_lock_lost', _x( 'The order is reserved for another user.', 'shipments', 'shiptastic-for-woocommerce' ), array( 'status' => 403 ) );
+		$owner = self::check_lock_owner( $item );
+
+		if ( is_wp_error( $owner ) ) {
+			return $owner;
 		}
 
 		// Another request works on the order right now (e.g. a slow label request and its retry, a second device).
@@ -1886,12 +1918,13 @@ class FulfillmentController extends \WC_REST_Controller {
 			return $run;
 		}
 
-		$items  = RunItems::get_items( $run->get_id() );
-		$orders = array();
+		$items       = RunItems::get_items( $run->get_id() );
+		$orders      = array();
+		$queue_items = Queue::prime_orders( Queue::get_many( wp_list_pluck( $items, 'queue_id' ) ) );
 
 		foreach ( $items as $run_item ) {
-			$queue_item = Queue::get( $run_item['queue_id'] );
-			$order      = $queue_item ? wc_get_order( $queue_item->get_order_id() ) : null;
+			$queue_item = isset( $queue_items[ $run_item['queue_id'] ] ) ? $queue_items[ $run_item['queue_id'] ] : null;
+			$order      = $queue_item ? $queue_item->get_order() : null;
 
 			$orders[] = array_merge(
 				$run_item,
@@ -2365,6 +2398,12 @@ class FulfillmentController extends \WC_REST_Controller {
 		return $this->idempotent(
 			$request,
 			function () use ( $request ) {
+				$owner = self::check_lock_owner( Queue::get( absint( $request['id'] ) ) );
+
+				if ( is_wp_error( $owner ) ) {
+					return $owner;
+				}
+
 				$run      = self::get_token_run( $request['token'] );
 				$released = Queue::release( absint( $request['id'] ), (string) $request['token'] );
 
@@ -2390,6 +2429,12 @@ class FulfillmentController extends \WC_REST_Controller {
 		return $this->idempotent(
 			$request,
 			function () use ( $request ) {
+				$owner = self::check_lock_owner( Queue::get( absint( $request['id'] ) ) );
+
+				if ( is_wp_error( $owner ) ) {
+					return $owner;
+				}
+
 				$run     = self::get_token_run( $request['token'] );
 				$skipped = Runner::skip( absint( $request['id'] ), (string) $request['token'], isset( $request['message'] ) ? wc_clean( $request['message'] ) : '' );
 

@@ -8,6 +8,9 @@
  *
  * Mutations of one queue item are replayed in the order they were made. Once an item has entries, further mutations
  * of the item go through the outbox as well (otherwise they would overtake the stored ones).
+ *
+ * Several tabs may use the outbox at the same time: every change is applied to the stored entries within one
+ * transaction (instead of saving this tab's copy), entries of other tabs are kept. reload() picks them up.
  */
 import * as db from './db.js';
 
@@ -32,8 +35,32 @@ export function load( userId ) {
     return loaded;
 }
 
-function save() {
-    return db.set( key, entries );
+/**
+ * Applies a change to the stored entries (incl. the ones of other tabs) and updates this tab's copy.
+ *
+ * @param {Function} callback Stored entries => changed entries.
+ * @return {Promise}
+ */
+async function change( callback ) {
+    const updated = await db.update( key, ( stored ) => callback( Array.isArray( stored ) ? stored : [] ) );
+
+    // IndexedDB not available: this tab's copy only.
+    entries = Array.isArray( updated ) ? updated : callback( entries );
+}
+
+/**
+ * Re-reads the stored entries, e.g. before syncing (entries of other tabs).
+ *
+ * @return {Promise<Object[]>}
+ */
+export async function reload() {
+    const stored = await db.get( key );
+
+    if ( Array.isArray( stored ) ) {
+        entries = stored;
+    }
+
+    return entries;
 }
 
 /**
@@ -64,9 +91,9 @@ export function hasItem( itemId ) {
  * @return {Promise}
  */
 export function add( entry ) {
-    entries = [ ...entries, { created: Date.now(), ...entry } ];
+    const added = { created: Date.now(), ...entry };
 
-    return save();
+    return change( ( stored ) => [ ...stored.filter( ( existing ) => existing.id !== added.id ), added ] );
 }
 
 /**
@@ -74,9 +101,7 @@ export function add( entry ) {
  * @return {Promise}
  */
 export function remove( id ) {
-    entries = entries.filter( ( entry ) => entry.id !== id );
-
-    return save();
+    return change( ( stored ) => stored.filter( ( entry ) => entry.id !== id ) );
 }
 
 /**
@@ -86,9 +111,7 @@ export function remove( id ) {
  * @return {Promise}
  */
 export function update( callback ) {
-    entries = entries.map( ( entry ) => callback( { ...entry } ) );
-
-    return save();
+    return change( ( stored ) => stored.map( ( entry ) => callback( { ...entry } ) ) );
 }
 
 /**
@@ -99,10 +122,14 @@ export function update( callback ) {
  * @return {Promise<Object[]>} The removed entries.
  */
 export async function removeItem( itemId, filter = null ) {
-    const removed = entries.filter( ( entry ) => entry.itemId === itemId && ( ! filter || filter( entry ) ) );
+    const matches = ( entry ) => entry.itemId === itemId && ( ! filter || filter( entry ) );
+    let removed = [];
 
-    entries = entries.filter( ( entry ) => ! removed.includes( entry ) );
-    await save();
+    await change( ( stored ) => {
+        removed = stored.filter( matches );
+
+        return stored.filter( ( entry ) => ! matches( entry ) );
+    } );
 
     return removed;
 }

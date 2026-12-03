@@ -15,6 +15,13 @@ class QueueItem {
 	protected $data = array();
 
 	/**
+	 * The order loaded in advance (see set_order()), null in case it is loaded on demand.
+	 *
+	 * @var \WC_Order|false|null
+	 */
+	protected $order = null;
+
+	/**
 	 * @param object|array $row Database row.
 	 */
 	public function __construct( $row ) {
@@ -47,14 +54,27 @@ class QueueItem {
 	 * @return \WC_Order|false
 	 */
 	public function get_order() {
+		if ( ! is_null( $this->order ) ) {
+			return $this->order;
+		}
+
 		return wc_get_order( $this->get_order_id() );
+	}
+
+	/**
+	 * Sets the order loaded in advance, e.g. the orders of a list loaded at once (see Queue::prime_orders()).
+	 *
+	 * @param \WC_Order|false $order
+	 */
+	public function set_order( $order ) {
+		$this->order = $order;
 	}
 
 	/**
 	 * @return \Vendidero\Shiptastic\Order|false
 	 */
 	public function get_shipment_order() {
-		return wc_stc_get_shipment_order( $this->get_order_id() );
+		return wc_stc_get_shipment_order( $this->order ? $this->order : $this->get_order_id() );
 	}
 
 	public function get_package_key() {
@@ -150,8 +170,17 @@ class QueueItem {
 		return absint( $this->get( 'version', 0 ) );
 	}
 
+	/**
+	 * @return string The reason the item was moved to the exceptions (default: skipped by the user).
+	 */
 	public function get_last_error() {
-		return (string) $this->get( 'last_error' );
+		$error = (string) $this->get( 'last_error' );
+
+		if ( '' === $error && 'error' === $this->get_status() ) {
+			$error = _x( 'Skipped by user.', 'shipments', 'shiptastic-for-woocommerce' );
+		}
+
+		return $error;
 	}
 
 	/**

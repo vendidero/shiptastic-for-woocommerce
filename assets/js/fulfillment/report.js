@@ -6,12 +6,13 @@
 import { store, getContext, getConfig } from '@wordpress/interactivity';
 import * as api from './api.js';
 import * as hooks from './hooks.js';
+import { plural } from './plural.js';
 
 const NAMESPACE = 'shiptastic/fulfillment';
 const i18n = () => getConfig( NAMESPACE ).i18n.runs;
 const format = ( text, ...values ) => {
     let index = 0;
-    return text.replace( /%(\d+\$)?[sd]/g, ( match, position ) => String( position ? values[ parseInt( position, 10 ) - 1 ] : values[ index++ ] ) );
+    return plural( text, values ).replace( /%(\d+\$)?[sd]/g, ( match, position ) => String( position ? values[ parseInt( position, 10 ) - 1 ] : values[ index++ ] ) );
 };
 
 const RUNS_PER_PAGE = 10;
@@ -188,7 +189,7 @@ const { state, actions } = store( NAMESPACE, {
         },
         get runListMeta() {
             const { run } = getContext();
-            const parts = [ run.is_interactive ? i18n().modes.interactive : hooks.applyFilters( 'reportModeText', '', run ) || run.mode, format( i18n().progress, run.processed, run.total ) ].filter( Boolean );
+            const parts = [ run.is_interactive ? i18n().modes.interactive : hooks.applyFilters( 'reportModeText', '', run ) || i18n().modes[ run.mode ] || i18n().modes.automation, format( i18n().progress, run.processed, run.total ) ].filter( Boolean );
 
             if ( run.export_files > 0 && ! run.export_expired ) {
                 parts.push( format( i18n().files, run.export_files ) );
@@ -222,7 +223,7 @@ const { state, actions } = store( NAMESPACE, {
         },
         get reportModeText() {
             const run = state.report.run;
-            return run ? hooks.applyFilters( 'reportModeText', i18n().modes[ run.mode ] || ( run.is_interactive ? i18n().modes.interactive : '' ), run ) : '';
+            return run ? hooks.applyFilters( 'reportModeText', i18n().modes[ run.mode ] || ( run.is_interactive ? i18n().modes.interactive : i18n().modes.automation ), run ) : '';
         },
         get reportProgressText() {
             const run = state.report.run;
@@ -512,6 +513,29 @@ const { state, actions } = store( NAMESPACE, {
                 actions.report.loadOrders( run.id );
 
                 yield hooks.applyFiltersAsync( 'reportShown', undefined, state.report.run );
+            },
+            /**
+             * Reloads the run shown on the report screen and its orders, e.g. to renew the download links (their nonces
+             * expire after 12-24 hours) of a report left open for long.
+             */
+            *refresh() {
+                const run = state.report.run;
+
+                if ( ! state.isReportScreen || ! run ) {
+                    return;
+                }
+
+                try {
+                    const fresh = yield api.request( `runs/${ run.id }` );
+
+                    if ( state.report.run && state.report.run.id === run.id ) {
+                        state.report.run = fresh;
+                    }
+                } catch ( error ) {
+                    // Kept as is, e.g. while the connection is flaky.
+                }
+
+                yield actions.report.loadOrders( run.id );
             },
             *retryRunStep() {
                 yield actions.report.resolveRunStep( 'retry' );
