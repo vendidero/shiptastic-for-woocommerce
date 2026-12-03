@@ -277,4 +277,42 @@ class FulfillmentsRestTest extends \Vendidero\Shiptastic\Tests\Framework\UnitRes
 
 		$this->assertEquals( (string) $order->get_id(), $core->get_entity_id() );
 	}
+
+	/**
+	 * read_fulfillments() returns WooCommerce's own objects: saving one runs through WooCommerce's hooks.
+	 */
+	public function test_read_fulfillments_returns_core_objects() {
+		$this->get_controller();
+
+		$shipment     = ShipmentHelper::create_simple_shipment();
+		$fulfillments = \WC_Data_Store::load( 'order-fulfillment' )->read_fulfillments( \WC_Order::class, (string) $shipment->get_order_id() );
+
+		$this->assertCount( 1, $fulfillments );
+		$this->assertSame( \Automattic\WooCommerce\Admin\Features\Fulfillments\Fulfillment::class, get_class( $fulfillments[0] ) );
+		$this->assertEquals( $shipment->get_id(), $fulfillments[0]->get_id() );
+		$this->assertEquals( (string) $shipment->get_order_id(), $fulfillments[0]->get_data()['entity_id'] );
+
+		$updated   = 0;
+		$fulfilled = 0;
+
+		add_action(
+			'woocommerce_fulfillment_after_update',
+			function () use ( &$updated ) {
+				++$updated;
+			}
+		);
+		add_action(
+			'woocommerce_fulfillment_after_fulfill',
+			function () use ( &$fulfilled ) {
+				++$fulfilled;
+			}
+		);
+
+		$fulfillments[0]->set_status( 'fulfilled' );
+		$fulfillments[0]->save();
+
+		$this->assertEquals( 1, $updated );
+		$this->assertEquals( 1, $fulfilled );
+		$this->assertTrue( wc_stc_get_shipment( $shipment->get_id() )->is_shipped() );
+	}
 }

@@ -474,7 +474,7 @@ class FulfillmentsDataStore extends \Automattic\WooCommerce\Admin\Features\Fulfi
 	 * @param string $entity_id
 	 * @param bool $with_deleted
 	 *
-	 * @return WooFulfillment[] The shipments of an order.
+	 * @return WooFulfillment[] The shipments of an order (as WooCommerce fulfillment objects).
 	 */
 	public function read_fulfillments( string $entity_type, string $entity_id, bool $with_deleted = false ): array {
 		if ( self::$use_core_storage || \WC_Order::class !== $entity_type ) {
@@ -487,16 +487,58 @@ class FulfillmentsDataStore extends \Automattic\WooCommerce\Admin\Features\Fulfi
 			return $fulfillments;
 		}
 
-		foreach ( wc_stc_get_shipments(
+		$order_id = absint( $entity_id );
+		$primed   = \Vendidero\Shiptastic\Orders\Factory::get_primed_shipment_ids( $order_id );
+
+		/*
+		 * Shipments loaded for several orders at once (e.g. the orders list): no query. The primed ids are cleared once a
+		 * shipment of the order is saved.
+		 */
+		if ( is_array( $primed ) ) {
+			$shipments = array_values(
+				array_filter(
+					array_map( 'wc_stc_get_shipment', $primed ),
+					function ( $shipment ) {
+						return $shipment && 'simple' === $shipment->get_type();
+					}
+				)
+			);
+		} else {
+			$shipments = wc_stc_get_shipments(
+				array(
+					'order_id' => $order_id,
+					'type'     => 'simple',
+					'limit'    => -1,
+					'orderby'  => 'date_created',
+					'order'    => 'ASC',
+				)
+			);
+		}
+
+		// The items of all shipments at once (instead of per shipment).
+		\Vendidero\Shiptastic\ShipmentFactory::prime_caches(
+			$shipments,
 			array(
-				'order_id' => absint( $entity_id ),
-				'type'     => 'simple',
-				'limit'    => -1,
-				'orderby'  => 'date_created',
-				'order'    => 'ASC',
+				'attachments' => false,
+				'labels'      => false,
+				'orders'      => false,
 			)
-		) as $shipment ) {
-			$fulfillments[] = new Fulfillment( $shipment );
+		);
+
+		foreach ( $shipments as $shipment ) {
+			/*
+			 * WooCommerce's own fulfillment objects (read from the shipment via this data store): extensions get the same
+			 * object as when loading a fulfillment by id, saving it runs through update() incl. WooCommerce's hooks.
+			 */
+			try {
+				$fulfillment = new WooFulfillment( $shipment->get_id() );
+			} catch ( \Exception $e ) {
+				continue;
+			}
+
+			if ( $fulfillment->get_id() > 0 ) {
+				$fulfillments[] = $fulfillment;
+			}
 		}
 
 		return $fulfillments;
