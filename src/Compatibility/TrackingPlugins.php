@@ -4,6 +4,7 @@ namespace Vendidero\Shiptastic\Compatibility;
 
 use Vendidero\Shiptastic\Interfaces\Compatibility;
 use Vendidero\Shiptastic\Tracking\ExternalTracking;
+use Vendidero\Shiptastic\Tracking\Migration;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -51,6 +52,8 @@ class TrackingPlugins implements Compatibility {
 		foreach ( self::get_tracking_items( $order ) as $tracking_item ) {
 			ShipmentTracking::transfer_tracking_to_shipment( $tracking_item, $order->get_id(), array( 'source' => 'advanced-shipment-tracking' ) );
 		}
+
+		Migration::sync_order( $order->get_id() );
 	}
 
 	/**
@@ -63,6 +66,7 @@ class TrackingPlugins implements Compatibility {
 	public static function on_wcshipping_tracking_added( $tracking_items, $tracking_item, $order_id ) {
 		if ( self::is_enabled( 'woocommerce-shipping' ) && is_array( $tracking_item ) ) {
 			ShipmentTracking::transfer_tracking_to_shipment( $tracking_item, $order_id, array( 'source' => 'woocommerce-shipping' ) );
+			Migration::sync_order( $order_id );
 		}
 
 		return $tracking_items;

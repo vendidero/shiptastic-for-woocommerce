@@ -173,6 +173,25 @@ class Migration {
 	}
 
 	/**
+	 * A tracking number of the other plugin was synced (see TrackingPlugins, ShipmentTracking): the order counts as
+	 * imported. Tracking numbers stored on the order before (e.g. prior to installing Shiptastic) are imported silently
+	 * as the import would (in case items are left to ship) - the order is not offered for import any more.
+	 *
+	 * @param int $order_id
+	 */
+	public static function sync_order( $order_id ) {
+		$order = wc_get_order( $order_id );
+
+		if ( ! $order || 'yes' === $order->get_meta( self::DONE_META_KEY ) ) {
+			return;
+		}
+
+		self::migrate_order( $order_id );
+
+		delete_transient( 'wc_stc_tracking_migration_pending' );
+	}
+
+	/**
 	 * @param int $order_id
 	 *
 	 * @return array shipments (tracking numbers imported), errors

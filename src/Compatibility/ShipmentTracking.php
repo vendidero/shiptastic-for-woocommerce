@@ -5,6 +5,7 @@ namespace Vendidero\Shiptastic\Compatibility;
 use Vendidero\Shiptastic\Interfaces\Compatibility;
 use Vendidero\Shiptastic\ShippingProvider\Helper;
 use Vendidero\Shiptastic\Tracking\ExternalTracking;
+use Vendidero\Shiptastic\Tracking\Migration;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -19,6 +20,9 @@ class ShipmentTracking implements Compatibility {
 			'wc_shipment_tracking_before_add_tracking_items',
 			function ( $tracking_items, $tracking_item, $order_id ) {
 				self::transfer_tracking_to_shipment( $tracking_item, $order_id );
+
+				// The order counts as imported (incl. tracking numbers stored before).
+				Migration::sync_order( $order_id );
 
 				return $tracking_items;
 			},

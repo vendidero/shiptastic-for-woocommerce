@@ -209,6 +209,51 @@ class ExternalTrackingTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTes
 		$this->assertFalse( has_filter( 'woocommerce_email_enabled_customer_shipment', '__return_false' ) );
 	}
 
+	/**
+	 * Tracking numbers synced from another plugin: the order counts as imported (no longer offered for import).
+	 */
+	public function test_sync_marks_order_imported() {
+		$order = $this->create_order();
+		$older = array(
+			'tracking_provider'        => 'ups',
+			'custom_tracking_provider' => '',
+			'tracking_number'          => '1Z999AA10123456784',
+			'date_shipped'             => strtotime( '2025-11-03' ),
+			'tracking_id'              => md5( 'older' ),
+		);
+
+		$order->update_meta_data( '_wc_shipment_tracking_items', array( $older ) );
+		$order->save();
+
+		$pending = Migration::get_pending_count( true );
+
+		$this->assertContains( $order->get_id(), array_map( 'absint', Migration::get_pending_order_ids( 1000 ) ) );
+
+		TrackingPlugins::on_wcshipping_tracking_added(
+			array( $older ),
+			array(
+				'tracking_provider' => 'ups',
+				'tracking_number'   => '1Z999AA10123456793',
+				'tracking_id'       => md5( 'new' ),
+			),
+			$order->get_id()
+		);
+
+		$this->assertEquals( 'yes', wc_get_order( $order->get_id() )->get_meta( '_stc_tracking_migrated' ) );
+		$this->assertNotContains( $order->get_id(), array_map( 'absint', Migration::get_pending_order_ids( 1000 ) ) );
+		$this->assertEquals( $pending - 1, Migration::get_pending_count() );
+
+		$tracking_ids = array_map(
+			function ( $shipment ) {
+				return $shipment->get_tracking_id();
+			},
+			wc_stc_get_shipment_order( $order->get_id() )->get_simple_shipments()
+		);
+
+		// The synced tracking number shipped all items: the one stored before has nothing left to ship (like the import).
+		$this->assertEquals( array( '1Z999AA10123456793' ), $tracking_ids );
+	}
+
 	public function test_review_notice_count() {
 		delete_option( \Vendidero\Shiptastic\Admin\ReviewNotice::COUNT_OPTION );
 		$before = \Vendidero\Shiptastic\Admin\ReviewNotice::get_shipped_count();
