@@ -1,0 +1,1395 @@
+/**
+ * Order shipments (edit order screen), see Admin\OrderShipments\App.
+ *
+ * Form blocks (partials/fields) and gestures (partials/gestures: swipe, drag & drop, steppers) are shared with the
+ * fulfillment app, sized down for wp-admin via its custom properties. The layout
+ * depends on the width of the meta box (container queries), e.g. main or side column.
+ */
+@use "partials/fields";
+@use "partials/gestures";
+
+#woocommerce-stc-order-shipments {
+	.inside {
+		margin: 0;
+		padding: 0;
+	}
+}
+
+.stc-os {
+	--stc-os-border: #e0e0e0;
+	--stc-os-border-light: #f0f0f0;
+	--stc-os-muted: #757575;
+	--stc-os-radius: 4px;
+	--stc-os-accent: var(--wp-admin-theme-color, #2271b1);
+	// Gestures (fulfillment app), compact within wp-admin.
+	--stc-touch: 32px;
+	--stc-radius: 4px;
+	--stc-color-primary: var(--wp-admin-theme-color, #2271b1);
+	--stc-color-border: var(--stc-os-border);
+	--stc-color-muted: var(--stc-os-muted);
+	--stc-color-text: #1e1e1e;
+
+	container: stc-os / inline-size;
+	padding: 12px 16px 16px;
+	color: #1e1e1e;
+	font-size: 13px;
+
+	[hidden],
+	.is-hidden {
+		display: none !important;
+	}
+
+	h2,
+	h3 {
+		margin: 0;
+		padding: 0;
+		font-size: 13px;
+		font-weight: 600;
+	}
+
+	section + section {
+		margin-top: 16px;
+	}
+
+	// Items not yet in a shipment, the new shipment area and the shipments: one stack, same gaps as between shipments.
+	.stc-os-left + .stc-os-shipments {
+		margin-top: 8px;
+	}
+
+	// Section titles of the fulfillment app, compact.
+	.stc-section-title {
+		margin: 0 0 6px;
+		font-size: 11px;
+	}
+
+	// Form blocks of the fulfillment app, compact (wp-admin controls).
+	.stc-fields {
+		gap: 8px;
+	}
+
+	// One line per row on wide boxes (optional fields like the shipping method share it), see the container queries
+	// below for narrow boxes: no empty columns whichever fields are shown.
+	.stc-field-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 12px;
+
+		> .stc-field {
+			flex: 1 1 0;
+		}
+	}
+
+	.stc-field {
+		gap: 2px;
+		min-width: 0;
+
+		.stc-label {
+			color: var(--stc-os-muted);
+			font-size: 12px;
+			font-weight: 400;
+		}
+	}
+
+	// Inputs and selects keep the size of WordPress (e.g. 40px since WordPress 7): only the fields' size of the
+	// fulfillment app (touch) is reset.
+	.stc-input {
+		max-width: none;
+		font-size: 14px;
+	}
+
+	.stc-dimensions {
+		gap: 4px;
+	}
+
+	select {
+		text-overflow: ellipsis;
+
+		// WordPress resets the background of disabled selects (shorthand) and adds the arrow again: repeated otherwise.
+		&:disabled,
+		&.disabled {
+			background-repeat: no-repeat;
+			background-position: right 8px top 55%;
+			background-size: 16px 16px;
+		}
+	}
+
+	// Icons of buttons (e.g. +), centered with the label.
+	.stc-os-has-icon {
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+
+		svg {
+			flex: none;
+			margin-left: -4px;
+			fill: currentColor;
+		}
+	}
+
+	.button-link.stc-os-has-icon svg {
+		margin-left: -2px;
+	}
+
+	.button.button-small {
+		min-height: 28px;
+		line-height: 26px;
+		padding: 0 10px;
+		font-size: 12px;
+	}
+}
+
+.stc-os-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 12px;
+	margin-bottom: 12px;
+}
+
+.stc-os-header-title {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+
+	// Overrides the meta box heading styles of WordPress.
+	h2 {
+		font-size: 15px !important;
+		padding: 0 !important;
+	}
+}
+
+.stc-os-progress {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 200px;
+}
+
+.stc-os-progress-bar {
+	flex: 1;
+	height: 4px;
+	overflow: hidden;
+	border-radius: 2px;
+	background: var(--stc-os-border-light);
+
+	span {
+		display: block;
+		height: 100%;
+		background: var(--stc-os-accent);
+		transition: width .2s ease;
+	}
+}
+
+.stc-os-progress-text {
+	color: var(--stc-os-muted);
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+.stc-os-pill {
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
+	padding: 2px 8px;
+	// Like WordPress' badges (components-badge): radius of buttons and inputs.
+	border-radius: 2px;
+	background: var(--stc-os-border-light);
+	color: #50575e;
+	font-size: 12px;
+	line-height: 20px;
+	white-space: nowrap;
+
+	&[data-status="processing"],
+	&[data-status="partially-shipped"] {
+		background: #fcf0e1;
+		color: #8a4b00;
+	}
+
+	&[data-status="ready-for-shipping"] {
+		background: #e5f5fa;
+		color: #0a4b78;
+	}
+
+	&[data-status="shipped"],
+	&[data-status="delivered"] {
+		background: #edfaef;
+		color: #005c12;
+	}
+
+	&[data-status="requested"] {
+		background: #fcf9e8;
+		color: #614200;
+	}
+}
+
+.stc-os .button.stc-os-delete-confirm {
+	color: #d63638;
+}
+
+.stc-os .button.stc-os-delete-confirm {
+	border-color: #d63638;
+}
+
+.stc-os-confirm {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 6px 8px;
+}
+
+/* Items */
+
+.stc-os-items {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.stc-os-item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin: 0;
+	padding: 4px 0;
+
+	& + & {
+		border-top: 1px solid var(--stc-os-border-light);
+	}
+
+	// Overrides the item (card) styles of the fulfillment app.
+	&.stc-item {
+		min-height: 0;
+		border-radius: 0;
+		background: #fff;
+	}
+
+	&.is-child {
+		padding-left: 24px;
+	}
+
+	.stc-drag-handle {
+		width: 16px;
+		min-height: 28px;
+		margin: 0 -4px 0 0;
+		font-size: 16px;
+
+		&.is-disabled {
+			visibility: hidden;
+		}
+	}
+
+	&.is-dragging {
+		opacity: .4;
+	}
+
+	// The whole item can be dragged (mouse; long press on touch devices), see gestures.js.
+	&[data-stc-draggable]:not([data-stc-draggable="false"])[data-stc-drag-anywhere] {
+		cursor: grab;
+	}
+}
+
+// Ghost of a dragged item (appended to the body).
+.stc-os-item.stc-drag-ghost {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 6px 12px;
+	background: #fff;
+	font-size: 13px;
+}
+
+.stc-os-item-image {
+	flex: none;
+	width: 28px;
+	height: 28px;
+	overflow: hidden;
+	border-radius: 3px;
+	background: #f6f7f7;
+
+	img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+}
+
+.stc-os-item-name {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+	line-height: 1.4;
+
+	> span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	small {
+		color: var(--stc-os-muted);
+		font-size: 12px;
+	}
+}
+
+.stc-os-item-quantity {
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.stc-os-item-reason select {
+	max-width: 180px;
+}
+
+// Stepper buttons (steppers, + of the pool): icons (SVG) centered, no font metrics involved.
+.stc-os .stc-stepper-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	line-height: 1;
+
+	svg {
+		display: block;
+		fill: currentColor;
+	}
+}
+
+// Steppers (fulfillment app) with an input to type larger quantities.
+.stc-os .stc-stepper {
+	flex: none;
+	background: #fff;
+
+
+	input.stc-stepper-value {
+		width: 48px;
+		min-width: 0;
+		height: var(--stc-touch);
+		min-height: 0;
+		padding: 0 2px;
+		border: 0;
+		border-radius: 0;
+		box-shadow: none;
+		font-weight: 600;
+		text-align: center;
+		-moz-appearance: textfield;
+
+		&::-webkit-outer-spin-button,
+		&::-webkit-inner-spin-button {
+			margin: 0;
+			-webkit-appearance: none;
+		}
+
+		&:focus {
+			outline: 2px solid var(--stc-os-accent);
+			outline-offset: -2px;
+		}
+	}
+}
+
+.stc-os-quantity {
+	width: 64px;
+	text-align: right;
+}
+
+.stc-os-max {
+	margin-left: 4px;
+	color: var(--stc-os-muted);
+	font-weight: 400;
+}
+
+.stc-os-left {
+	padding: 8px 12px;
+	border: 1px dashed #dcdcde;
+	border-radius: var(--stc-os-radius);
+
+	.stc-stepper-button {
+		border: 1px solid var(--stc-os-border);
+	}
+
+	.stc-drop-hint {
+		display: none;
+		margin: 4px 0 0;
+	}
+
+	// Empty pool: only shown while an item is dragged (drop target to remove items from shipments).
+	&.is-empty {
+		display: none;
+
+		.stc-os.is-dragging-item & {
+			display: block;
+		}
+
+		.stc-drop-hint {
+			display: block;
+		}
+	}
+}
+
+// New shipment: creates shipments for the items left, drop target for items.
+.stc-os-new-shipment {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 12px;
+	// Above the existing shipments.
+	margin-bottom: 8px;
+	padding: 8px 12px;
+	border: 1px dashed #dcdcde;
+	border-radius: var(--stc-os-radius);
+
+	&.is-idle {
+		display: none;
+
+		.stc-os.is-dragging-item & {
+			display: flex;
+		}
+	}
+}
+
+.stc-os-new-shipment-hint {
+	color: var(--stc-os-muted);
+	font-size: 12px;
+}
+
+// The hint first, the button on the right (like the other actions of the box).
+.stc-os-new-shipment > .button {
+	order: 1;
+	margin-left: auto;
+}
+
+// New shipments put together from items not yet in a shipment (created at once): shipment cards (drafts).
+.stc-os-new-shipment.has-draft {
+	display: block;
+	padding: 0;
+	border: 0;
+}
+
+.stc-os-draft {
+	.stc-os-shipment-header {
+		box-sizing: border-box;
+		cursor: default;
+	}
+
+	.stc-os-items-editable {
+		margin: 10px 0 0;
+	}
+
+	.stc-drop-hint {
+		margin: 10px 0 0;
+	}
+
+	.stc-stepper-button {
+		border: 1px solid var(--stc-os-border);
+	}
+
+	span.stc-stepper-value {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 40px;
+		font-variant-numeric: tabular-nums;
+		font-weight: 600;
+	}
+
+	// Several drafts: the active one receives the items added (+, swipe), choosing one by clicking it.
+	&.is-selectable {
+		cursor: pointer;
+
+		&.is-active {
+			border-color: var(--stc-os-accent);
+			box-shadow: 0 0 0 1px var(--stc-os-accent);
+		}
+	}
+
+	&.is-drop-target {
+		border-color: var(--stc-os-accent);
+		background: #f0f6fc;
+	}
+}
+
+.stc-os-draft-remove {
+	margin-left: 2px;
+	font-size: 18px;
+}
+
+// Discard (left), add another shipment and create (right).
+.stc-os-draft-footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 10px;
+}
+
+.stc-os-draft-discard {
+	margin-right: auto;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: #b32d2e;
+	font-size: 12px;
+	cursor: pointer;
+
+	&:hover,
+	&:focus-visible {
+		color: #8a2424;
+		text-decoration: underline;
+	}
+
+	&:disabled {
+		opacity: .5;
+		cursor: default;
+	}
+}
+
+.stc-os .stc-drop-hint {
+	margin: 4px 0 0;
+	padding: 8px;
+	font-size: 12px;
+}
+
+.stc-os.is-dragging-item {
+	user-select: none;
+}
+
+.stc-os-empty {
+	margin: 0;
+	color: var(--stc-os-muted);
+}
+
+/* Shipment cards */
+
+.stc-os-shipment {
+	border: 1px solid var(--stc-os-border);
+	border-radius: var(--stc-os-radius);
+	background: #fff;
+
+	& + & {
+		margin-top: 8px;
+	}
+
+	&.is-expanded {
+		border-color: #c3c4c7;
+		box-shadow: 0 1px 2px rgba(0, 0, 0, .04);
+	}
+}
+
+.stc-os-shipment-header {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	padding: 10px 12px;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+
+	&:focus-visible {
+		outline: 2px solid var(--stc-os-accent);
+		outline-offset: -2px;
+		border-radius: var(--stc-os-radius);
+	}
+}
+
+.stc-os-shipment-summary {
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	// Texts of different sizes and fonts (e.g. the tracking number) on one line.
+	align-items: baseline;
+	gap: 4px 10px;
+	min-width: 0;
+}
+
+.stc-os-shipment-title {
+	font-weight: 600;
+}
+
+.stc-os-shipment-provider,
+.stc-os-shipment-tracking {
+	color: var(--stc-os-muted);
+}
+
+.stc-os-shipment-tracking {
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 12px;
+}
+
+.stc-os-shipment-count {
+	color: var(--stc-os-muted);
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+.stc-os-chevron {
+	display: block;
+	flex: none;
+	fill: var(--stc-os-muted);
+	transition: transform .15s ease;
+
+	.is-expanded & {
+		transform: rotate(180deg);
+	}
+}
+
+.stc-os-shipment-body {
+	padding: 0 12px 10px;
+	border-top: 1px solid var(--stc-os-border-light);
+}
+
+/* Fields */
+
+.stc-os-fields {
+	margin-top: 12px;
+}
+
+.stc-os-details {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+	margin: 8px 0 0;
+	font-size: 12px;
+
+	&:not(:has(> div:not([hidden]))) {
+		display: none;
+	}
+
+	> div {
+		display: flex;
+		gap: 4px;
+	}
+
+	dt {
+		color: var(--stc-os-muted);
+
+		&::after {
+			content: ":";
+		}
+	}
+
+	dd {
+		margin: 0;
+	}
+}
+
+/* Sections of a shipment (items, documents): clearly separated. */
+.stc-os-section {
+	margin-top: 12px;
+	padding-top: 12px;
+	border-top: 1px solid var(--stc-os-border-light);
+
+	.stc-os & + & {
+		margin-top: 12px;
+	}
+}
+
+// Items as a bordered list (like the fulfillment app's item lists).
+.stc-os-items-editable {
+	border: 1px solid var(--stc-os-border);
+	border-radius: var(--stc-os-radius);
+	// The rows (white background, swiped rows) stay within the rounded corners.
+	overflow: hidden;
+
+	&:empty {
+		display: none;
+	}
+
+	.stc-os-item {
+		padding: 4px 10px;
+	}
+}
+
+// Item related links, right beneath the list.
+.stc-os-item-links {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 16px;
+	margin-top: 6px;
+}
+
+/* Item actions */
+
+.stc-os-add-item,
+.stc-os-inline-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-top: 6px;
+
+	select {
+		flex: 1;
+		min-width: 180px;
+		max-width: none;
+	}
+}
+
+.stc-os-shipment-footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 12px;
+	padding-top: 8px;
+	border-top: 1px solid var(--stc-os-border-light);
+}
+
+.stc-os-shipment-delete {
+	margin-left: auto;
+}
+
+/* Documents (label, attachments): title + WordPress (icon) buttons */
+
+.stc-os-documents {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.stc-os-document {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 3px 3px 8px;
+	border: 1px dashed #c3c4c7;
+	border-radius: var(--stc-os-radius);
+	background: #fff;
+	color: var(--stc-os-muted);
+	transition: background-color .15s ease, border-color .15s ease;
+
+	&.has-file {
+		border-style: solid;
+		border-color: var(--stc-os-border);
+		background: #f6f7f7;
+		color: #1e1e1e;
+	}
+
+	&.is-dragging {
+		border: 1px dashed var(--stc-os-accent);
+		background: #f0f6fc;
+	}
+
+	// The whole card opens the file (or creates a missing document), see actions.labelCardClick.
+	&.has-file,
+	&.can-create {
+		cursor: pointer;
+
+		&:hover {
+			border-color: var(--stc-os-accent);
+		}
+	}
+}
+
+// The label of the provider chosen, not saved yet (creating it saves the changes first).
+.stc-os-document.is-pending {
+	border-color: #dba617;
+}
+
+.stc-os-document-pending {
+	color: #8a4b00;
+	font-size: 11px;
+}
+
+.stc-os-document-icon.dashicons {
+	width: 16px;
+	height: 16px;
+	font-size: 16px;
+	color: #a7aaad;
+
+	.has-file & {
+		color: var(--stc-os-accent);
+	}
+}
+
+.stc-os-document-title {
+	max-width: 200px;
+	overflow: hidden;
+	padding-right: 2px;
+	color: inherit;
+	font-size: 12px;
+	font-weight: 500;
+	text-decoration: none;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+
+	// Existing documents: the title opens the document (like the whole card, which shows the hover state).
+	&[href] {
+		color: var(--stc-os-accent);
+	}
+
+	// Missing documents which may be created: the title creates the document.
+	.can-create &:not([href]) {
+		cursor: pointer;
+
+		&:hover {
+			color: #1e1e1e;
+		}
+	}
+}
+
+.stc-os-document-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+// Icon only WordPress buttons (title + aria-label describe the action).
+.stc-os .button.stc-os-doc-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 28px;
+	padding: 0 4px;
+
+	.dashicons {
+		width: 16px;
+		height: 16px;
+		font-size: 16px;
+		line-height: 1;
+	}
+
+	&.stc-os-doc-delete:hover,
+	&.stc-os-doc-delete:focus {
+		border-color: #d63638;
+		color: #d63638;
+	}
+}
+
+// Same insets as the buttons: 8px between the confirm button and the (text) cancel link and to the border.
+.stc-os-document .stc-os-confirm {
+	gap: 8px;
+	padding-right: 4px;
+}
+
+.stc-os-upload {
+	position: relative;
+	overflow: hidden;
+
+	&:focus-within {
+		box-shadow: 0 0 0 1px var(--stc-os-accent);
+	}
+}
+
+/* Returns, footer, notices */
+
+.stc-os-add-return {
+	padding: 10px 12px;
+	border: 1px solid var(--stc-os-border);
+	border-radius: var(--stc-os-radius);
+}
+
+.stc-os-footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-top: 12px;
+
+	&:not(:has(> :not([hidden]))) {
+		display: none;
+	}
+}
+
+.stc-os-footer-save {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-left: auto;
+}
+
+.stc-os-dirty {
+	color: #8a4b00;
+	font-size: 12px;
+}
+
+/*
+ * Loading (server requests): no clicks, drags or swipes until the new state is shown. The content stays as is (no
+ * dimming, no flashing): the button clicked shows a spinner, the header a spinner for requests taking longer.
+ */
+.stc-os.is-busy {
+	cursor: progress;
+
+	> * {
+		pointer-events: none;
+	}
+}
+
+@keyframes stc-os-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@keyframes stc-os-fade-in {
+	to {
+		opacity: 1;
+	}
+}
+
+.stc-os-spinner {
+	display: none;
+	width: 14px;
+	height: 14px;
+	border: 2px solid var(--stc-os-border);
+	border-top-color: var(--stc-os-accent);
+	border-radius: 50%;
+	opacity: 0;
+
+	.stc-os.is-busy &,
+	.stc-os.is-syncing & {
+		display: inline-block;
+		// Quick requests show no spinner.
+		animation: stc-os-spin .7s linear infinite, stc-os-fade-in .15s ease .3s forwards;
+	}
+}
+
+// The button clicked: a spinner in front of its label, keeps its look (not the disabled one) while loading.
+.stc-os .button.is-loading {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+
+	&::before {
+		content: "";
+		flex: none;
+		width: 12px;
+		height: 12px;
+		border: 2px solid currentColor;
+		border-right-color: transparent;
+		border-radius: 50%;
+		animation: stc-os-spin .7s linear infinite;
+	}
+
+	// The icon (e.g. +) is replaced by the spinner.
+	svg {
+		display: none;
+	}
+
+	&.button-primary:disabled {
+		border-color: var(--wp-admin-theme-color, #2271b1) !important;
+		background: var(--wp-admin-theme-color, #2271b1) !important;
+		color: #fff !important;
+	}
+
+	&:not(.button-primary):disabled {
+		border-color: var(--wp-admin-theme-color, #2271b1) !important;
+		background: transparent !important;
+		color: var(--wp-admin-theme-color, #2271b1) !important;
+	}
+}
+
+.stc-os-notices:empty {
+	display: none;
+}
+
+.stc-os-notice {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	margin: 0 0 10px;
+	padding: 6px 10px;
+	border-left: 4px solid #d63638;
+	border-radius: 2px;
+	background: #fcf0f1;
+
+	&[data-type="warning"] {
+		border-left-color: #dba617;
+		background: #fcf9e8;
+	}
+
+	&[data-type="success"] {
+		border-left-color: #00a32a;
+		background: #edfaef;
+	}
+
+	p {
+		flex: 1;
+		margin: 0;
+		font-size: 13px;
+	}
+}
+
+.stc-os-notice-dismiss,
+.stc-os-icon-button {
+	padding: 0 4px;
+	border: 0;
+	background: none;
+	color: var(--stc-os-muted);
+	font-size: 18px;
+	line-height: 1;
+	cursor: pointer;
+
+	&:hover {
+		color: #d63638;
+	}
+}
+
+/* Medium and narrow: two fields per line, an odd last field uses the full width. */
+@container stc-os (max-width: 859px) {
+	.stc-os .stc-field-row > .stc-field {
+		flex-basis: calc(50% - 6px);
+	}
+}
+
+@container stc-os (max-width: 320px) {
+	.stc-os .stc-field-row > .stc-field {
+		flex-basis: 100%;
+	}
+}
+
+/* Narrow: no item images. */
+@container stc-os (max-width: 599px) {
+	.stc-os-header {
+		margin-bottom: 8px;
+	}
+
+	.stc-os-progress {
+		flex: 1 1 100%;
+		min-width: 0;
+	}
+
+	.stc-os-item {
+		flex-wrap: wrap;
+	}
+
+	.stc-os-item-image,
+	.stc-os-item-sku {
+		display: none;
+	}
+
+	// The reason select moves below the item name.
+	.stc-os-item-reason:not([hidden]) {
+		order: 10;
+		flex-basis: 100%;
+		padding-left: 20px;
+
+		select {
+			width: 100%;
+			max-width: none;
+		}
+	}
+
+	.stc-os .stc-os-item-reason[hidden] {
+		display: none !important;
+	}
+}
+
+/* Touch devices: larger targets (like the fulfillment app). */
+@media (pointer: coarse) {
+	.stc-os {
+		--stc-touch: 40px;
+	}
+
+	.stc-os .button.stc-os-doc-button {
+		min-width: 36px;
+		min-height: 36px;
+	}
+
+	.stc-os-item .stc-drag-handle {
+		width: 28px;
+		min-height: 40px;
+	}
+}
+
+/* Slots: output of template actions of the former meta box (extensions). */
+.stc-os-slot:not([hidden]) {
+	display: block;
+	margin-top: 8px;
+}
+
+span.stc-os-slot:not([hidden]) {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	margin-top: 0;
+}
+
+// Block slots: their elements stacked, fields next to each other share rows (like the fields of the app).
+.stc-os div.stc-os-slot:not([hidden]) {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+
+}
+
+// No specificity: elements of extensions (e.g. fields, document boxes) define their own widths.
+:where(.stc-os div.stc-os-slot:not([hidden])) > * {
+	flex: 1 1 100%;
+	min-width: 0;
+}
+
+// Documents of extensions next to the document chips: chips (document boxes) are part of the row, other output below.
+.stc-os .stc-os-documents > div.stc-os-slot:not([hidden]) {
+	margin: 0;
+
+	&:has(> .wc-stc-shipment-action-wrapper),
+	> .columns:has(> .wc-stc-shipment-action-wrapper) {
+		display: contents;
+	}
+}
+
+/*
+ * Legacy markup of extensions (written for the former meta box) is modernized automatically: the meta box grid is
+ * replaced by the layout of the app, fields (woocommerce_wp_text_input() etc.) look like the fields of the app,
+ * document boxes (title + action buttons) become document chips, action buttons become compact icon buttons and
+ * footer links look like the links of the app.
+ */
+.stc-os .stc-os-slot {
+	// Grid of the former meta box.
+	.columns {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+		margin: 0 !important;
+	}
+
+	.column:not(.wc-stc-shipment-action-wrapper) {
+		flex: 1 1 220px;
+		width: auto;
+		min-width: 0;
+		max-width: 100%;
+		padding: 0 !important;
+		float: none;
+
+		&.col-auto {
+			flex: 0 1 auto;
+		}
+	}
+
+	h3,
+	h4 {
+		margin: 0 0 6px;
+		padding: 0;
+		color: var(--stc-os-muted);
+		font-size: 11px;
+		font-weight: 600;
+		letter-spacing: .03em;
+		text-transform: uppercase;
+
+		a {
+			color: inherit;
+			text-decoration: none;
+		}
+	}
+
+	// Fields.
+	// Label and help tip in a row, inputs and descriptions below.
+	p.form-field,
+	div.form-field {
+		display: flex;
+		flex: 1 1 200px;
+		flex-wrap: wrap;
+		align-content: flex-start;
+		align-items: center;
+		gap: 4px;
+
+		> :not(label, .woocommerce-help-tip, input[type="checkbox"], input[type="radio"]) {
+			flex: 1 1 100%;
+		}
+		width: auto;
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		float: none;
+
+		> label {
+			width: auto;
+			margin: 0;
+			padding: 0;
+			float: none;
+			color: var(--stc-os-muted);
+			font-size: 12px;
+			font-weight: 400;
+		}
+
+		select,
+		textarea,
+		input:is([type="text"], [type="number"], [type="email"], [type="date"], [type="time"], [type="datetime-local"], [type="tel"], [type="url"], [type="search"], [type="password"]) {
+			display: block;
+			width: 100%;
+			max-width: none;
+			margin: 0;
+			float: none;
+		}
+
+		textarea {
+			padding: 6px 8px;
+			line-height: 1.5;
+		}
+
+		select:not([multiple]) {
+			padding-right: 28px;
+			background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%231e1e1e' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 8px center / 12px 8px;
+			appearance: none;
+			-webkit-appearance: none;
+		}
+
+		.select2-container {
+			width: 100% !important;
+		}
+
+		.description {
+			display: block;
+			margin: 0;
+			padding: 0;
+			color: var(--stc-os-muted);
+			font-size: 12px;
+		}
+
+		.woocommerce-help-tip {
+			margin: 0 0 0 4px;
+			float: none;
+		}
+
+		// Checkboxes: label next to the checkbox.
+		&:has(> input[type="checkbox"]),
+		&.form-field-checkbox {
+			gap: 6px;
+
+			> input[type="checkbox"] {
+				margin: 0;
+			}
+
+			> label {
+				order: 1;
+				color: inherit;
+				font-size: 13px;
+			}
+
+			.description {
+				flex-basis: 100%;
+				order: 2;
+			}
+		}
+	}
+
+	// Wrappers of fields next to each other.
+	div:has(> .form-field + .form-field):not(.columns, .form-field) {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+	}
+
+	// Document boxes (title + action buttons, e.g. packing slips of older StoreaBill versions): document chips.
+	.wc-stc-shipment-action-wrapper {
+		display: inline-flex;
+		flex: 0 0 auto;
+		align-items: center;
+		gap: 4px;
+		width: auto;
+		margin: 0;
+		padding: 3px 3px 3px 8px !important;
+		border: 1px solid var(--stc-os-border);
+		border-radius: var(--stc-os-radius);
+		background: #f6f7f7;
+
+		// Same insets as the document chips (6px between the title and the buttons).
+		h4 {
+			max-width: 200px;
+			margin: 0 2px 0 0;
+			overflow: hidden;
+			color: #1e1e1e;
+			font-size: 13px;
+			font-weight: 400;
+			letter-spacing: normal;
+			text-overflow: ellipsis;
+			text-transform: none;
+			white-space: nowrap;
+		}
+
+		// Wrappers of the actions.
+		div {
+			display: contents;
+		}
+	}
+
+	.columns:has(> .wc-stc-shipment-action-wrapper) {
+		gap: 8px;
+	}
+
+	// Action buttons (wc_stc_render_shipment_action_buttons()): compact icon buttons like the document buttons.
+	a.button.wc-stc-shipment-action-button {
+		width: 28px;
+		min-width: 28px;
+		height: 28px;
+		min-height: 28px;
+		margin: 0;
+
+		&::after {
+			margin-top: 0;
+			line-height: 26px;
+		}
+
+		&.delete {
+			border-color: var(--stc-os-accent);
+			color: var(--stc-os-accent);
+
+			&:hover,
+			&:focus {
+				border-color: #d63638;
+				color: #d63638;
+			}
+		}
+
+		+ a.button.wc-stc-shipment-action-button {
+			margin-left: 4px;
+		}
+	}
+
+	// Flex containers with gaps.
+	&:is(span) > a.button.wc-stc-shipment-action-button + a.button.wc-stc-shipment-action-button,
+	.wc-stc-shipment-action-wrapper a.button.wc-stc-shipment-action-button + a.button.wc-stc-shipment-action-button {
+		margin-left: 0;
+	}
+
+	.wc-stc-shipment-action-button-group {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+
+		> label {
+			color: var(--stc-os-muted);
+			font-size: 12px;
+		}
+	}
+
+	// Footer links.
+	a.shipment-footer-action {
+		color: var(--stc-os-accent);
+		text-decoration: none;
+
+		&:hover,
+		&:focus {
+			text-decoration: underline;
+		}
+	}
+}
+
+// The footer actions are links next to each other.
+.stc-os .stc-os-shipment-actions:not([hidden]) {
+	gap: 4px 16px;
+}
+
+.stc-os-shipment-footer {
+	justify-content: space-between;
+
+	// Nothing to show (no actions of extensions, the shipment cannot be deleted).
+	&:not(:has(> :not([hidden]))) {
+		display: none;
+	}
+}
+

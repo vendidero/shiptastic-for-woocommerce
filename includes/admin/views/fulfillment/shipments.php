@@ -5,12 +5,12 @@
  */
 defined( 'ABSPATH' ) || exit;
 ?>
-<div class="stc-sheet" role="dialog" aria-modal="true" aria-labelledby="stc-shipments-title" data-wp-bind--hidden="!state.overlay.open">
+<div class="stc-sheet" role="dialog" data-wp-class--is-dirty="state.overlay.dirty" aria-modal="true" aria-labelledby="stc-shipments-title" data-wp-bind--hidden="!state.overlay.open">
 	<div class="stc-sheet-backdrop" data-wp-on--click="actions.shipments.close"></div>
 	<div class="stc-sheet-panel">
 		<header class="stc-sheet-header">
 			<h2 id="stc-shipments-title" class="stc-sheet-title"><?php echo esc_html_x( 'Shipments', 'shipments', 'shiptastic-for-woocommerce' ); ?> &middot; #<span data-wp-text="state.currentItem.order_number"></span></h2>
-			<button type="button" class="stc-icon-button" data-wp-on--click="actions.shipments.close" aria-label="<?php echo esc_attr_x( 'Close', 'shipments', 'shiptastic-for-woocommerce' ); ?>">&times;</button>
+			<button type="button" class="stc-icon-button stc-sheet-close" data-stc-sheet-close data-wp-on--click="actions.shipments.close" aria-label="<?php echo esc_attr_x( 'Close', 'shipments', 'shiptastic-for-woocommerce' ); ?>">&times;</button>
 		</header>
 
 		<div class="stc-sheet-body" data-stc-scroll>
@@ -21,6 +21,7 @@ defined( 'ABSPATH' ) || exit;
 					<template data-wp-each--pool_item="state.shipments.poolItems" data-wp-each-key="context.pool_item.id">
 						<li class="stc-item is-swipeable" data-stc-swipe data-stc-draggable data-wp-on--stcswipe="actions.shipments.poolSwipe" data-wp-on--stcdrop="actions.shipments.poolDrop" data-wp-class--has-backorder="state.shipments.poolItemHasBackorder">
 							<span class="stc-drag-handle" data-stc-drag-handle aria-hidden="true">&#x2807;</span>
+							<span class="stc-item-thumb" aria-hidden="true"><img alt="" loading="lazy" data-wp-bind--hidden="!context.pool_item.image" data-wp-bind--src="context.pool_item.image" /></span>
 							<div class="stc-item-body">
 								<strong data-wp-text="context.pool_item.name"></strong>
 								<span class="stc-meta" data-wp-text="state.shipments.poolItemMeta"></span>
@@ -44,6 +45,7 @@ defined( 'ABSPATH' ) || exit;
 						<template data-wp-each--line="state.shipments.lines" data-wp-each-key="context.line.id">
 							<li class="stc-item" data-wp-bind--data-stc-swipe="context.shipment.editable" data-wp-bind--data-stc-draggable="context.shipment.editable" data-wp-class--is-swipeable="context.shipment.editable" data-wp-on--stcswipe="actions.shipments.lineSwipe" data-wp-on--stcdrop="actions.shipments.lineDrop">
 								<span class="stc-drag-handle" data-stc-drag-handle aria-hidden="true" data-wp-bind--hidden="state.shipmentFields.isLocked">&#x2807;</span>
+								<span class="stc-item-thumb" aria-hidden="true"><img alt="" loading="lazy" data-wp-bind--hidden="!context.line.image" data-wp-bind--src="context.line.image" /></span>
 								<div class="stc-item-body">
 									<strong data-wp-text="context.line.name"></strong>
 									<span class="stc-meta" data-wp-text="context.line.meta"></span>
@@ -65,7 +67,7 @@ defined( 'ABSPATH' ) || exit;
 		</div>
 
 		<footer class="stc-sheet-footer">
-			<button type="button" class="stc-button" data-wp-on--click="actions.shipments.close"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+			<button type="button" class="stc-button stc-sheet-cancel" data-wp-on--click="actions.shipments.close"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
 			<button type="button" class="stc-button is-primary is-large" data-wp-on--click="actions.shipments.save" data-wp-bind--disabled="!state.shipments.canSave"><?php echo esc_html_x( 'Save shipments', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
 		</footer>
 	</div>

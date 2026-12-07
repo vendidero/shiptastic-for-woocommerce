@@ -34,11 +34,12 @@ defined( 'ABSPATH' ) || exit;
 
 <?php /* Settings of a document (e.g. commercial invoice) in a sheet like the order details: saving (re-)creates the document. */ ?>
 <div class="stc-sheet stc-document-sheet" role="dialog" aria-modal="true" data-wp-bind--hidden="!state.documents.sheet.open">
+	<div class="stc-sheet-backdrop" data-wp-on--click="actions.documents.closeForm"></div>
 	<div class="stc-sheet-panel">
 		<header class="stc-sheet-header">
 			<h2 class="stc-sheet-title" data-wp-text="state.documents.sheet.title"></h2>
 			<div class="stc-sheet-actions">
-				<button type="button" class="stc-icon-button" data-wp-on--click="actions.documents.closeForm" aria-label="<?php echo esc_attr_x( 'Close', 'shipments', 'shiptastic-for-woocommerce' ); ?>">&times;</button>
+				<button type="button" class="stc-icon-button stc-sheet-close" data-stc-sheet-close data-wp-on--click="actions.documents.closeForm" aria-label="<?php echo esc_attr_x( 'Close', 'shipments', 'shiptastic-for-woocommerce' ); ?>">&times;</button>
 			</div>
 		</header>
 		<div class="stc-sheet-body">
@@ -46,7 +47,7 @@ defined( 'ABSPATH' ) || exit;
 			<div class="stc-card stc-label-form stc-document-form" data-wp-bind--hidden="state.documents.sheet.loading" data-wp-watch="callbacks.renderDocumentForm"></div>
 		</div>
 		<footer class="stc-sheet-footer">
-			<button type="button" class="stc-button" data-wp-on--click="actions.documents.closeForm"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+			<button type="button" class="stc-button stc-sheet-cancel" data-wp-on--click="actions.documents.closeForm"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
 			<button type="button" class="stc-button is-primary is-large" data-wp-on--click="actions.documents.saveForm" data-wp-bind--disabled="state.documents.isSheetBusy" data-wp-text="state.documents.saveLabel"></button>
 		</footer>
 	</div>

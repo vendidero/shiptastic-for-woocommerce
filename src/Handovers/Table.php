@@ -283,7 +283,7 @@ class Table extends \WP_List_Table {
 		 */
 		$actions = apply_filters( 'woocommerce_shiptastic_handovers_table_actions', $actions, $handover );
 
-		echo '<p>' . wc_stc_render_shipment_action_buttons( $actions ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo '<p>' . \Vendidero\Shiptastic\Admin\TableActions::render( $actions, 'handovers' ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 	}
 
 	public function column_default( $item, $column_name ) {

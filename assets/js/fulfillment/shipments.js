@@ -21,6 +21,7 @@ import * as hooks from './hooks.js';
 import * as outbox from './outbox.js';
 import { getPackagingOptions, proposeShipments, choosePackaging } from './packing.js';
 import { formatWeight, itemWeightText } from './weight.js';
+import { confirm } from './dialog.js';
 
 const NAMESPACE = 'shiptastic/fulfillment';
 const i18n = () => getConfig( NAMESPACE ).i18n;
@@ -255,7 +256,7 @@ const { state, actions } = store( NAMESPACE, {
                         const quantity = unassigned( item.id );
                         const available = Math.max( 0, item.total - assigned( item.id ) );
 
-                        return { id: item.id, name: item.name, sku: item.sku, weight: item.weight || 0, quantity, backordered: Math.max( 0, quantity - available ) };
+                        return { id: item.id, name: item.name, sku: item.sku, image: item.image || '', weight: item.weight || 0, quantity, backordered: Math.max( 0, quantity - available ) };
                     } )
                     .filter( ( item ) => item.quantity > 0 );
             },
@@ -264,7 +265,7 @@ const { state, actions } = store( NAMESPACE, {
             },
             get poolItemMeta() {
                 const { pool_item: item } = getContext();
-                const parts = [ item.sku, itemWeightText( item.weight, item.quantity ) ];
+                const parts = [ state.itemDisplay.sku ? item.sku : '', state.itemDisplay.weight ? itemWeightText( item.weight, item.quantity ) : '' ];
 
                 if ( item.backordered > 0 ) {
                     parts.push( format( i18n().backordered, item.backordered ) );
@@ -286,8 +287,10 @@ const { state, actions } = store( NAMESPACE, {
                         const item = getItem( id ) || { name: '#' + id, sku: '', weight: 0 };
                         const quantity = shipment.items[ id ];
 
-                        // SKU + weight of the shipment's units (follows the quantity).
-                        return { id, name: item.name, sku: item.sku, quantity, meta: [ item.sku, itemWeightText( item.weight, quantity ) ].filter( Boolean ).join( ' · ' ) };
+                        // SKU + weight of the shipment's units (follows the quantity), as chosen within the app settings.
+                        const meta = [ state.itemDisplay.sku ? item.sku : '', state.itemDisplay.weight ? itemWeightText( item.weight, quantity ) : '' ];
+
+                        return { id, name: item.name, sku: item.sku, image: item.image || '', quantity, meta: meta.filter( Boolean ).join( ' · ' ) };
                     } );
             },
             get isEmptyShipment() {
@@ -475,8 +478,8 @@ const { state, actions } = store( NAMESPACE, {
                     body.scrollTop = 0;
                 }
             },
-            close() {
-                if ( state.overlay.dirty && ! window.confirm( i18n().discardChanges ) ) {
+            *close() {
+                if ( state.overlay.dirty && ! ( yield confirm( { message: i18n().discardChanges, destructive: true } ) ) ) {
                     return;
                 }
 

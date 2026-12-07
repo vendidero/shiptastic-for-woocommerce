@@ -2,7 +2,7 @@
 
 namespace Vendidero\Shiptastic\Admin;
 
-use Vendidero\Shiptastic\Package;
+use Vendidero\Shiptastic\Admin\OrderShipments\Editor;
 use Vendidero\Shiptastic\Ajax;
 use Vendidero\Shiptastic\Order;
 
@@ -168,29 +168,86 @@ class MetaBox {
 
 		self::init_order_object( $post );
 
-		$order           = $theorder;
-		$order_shipment  = wc_stc_get_shipment_order( $order );
-		$active_shipment = isset( $_GET['shipment_id'] ) ? absint( $_GET['shipment_id'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-
-		include Package::get_path() . '/includes/admin/views/html-order-shipments.php';
+		\Vendidero\Shiptastic\Admin\OrderShipments\App::render( $theorder );
 	}
 
 	/**
-	 * Save meta box data.
+	 * Saving the order: applies the unsaved changes of the order shipments app (hidden input stc_order_shipments:
+	 * changes + version, moves of items not sent yet, e.g. a new shipment put together) and syncs the editable shipments
+	 * with the (changed) order. Changes based on an outdated version (shipments changed meanwhile) are discarded, moves
+	 * are validated on their own (available units).
 	 *
-	 * @param int $post_id
+	 * @param int $order_id
 	 */
+	/**
+	 * Order ids => whether the changes posted are based on the current version of the shipments, checked before the
+	 * order (and its items) is saved: saving the order syncs the shipments with it (e.g. removes empty shipments),
+	 * which changes their version without conflicting with the changes made within the app.
+	 *
+	 * @var bool[]
+	 */
+	protected static $versions_checked = array();
+
+	/**
+	 * @param int $order_id
+	 */
+	public static function check_version( $order_id ) {
+		$order_shipment = wc_stc_get_shipment_order( $order_id );
+		$posted         = isset( $_POST['stc_order_shipments'] ) ? json_decode( wp_unslash( $_POST['stc_order_shipments'] ), true ) : null; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+
+		if ( $order_shipment && is_array( $posted ) && isset( $posted['version'] ) ) {
+			self::$versions_checked[ $order_shipment->get_id() ] = Editor::get_version( $order_shipment ) === (string) $posted['version'];
+		}
+	}
+
 	public static function save( $order_id ) {
-		// Get order object.
 		$order_shipment = wc_stc_get_shipment_order( $order_id );
 
-		self::refresh_shipments( $order_shipment );
+		if ( ! $order_shipment ) {
+			return;
+		}
 
-		$order_shipment->validate_shipments( array( 'save' => false ) );
+		$posted    = isset( $_POST['stc_order_shipments'] ) ? json_decode( wp_unslash( $_POST['stc_order_shipments'] ), true ) : null; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$changes   = is_array( $posted ) && isset( $posted['changes'] ) ? Editor::parse_changes( $posted['changes'] ) : array();
+		$moves     = is_array( $posted ) && isset( $posted['moves'] ) ? Editor::parse_moves( $posted['moves'] ) : array();
+		$validated = false;
 
-		// Refresh status just before saving
-		self::refresh_status( $order_shipment );
+		if ( ! empty( $changes ) ) {
+			$version = isset( $posted['version'] ) ? (string) $posted['version'] : '';
 
-		$order_shipment->save();
+			$is_current = isset( self::$versions_checked[ $order_shipment->get_id() ] ) ? self::$versions_checked[ $order_shipment->get_id() ] : Editor::get_version( $order_shipment ) === $version;
+
+			if ( $is_current ) {
+				$result = Editor::apply( $order_shipment, $changes, array( 'validate' => 'shipments' ) );
+
+				if ( ! is_wp_error( $result ) ) {
+					$validated = true;
+				} else {
+					self::add_error( $result->get_error_message() );
+				}
+			} else {
+				self::add_error( _x( 'The shipments have been changed meanwhile, your changes to the shipments have not been saved.', 'shipments', 'shiptastic-for-woocommerce' ) );
+			}
+		}
+
+		if ( ! $validated ) {
+			$order_shipment->validate_shipments();
+		}
+
+		if ( ! empty( $moves ) ) {
+			$result = Editor::move_items( $order_shipment, $moves );
+
+			if ( is_wp_error( $result ) ) {
+				self::add_error( $result->get_error_message() );
+			}
+
+			$order_shipment->save();
+		}
+	}
+
+	protected static function add_error( $message ) {
+		if ( is_callable( array( '\WC_Admin_Meta_Boxes', 'add_error' ) ) ) {
+			\WC_Admin_Meta_Boxes::add_error( $message );
+		}
 	}
 }

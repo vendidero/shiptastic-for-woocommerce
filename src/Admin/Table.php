@@ -1013,7 +1013,8 @@ class Table extends WP_List_Table {
 		 */
 		$actions = apply_filters( "{$this->get_hook_prefix()}actions", $actions, $shipment );
 
-		echo wc_stc_render_shipment_action_buttons( $actions ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		// Actions chosen within the screen options as buttons, the others within the "More actions" menu.
+		echo TableActions::render( $actions, 'return' === $this->shipment_type ? 'return_shipments' : 'shipments' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 
 		/**
 		 * Action that fires after table actions are outputted for a Shipment.

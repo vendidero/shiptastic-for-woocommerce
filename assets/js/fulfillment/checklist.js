@@ -75,10 +75,12 @@ const { state, actions, callbacks } = store( NAMESPACE, {
             get total() {
                 return ( state.view.items || [] ).reduce( ( sum, item ) => sum + item.quantity, 0 );
             },
-            // Item meta: SKU + weight of the counted units (follows the count).
+            // Item meta: SKU + weight of the counted units (follows the count), as chosen within the app settings.
             get itemMeta() {
                 const { item } = getContext();
-                return [ item.sku, itemWeightText( item.weight, state.checklist.count ) ].filter( Boolean ).join( ' · ' );
+                const parts = [ state.itemDisplay.sku ? item.sku : '', state.itemDisplay.weight ? itemWeightText( item.weight, state.checklist.count ) : '' ];
+
+                return parts.filter( Boolean ).join( ' · ' );
             },
             // Weight of the units counted so far.
             get weightText() {

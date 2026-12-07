@@ -680,6 +680,34 @@ Namespace `wc/v3/shiptastic/fulfillment` (or own `shiptastic/v1`):
    "Fulfillment / workflow / #order" — the root navigates back to the overview —, subtitle "Order x of y", actions
    Shipments + Exit). The overlay uses the same light header. Below the WordPress mobile breakpoint (782px) the run
    header collapses to "← #order" with "workflow · Order x of y" as subtitle (Exit only on the overview).
+   **Native feel on phones** (2026-12-06, ≤ 781px, larger screens unchanged): installable as a home screen app (web app
+   manifest via admin-ajax `stc_fulfillment_manifest`, standalone, icon `assets/icons/fulfillment-app.svg` or the site
+   icon, filter `woocommerce_shiptastic_fulfillment_app_manifest`; apple-mobile-web-app tags, theme color = header),
+   overview tabs as a bottom tab bar (icons, counts), large title + blurred sticky header, queue statuses as scrollable
+   chips (the chosen one scrolled into view), cards/lists inset grouped, workflow cards with actions below the title,
+   sheets slide up, sheet footers with 3 actions put the primary one on its own row, chevron back button, pressed
+   states instead of hover (`hover: none`), no tap highlight/text selection on controls, no pull-to-refresh, rounded
+   controls, scan field without autocorrect/capitalization (`enterkeyhint="done"`).
+   **Dark mode** (follows the system, all screen sizes): semantic color tokens (`--stc-color-*`, light values in
+   `.stc-fulfillment`, dark palette in `prefers-color-scheme: dark`, shared partials keep their former colors as
+   fallbacks for wp-admin), dark theme-color/`color-scheme`. **Sheets on phones** = native page sheets: dimmed app
+   behind, rounded top, grabber, round close button (`.stc-sheet-close`, `[data-stc-sheet-close]`), footer Cancel
+   buttons hidden (`.stc-sheet-cancel`), slide up; **swipe down to close** (`sheet-gestures.js`, touch events: header
+   always, content while scrolled to the top, not on draggable/swipeable items or form fields; released far/fast
+   enough it closes via the close button, sheets with unsaved changes (`.is-dirty`) snap back and ask).
+   **Confirmations** (`dialog.js`, instead of `window.confirm()`): action sheet on phones, centered dialog otherwise
+   (discard changes of shipments/address/workflow, delete workflow); the close actions are generators now
+   (`workflowEditor.close()` resolves to whether it closed, the router awaits it).
+   **App settings** (2026-12-06, `AppSettings`, option `woocommerce_shiptastic_fulfillment_app_settings`): settings
+   which are not workflow specific, global for the shop, changed by managers via the gear of the overview header
+   (`settings.php`/`settings.js`: a dialog on larger screens, a sheet on phones; `GET|PUT fulfillment/settings`, PUT
+   requires manage_woocommerce). Sections + fields (toggle, choice; `depends` shows a field while a toggle is on) are
+   filterable (`woocommerce_shiptastic_fulfillment_app_settings_sections|_fields`). Items: product images (on by
+   default, small 40px / large 64px, 48px within the shipments sheet; a box placeholder without an image) within the
+   pick/pack lists and the shipments sheet, SKU, weight (`state.itemDisplay`).
+   **Run on phones**: the header subtitle (order x of y · address) wraps to two lines instead of the workflow name;
+   Back/Put back moved into a more menu (⋯, action sheet via `dialog.js` `actionSheet()`), the primary action gets
+   the row; the step list is raised in dark mode.
    **Step navigation** (scales to many steps, e.g. per-shipment label/document steps): "Step x of y" + current step
    title, a segmented progress bar (one segment per interactive step) and a step list on demand (done steps can be
    redone, upcoming ones are disabled; closes on outside click or Escape).

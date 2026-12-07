@@ -58,7 +58,7 @@ defined( 'ABSPATH' ) || exit;
 				<span data-wp-bind--hidden="!state.isHandoverCloseSheet"><?php echo esc_html_x( 'Close handover', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
 			</h2>
 			<div class="stc-sheet-actions">
-				<button type="button" class="stc-icon-button" data-wp-on--click="actions.handovers.closeSheet" aria-label="<?php echo esc_attr_x( 'Close', 'shipments', 'shiptastic-for-woocommerce' ); ?>">&times;</button>
+				<button type="button" class="stc-icon-button stc-sheet-close" data-stc-sheet-close data-wp-on--click="actions.handovers.closeSheet" aria-label="<?php echo esc_attr_x( 'Close', 'shipments', 'shiptastic-for-woocommerce' ); ?>">&times;</button>
 			</div>
 		</header>
 
@@ -112,7 +112,7 @@ defined( 'ABSPATH' ) || exit;
 		</div>
 
 		<footer class="stc-sheet-footer">
-			<button type="button" class="stc-button" data-wp-on--click="actions.handovers.closeSheet"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+			<button type="button" class="stc-button stc-sheet-cancel" data-wp-on--click="actions.handovers.closeSheet"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
 			<button type="button" class="stc-button is-primary is-large" data-wp-on--click="actions.handovers.submit" data-wp-bind--disabled="!state.canSubmitHandoverSheet" data-wp-class--is-loading="state.handovers.sheet.saving">
 				<span data-wp-bind--hidden="!state.isHandoverPickupSheet"><?php echo esc_html_x( 'Book pickup', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
 				<span data-wp-bind--hidden="!state.isHandoverCloseSheet"><?php echo esc_html_x( 'Close handover', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>

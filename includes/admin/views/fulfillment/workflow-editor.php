@@ -64,11 +64,12 @@ $range_filters = array(
 	),
 );
 ?>
-<div class="stc-sheet stc-workflow-sheet" role="dialog" aria-modal="true" aria-labelledby="stc-workflow-title" data-wp-bind--hidden="!state.workflowEditor.open">
+<div class="stc-sheet stc-workflow-sheet" role="dialog" data-wp-class--is-dirty="state.workflowEditor.dirty" aria-modal="true" aria-labelledby="stc-workflow-title" data-wp-bind--hidden="!state.workflowEditor.open">
+	<div class="stc-sheet-backdrop" data-wp-on--click="actions.workflowEditor.close"></div>
 	<div class="stc-sheet-panel">
 		<header class="stc-sheet-header">
 			<h2 id="stc-workflow-title" class="stc-sheet-title" data-wp-text="state.workflowEditorData.title"></h2>
-			<button type="button" class="stc-icon-button" data-wp-on--click="actions.workflowEditor.close" aria-label="<?php echo esc_attr_x( 'Close', 'shipments', 'shiptastic-for-woocommerce' ); ?>">&times;</button>
+			<button type="button" class="stc-icon-button stc-sheet-close" data-stc-sheet-close data-wp-on--click="actions.workflowEditor.close" aria-label="<?php echo esc_attr_x( 'Close', 'shipments', 'shiptastic-for-woocommerce' ); ?>">&times;</button>
 		</header>
 
 		<div class="stc-sheet-body">
@@ -405,7 +406,7 @@ $range_filters = array(
 
 		<footer class="stc-sheet-footer">
 			<button type="button" class="stc-button is-destructive" data-wp-on--click="actions.workflowEditor.remove" data-wp-bind--hidden="!state.workflowEditorData.isEditing" data-wp-bind--disabled="state.workflowEditor.saving"><?php echo esc_html_x( 'Delete', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
-			<button type="button" class="stc-button" data-wp-on--click="actions.workflowEditor.close"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+			<button type="button" class="stc-button stc-sheet-cancel" data-wp-on--click="actions.workflowEditor.close"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
 			<button type="button" class="stc-button is-primary is-large" data-wp-on--click="actions.workflowEditor.save" data-wp-bind--disabled="!state.workflowEditorData.canSave"><?php echo esc_html_x( 'Save workflow', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
 		</footer>
 	</div>

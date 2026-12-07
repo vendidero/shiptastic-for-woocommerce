@@ -157,7 +157,7 @@ const { state, actions } = store( NAMESPACE, {
                     }
                 } else if ( state.workflowEditor.open ) {
                     // Unsaved changes: stay within the editor (restore its history entry).
-                    if ( ! actions.workflowEditor.close() ) {
+                    if ( ! ( yield actions.workflowEditor.close() ) ) {
                         window.history.pushState( null, '', buildUrl( routeFromState() ) );
                     }
                 }

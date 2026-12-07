@@ -4,6 +4,7 @@ namespace Vendidero\Shiptastic\Rest;
 
 use Vendidero\Shiptastic\BulkFulfillments\ActionRegistry;
 use Vendidero\Shiptastic\BulkFulfillments\App;
+use Vendidero\Shiptastic\BulkFulfillments\AppSettings;
 use Vendidero\Shiptastic\BulkFulfillments\Idempotency;
 use Vendidero\Shiptastic\BulkFulfillments\Queue;
 use Vendidero\Shiptastic\BulkFulfillments\Run;
@@ -105,6 +106,30 @@ class FulfillmentController extends \WC_REST_Controller {
 				'methods'             => WP_REST_Server::READABLE,
 				'callback'            => array( $this, 'get_countries' ),
 				'permission_callback' => array( $this, 'can_fulfill' ),
+			)
+		);
+
+		// Settings of the app which are not specific to a workflow (e.g. how items are shown), see AppSettings.
+		register_rest_route(
+			$this->namespace,
+			$base . '/settings',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_app_settings' ),
+					'permission_callback' => array( $this, 'can_fulfill' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::EDITABLE,
+					'callback'            => array( $this, 'update_app_settings' ),
+					'permission_callback' => array( $this, 'can_manage' ),
+					'args'                => array(
+						'settings' => array(
+							'type'     => 'object',
+							'required' => true,
+						),
+					),
+				),
 			)
 		);
 
@@ -575,6 +600,26 @@ class FulfillmentController extends \WC_REST_Controller {
 		}
 
 		return rest_ensure_response( $countries );
+	}
+
+	/**
+	 * @return WP_REST_Response settings: id => value
+	 */
+	public function get_app_settings() {
+		return rest_ensure_response( array( 'settings' => AppSettings::get() ) );
+	}
+
+	/**
+	 * Changes the app settings (values not passed are kept, invalid values fall back to their defaults).
+	 *
+	 * @param WP_REST_Request $request
+	 *
+	 * @return WP_REST_Response settings: id => value (after saving)
+	 */
+	public function update_app_settings( $request ) {
+		$values = $request->get_param( 'settings' );
+
+		return rest_ensure_response( array( 'settings' => AppSettings::update( is_array( $values ) ? $values : array() ) ) );
 	}
 
 	public function can_fulfill() {

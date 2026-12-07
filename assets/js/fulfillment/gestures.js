@@ -5,9 +5,13 @@
  *   (detail.direction: left|right) once released beyond the threshold. Vertical scrolling keeps working
  *   (CSS touch-action: pan-y).
  * - Drag & drop: pressing a `data-stc-drag-handle` within a `data-stc-draggable` element drags a ghost of the element.
+ *   Elements with `data-stc-drag-anywhere` are dragged from any point (not from controls): with a mouse once moved,
+ *   on touch devices after a long press (swiping and scrolling keep working).
  *   Drop targets are elements with a `data-stc-drop` attribute (its value identifies the target). On drop, a `stcdrop`
  *   event (detail.target) is dispatched on the dragged element. Scroll containers (`data-stc-scroll`) auto-scroll
  *   near their edges.
+ *
+ * The attributes may be bound (e.g. data-wp-bind--data-stc-draggable), "false" disables them.
  *
  * Bind handlers with Interactivity API directives on the same element, e.g. data-wp-on--stcswipe="actions.foo",
  * so that getContext() works within the handler.
@@ -15,12 +19,23 @@
 const SWIPE_THRESHOLD = 64;
 const SWIPE_LOCK = 12;
 const AUTOSCROLL_EDGE = 56;
+// Drag anywhere: distance (mouse) to start dragging, long press (touch, pen) and the movement cancelling it.
+const DRAG_DISTANCE = 6;
+const LONG_PRESS = 400;
+const LONG_PRESS_TOLERANCE = 8;
+const CONTROLS = 'button, input, select, textarea, a, label, [contenteditable]';
+// Attributes bound by the Interactivity API keep the value "false" (data attributes): disabled.
+const SWIPEABLE = '[data-stc-swipe]:not([data-stc-swipe="false"])';
+const DRAGGABLE = '[data-stc-draggable]:not([data-stc-draggable="false"])';
+const DROP_TARGET = '[data-stc-drop]:not([data-stc-drop="false"])';
 
 let swipe = null;
 let drag = null;
+// Pressed on an element dragged from any point (not dragging yet).
+let pending = null;
 
 function onSwipeStart( event ) {
-    const element = event.target.closest( '[data-stc-swipe]' );
+    const element = event.target.closest( SWIPEABLE );
 
     if ( ! element || drag || event.target.closest( 'button, input, select, textarea, a, [data-stc-drag-handle]' ) || ( 'mouse' === event.pointerType && 0 !== event.button ) ) {
         return;
@@ -76,7 +91,7 @@ function onSwipeEnd( event ) {
 
 function getDropTarget( x, y ) {
     const element = document.elementFromPoint( x, y );
-    return element ? element.closest( '[data-stc-drop]' ) : null;
+    return element ? element.closest( DROP_TARGET ) : null;
 }
 
 function autoScroll() {
@@ -119,14 +134,53 @@ function updateDropTarget() {
 
 function onDragStart( event ) {
     const handle = event.target.closest( '[data-stc-drag-handle]' );
-    const element = handle ? handle.closest( '[data-stc-draggable]' ) : null;
+    const element = handle ? handle.closest( DRAGGABLE ) : null;
 
-    if ( ! element || ( 'mouse' === event.pointerType && 0 !== event.button ) ) {
+    if ( 'mouse' === event.pointerType && 0 !== event.button ) {
+        return;
+    }
+
+    if ( ! element ) {
+        const anywhere = event.target.closest( `${ DRAGGABLE }[data-stc-drag-anywhere]` );
+
+        if ( anywhere && ! drag && ! event.target.closest( CONTROLS ) ) {
+            pending = { element: anywhere, id: event.pointerId, x: event.clientX, y: event.clientY, timer: 0 };
+
+            if ( 'mouse' !== event.pointerType ) {
+                pending.timer = window.setTimeout( () => {
+                    const { element: pressed, id, x, y } = pending;
+
+                    pending = null;
+                    startDrag( pressed, pressed, { pointerId: id, clientX: x, clientY: y } );
+                }, LONG_PRESS );
+            }
+        }
+
         return;
     }
 
     event.preventDefault();
-    swipe = null;
+    startDrag( element, handle, event );
+}
+
+function cancelPending() {
+    if ( pending ) {
+        window.clearTimeout( pending.timer );
+        pending = null;
+    }
+}
+
+function startDrag( element, handle, event ) {
+    // A swipe started meanwhile is cancelled.
+    if ( swipe ) {
+        swipe.element.style.transform = '';
+        swipe.element.classList.remove( 'is-swiping', 'is-swipe-right', 'is-swipe-left' );
+        swipe = null;
+    }
+
+    if ( window.getSelection ) {
+        window.getSelection().removeAllRanges();
+    }
 
     const rect = element.getBoundingClientRect();
     const ghost = element.cloneNode( true );
@@ -139,7 +193,12 @@ function onDragStart( event ) {
     document.body.appendChild( ghost );
 
     element.classList.add( 'is-dragging' );
-    handle.setPointerCapture( event.pointerId );
+
+    try {
+        handle.setPointerCapture( event.pointerId );
+    } catch ( e ) {
+        // The pointer is gone (e.g. released right before a long press ended).
+    }
 
     drag = {
         element,
@@ -151,7 +210,7 @@ function onDragStart( event ) {
         x: event.clientX,
         y: event.clientY,
         target: null,
-        source: element.closest( '[data-stc-drop]' ),
+        source: element.closest( DROP_TARGET ),
         scroller: element.closest( '[data-stc-scroll]' ),
         frame: 0,
     };
@@ -160,6 +219,22 @@ function onDragStart( event ) {
 }
 
 function onDragMove( event ) {
+    if ( pending && event.pointerId === pending.id ) {
+        const distance = Math.hypot( event.clientX - pending.x, event.clientY - pending.y );
+
+        if ( pending.timer ) {
+            // Touch: moving before the long press ends swipes or scrolls.
+            if ( distance > LONG_PRESS_TOLERANCE ) {
+                cancelPending();
+            }
+        } else if ( distance > DRAG_DISTANCE ) {
+            const { element, x, y } = pending;
+
+            pending = null;
+            startDrag( element, element, { pointerId: event.pointerId, clientX: x, clientY: y } );
+        }
+    }
+
     if ( ! drag || event.pointerId !== drag.id ) {
         return;
     }
@@ -174,7 +249,18 @@ function onDragMove( event ) {
     updateDropTarget();
 }
 
+// Touch: no scrolling while dragging (after a long press).
+function onTouchMove( event ) {
+    if ( drag && event.cancelable ) {
+        event.preventDefault();
+    }
+}
+
 function onDragEnd( event ) {
+    if ( pending && event.pointerId === pending.id ) {
+        cancelPending();
+    }
+
     if ( ! drag || event.pointerId !== drag.id ) {
         return;
     }
@@ -212,4 +298,5 @@ export function init() {
     document.addEventListener( 'pointerup', onSwipeEnd );
     document.addEventListener( 'pointercancel', onDragEnd );
     document.addEventListener( 'pointercancel', onSwipeEnd );
+    document.addEventListener( 'touchmove', onTouchMove, { passive: false } );
 }

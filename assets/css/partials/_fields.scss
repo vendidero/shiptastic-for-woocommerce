@@ -1,0 +1,88 @@
+/**
+ * Form building blocks shared by the fulfillment app and the order shipments app (edit order screen): section titles,
+ * field rows (columns use the full width), fields, inputs and dimensions.
+ *
+ * Sizes and colors are custom properties of the app (with fallbacks).
+ */
+.stc-section-title {
+  margin: 24px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+  color: var(--stc-color-muted, #757575);
+
+  &:first-child {
+    margin-top: 0;
+  }
+}
+
+.stc-input {
+  width: 100%;
+  min-height: var(--stc-touch, 44px);
+  padding: 8px 12px;
+  border: 1px solid var(--stc-color-input-border, #949494);
+  border-radius: 4px;
+  background: var(--stc-color-surface, #fff);
+  color: var(--stc-color-text, #1e1e1e);
+  font: inherit;
+  font-size: 16px;
+
+  &:focus {
+    outline: 2px solid var(--stc-color-primary, #3858e9);
+    outline-offset: -1px;
+  }
+}
+
+/* Native select with a consistently placed arrow. */
+select.stc-input {
+  padding-right: 36px;
+  overflow: hidden;
+  background-image: var(--stc-select-arrow, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%231e1e1e' stroke-width='1.5'/%3E%3C/svg%3E"));
+  background-position: right 12px center;
+  background-repeat: no-repeat;
+  background-size: 12px 8px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: default;
+    opacity: 1;
+  }
+}
+
+.stc-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.stc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  .stc-label {
+    font-size: 13px;
+    font-weight: 500;
+  }
+}
+
+.stc-dimensions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.stc-field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.stc-input:disabled {
+  background: var(--stc-color-surface-muted, #f0f0f0);
+  color: var(--stc-color-muted, #757575);
+}

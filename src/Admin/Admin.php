@@ -22,10 +22,15 @@ class Admin {
 	 * Constructor.
 	 */
 	public static function init() {
+		// "More actions" menu of the shipments, returns and handovers tables.
+		TableActions::init();
+
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'admin_styles' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'admin_scripts' ) );
 
 		add_action( 'add_meta_boxes', array( __CLASS__, 'add_meta_boxes' ), 35 );
+		// The version of the shipments is checked before WooCommerce saves the order (e.g. its items), which may sync the shipments.
+		add_action( 'woocommerce_process_shop_order_meta', 'Vendidero\Shiptastic\Admin\MetaBox::check_version', 1, 1 );
 		add_action( 'woocommerce_process_shop_order_meta', 'Vendidero\Shiptastic\Admin\MetaBox::save', 60, 2 );
 
 		add_action( 'admin_menu', array( __CLASS__, 'shipments_menu' ), 15 );
@@ -2573,7 +2578,8 @@ class Admin {
 		}
 
 		// Orders.
-		if ( self::is_order_meta_box_screen( $screen_id ) ) {
+		// The edit order screen uses the order shipments app (OrderShipments\App).
+		if ( self::is_order_meta_box_screen( $screen_id ) && ! OrderShipments\App::is_order_edit_screen() ) {
 			wp_enqueue_script( 'wc-shiptastic-admin-shipments' );
 			wp_enqueue_script( 'wc-shiptastic-admin-shipment' );
 

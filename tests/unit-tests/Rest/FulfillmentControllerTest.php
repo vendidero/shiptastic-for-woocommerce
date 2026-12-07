@@ -972,6 +972,58 @@ class FulfillmentControllerTest extends \Vendidero\Shiptastic\Tests\Framework\Un
 	}
 
 	/**
+	 * App settings (not workflow specific): read by everyone fulfilling orders, changed by managers. Values not passed
+	 * are kept, invalid ones fall back to their defaults.
+	 */
+	public function test_app_settings() {
+		delete_option( \Vendidero\Shiptastic\BulkFulfillments\AppSettings::OPTION );
+		wp_set_current_user( $this->picker );
+
+		$response = $this->request( 'GET', '/settings' );
+		$this->assertEquals( 200, $response->get_status() );
+		$this->assertSame(
+			array(
+				'item_images'     => true,
+				'item_image_size' => 'small',
+				'item_sku'        => true,
+				'item_weight'     => true,
+			),
+			$response->get_data()['settings']
+		);
+
+		$this->assertEquals( 403, $this->request( 'PUT', '/settings', array( 'settings' => array( 'item_images' => false ) ) )->get_status() );
+
+		wp_set_current_user( $this->admin );
+
+		$response = $this->request(
+			'PUT',
+			'/settings',
+			array(
+				'settings' => array(
+					'item_image_size' => 'large',
+					'item_sku'        => 'no',
+					'unknown'         => 'value',
+				),
+			)
+		);
+		$this->assertEquals( 200, $response->get_status() );
+		$this->assertSame(
+			array(
+				'item_images'     => true,
+				'item_image_size' => 'large',
+				'item_sku'        => false,
+				'item_weight'     => true,
+			),
+			$response->get_data()['settings']
+		);
+
+		$response = $this->request( 'PUT', '/settings', array( 'settings' => array( 'item_image_size' => 'huge' ) ) );
+		$this->assertSame( 'small', $response->get_data()['settings']['item_image_size'] );
+		$this->assertFalse( $response->get_data()['settings']['item_sku'] );
+		$this->assertSame( \Vendidero\Shiptastic\BulkFulfillments\AppSettings::get(), $response->get_data()['settings'] );
+	}
+
+	/**
 	 * Only one request at a time processes an order (e.g. a slow label request and its retry): others are rejected
 	 * without processing (503, the app retries).
 	 */

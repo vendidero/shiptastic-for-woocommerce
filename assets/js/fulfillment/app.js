@@ -22,10 +22,11 @@
  * (actions.sync): the server dedupes by idempotency key, orders needing attention afterwards come back to the run,
  * orders whose lock was lost are listed as conflicts.
  */
-import { store, getContext, getConfig, withSyncEvent } from '@wordpress/interactivity';
+import { store, getContext, getConfig, getElement, withSyncEvent } from '@wordpress/interactivity';
 import * as api from './api.js';
 import * as db from './db.js';
 import * as gestures from './gestures.js';
+import * as sheetGestures from './sheet-gestures.js';
 import * as hooks from './hooks.js';
 import * as outbox from './outbox.js';
 import { applyLayout, mapShipmentIds, mapStepKey } from './offline-layout.js';
@@ -34,6 +35,8 @@ import './shipments.js';
 import './report.js';
 import './handovers.js';
 import './order.js';
+import './settings.js';
+import { actionSheet } from './dialog.js';
 import { preloadChoices, sortWorkflows } from './workflows.js';
 import { getRoute } from './router.js';
 import { preloadCountries } from './countries.js';
@@ -274,6 +277,10 @@ const { state, actions, callbacks } = store( NAMESPACE, {
 
             if ( state.handovers && state.handovers.sheet && state.handovers.sheet.open ) {
                 return 'handover';
+            }
+
+            if ( state.settingsSheet && state.settingsSheet.open ) {
+                return 'settings';
             }
 
             return '';
@@ -768,6 +775,12 @@ const { state, actions, callbacks } = store( NAMESPACE, {
         },
         *showQueue() {
             const { status } = getContext();
+            const { ref } = getElement();
+
+            // Scrollable tabs (phones): the chosen tab stays fully visible.
+            if ( ref && ref.scrollIntoView ) {
+                ref.scrollIntoView( { block: 'nearest', inline: 'nearest', behavior: 'smooth' } );
+            }
 
             state.queue.status = status;
             state.queue.page = 1;
@@ -1779,6 +1792,8 @@ const { state, actions, callbacks } = store( NAMESPACE, {
                 actions.workflowEditor.close();
             } else if ( 'handover' === sheet ) {
                 actions.handovers.closeSheet();
+            } else if ( 'settings' === sheet ) {
+                actions.settings.close();
             }
         } ),
         *reopenStep() {
@@ -2003,6 +2018,33 @@ const { state, actions, callbacks } = store( NAMESPACE, {
                 }
             } finally {
                 state.busy = false;
+            }
+        },
+        /**
+         * More actions of the current order (action bar on phones): back to the previous step, put the order back.
+         */
+        *openActionMenu() {
+            const item = state.currentItem;
+
+            if ( ! item || state.busy ) {
+                return;
+            }
+
+            const labels = config.i18n.actionMenu;
+            const menu = [];
+
+            if ( state.canGoBack ) {
+                menu.push( { key: 'back', label: labels.back } );
+            }
+
+            menu.push( { key: 'release', label: labels.putBack } );
+
+            const choice = yield actionSheet( { title: sprintf( labels.title, item.order_number ), actions: menu, cancelLabel: config.i18n.dialog.cancel } );
+
+            if ( 'back' === choice ) {
+                yield actions.reopenStep();
+            } else if ( 'release' === choice ) {
+                yield actions.releaseItem();
             }
         },
         *releaseItem() {
@@ -2270,6 +2312,7 @@ const { state, actions, callbacks } = store( NAMESPACE, {
             };
 
             gestures.init();
+            sheetGestures.init();
 
             window.addEventListener( 'online', updateOnline );
             window.addEventListener( 'offline', updateOnline );

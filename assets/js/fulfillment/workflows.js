@@ -14,6 +14,7 @@ import { store, getContext, getConfig, getElement, withSyncEvent } from '@wordpr
 import * as api from './api.js';
 import * as hooks from './hooks.js';
 import { loadCountries } from './countries.js';
+import { confirm } from './dialog.js';
 import { isSettingShown } from './step-settings.js';
 
 const NAMESPACE = 'shiptastic/fulfillment';
@@ -746,8 +747,8 @@ const { state, actions } = store( NAMESPACE, {
             /**
              * @return {boolean} Whether the editor closed (unsaved changes need a confirmation).
              */
-            close() {
-                if ( state.workflowEditor.dirty && ! window.confirm( i18n().discardChanges ) ) {
+            *close() {
+                if ( state.workflowEditor.dirty && ! ( yield confirm( { message: i18n().discardChanges, destructive: true } ) ) ) {
                     return false;
                 }
 
@@ -1113,7 +1114,13 @@ const { state, actions } = store( NAMESPACE, {
             *remove() {
                 const form = state.workflowEditor.form;
 
-                if ( ! form.id || ! window.confirm( i18n().confirmDelete ) ) {
+                if ( ! form.id ) {
+                    return;
+                }
+
+                const dialog = getConfig( NAMESPACE ).i18n.dialog || {};
+
+                if ( ! ( yield confirm( { message: i18n().confirmDelete, confirmLabel: dialog.delete, cancelLabel: dialog.cancel, destructive: true } ) ) ) {
                     return;
                 }
 

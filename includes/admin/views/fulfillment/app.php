@@ -21,11 +21,19 @@ $overview_tab_titles = array(
 	'handovers' => _x( 'Handovers', 'shipments', 'shiptastic-for-woocommerce' ),
 );
 $overview_tabs       = array_intersect_key( $overview_tab_titles, array_flip( \Vendidero\Shiptastic\BulkFulfillments\App::get_overview_tabs() ) );
+
+// Icons of the overview tabs (bottom tab bar on phones).
+$overview_tab_icons = array(
+	'workflows' => '<path d="M5 4h4v4H5zM15 10h4v4h-4zM5 16h4v4H5zM9 6h3a2 2 0 0 1 2 2v2m1 2h-3a2 2 0 0 0-2 2v4"/>',
+	'queue'     => '<path d="M4 13l2.5-7h11L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 13h5l1 2h4l1-2h5"/>',
+	'runs'      => '<path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v3h3M12 8v4l3 2"/>',
+	'handovers' => '<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7M7.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM17.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z"/>',
+);
 ?>
-<div class="stc-app" data-wp-interactive="shiptastic/fulfillment" data-wp-init="callbacks.init" data-wp-watch="callbacks.syncUrl" data-wp-class--is-busy="state.busy" data-wp-class--is-run="state.isSubScreen" data-wp-on-document--keydown="actions.closeSheetOnEscape">
+<div class="stc-app" data-wp-interactive="shiptastic/fulfillment" data-wp-init="callbacks.init" data-wp-watch="callbacks.syncUrl" data-wp-class--is-busy="state.busy" data-wp-class--is-run="state.isSubScreen" data-wp-class--has-item-images="state.itemDisplay.images" data-wp-class--has-large-images="state.itemDisplay.largeImages" data-wp-on-document--keydown="actions.closeSheetOnEscape">
 	<header class="stc-page-header">
 		<div class="stc-page-header-main">
-			<button type="button" class="stc-icon-button stc-header-back" data-wp-on--click="actions.goToOverview" data-wp-bind--hidden="!state.isSubScreen" aria-label="<?php echo esc_attr_x( 'Back to overview', 'shipments', 'shiptastic-for-woocommerce' ); ?>">&larr;</button>
+			<button type="button" class="stc-icon-button stc-header-back" data-wp-on--click="actions.goToOverview" data-wp-bind--hidden="!state.isSubScreen" aria-label="<?php echo esc_attr_x( 'Back to overview', 'shipments', 'shiptastic-for-woocommerce' ); ?>"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7"/></svg></button>
 			<h1 class="stc-breadcrumbs">
 				<nav aria-label="<?php echo esc_attr_x( 'Breadcrumbs', 'shipments', 'shiptastic-for-woocommerce' ); ?>">
 					<ol>
@@ -51,6 +59,10 @@ $overview_tabs       = array_intersect_key( $overview_tab_titles, array_flip( \V
 		</div>
 		<div class="stc-page-actions">
 			<button type="button" class="stc-button is-small" data-wp-on--click="actions.shipments.open" data-wp-bind--hidden="!state.showShipmentsButton" data-wp-text="state.shipmentsButtonText"></button>
+			<?php if ( current_user_can( 'manage_woocommerce' ) ) : ?>
+				<?php /* Settings of the app which are not workflow specific (settings.php). */ ?>
+				<button type="button" class="stc-icon-button stc-header-settings" data-wp-on--click="actions.settings.open" data-wp-bind--hidden="state.isSubScreen" aria-label="<?php echo esc_attr_x( 'Settings', 'shipments', 'shiptastic-for-woocommerce' ); ?>" title="<?php echo esc_attr_x( 'Settings', 'shipments', 'shiptastic-for-woocommerce' ); ?>"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+			<?php endif; ?>
 			<a class="stc-button is-small is-tertiary stc-header-exit" data-wp-class--is-run="state.isSubScreen" href="<?php echo esc_url( admin_url( 'admin.php?page=wc-orders' ) ); ?>"><?php echo esc_html_x( 'Exit', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
 		</div>
 	</header>
@@ -87,6 +99,9 @@ $overview_tabs       = array_intersect_key( $overview_tab_titles, array_flip( \V
 			<nav class="stc-overview-tabs" role="tablist" aria-label="<?php echo esc_attr_x( 'Fulfillment', 'shipments', 'shiptastic-for-woocommerce' ); ?>">
 				<?php foreach ( $overview_tabs as $overview_tab => $overview_tab_title ) : ?>
 					<button type="button" role="tab" class="stc-overview-tab" id="stc-tab-<?php echo esc_attr( $overview_tab ); ?>" aria-controls="stc-panel-<?php echo esc_attr( $overview_tab ); ?>" data-wp-context='<?php echo wp_json_encode( array( 'tab' => $overview_tab ) ); ?>' data-wp-on--click="actions.showOverviewTab" data-wp-bind--hidden="!state.isOverviewTabAvailable" data-wp-class--is-active="state.isActiveOverviewTab" data-wp-bind--aria-selected="state.isActiveOverviewTab">
+						<?php if ( isset( $overview_tab_icons[ $overview_tab ] ) ) : ?>
+							<svg class="stc-tab-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><?php echo $overview_tab_icons[ $overview_tab ]; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></svg>
+						<?php endif; ?>
 						<?php if ( 'runs' === $overview_tab ) : ?>
 							<span data-wp-text="state.runsListTitle"><?php echo esc_html( $overview_tab_title ); ?></span>
 						<?php else : ?>
@@ -397,13 +412,21 @@ $overview_tabs       = array_intersect_key( $overview_tab_titles, array_flip( \V
 				</div>
 			</div>
 		</section>
+
+		<?php
+		if ( current_user_can( 'manage_woocommerce' ) ) {
+			echo \Vendidero\Shiptastic\BulkFulfillments\App::render_view( 'settings' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		}
+		?>
 	</main>
 
 	<footer class="stc-actionbar" data-wp-bind--hidden="!state.showActionBar">
 		<?php /* Steps running automatically once the current step is submitted. */ ?>
 		<p class="stc-auto-hint" role="status" data-wp-bind--hidden="!state.autoStepsText" data-wp-class--is-running="state.busy" data-wp-text="state.autoStepsText"></p>
-		<button type="button" class="stc-button" data-wp-on--click="actions.reopenStep" data-wp-bind--hidden="!state.canGoBack" data-wp-bind--disabled="state.busy" aria-label="<?php echo esc_attr_x( 'Back to the previous step', 'shipments', 'shiptastic-for-woocommerce' ); ?>">&larr; <?php echo esc_html_x( 'Back', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
-		<button type="button" class="stc-button" data-wp-on--click="actions.releaseItem" data-wp-bind--disabled="state.busy"><?php echo esc_html_x( 'Put back', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+		<?php /* Phones: back and put back are offered within the more menu (action sheet), the primary action gets the room. */ ?>
+		<button type="button" class="stc-button stc-actionbar-secondary" data-wp-on--click="actions.reopenStep" data-wp-bind--hidden="!state.canGoBack" data-wp-bind--disabled="state.busy" aria-label="<?php echo esc_attr_x( 'Back to the previous step', 'shipments', 'shiptastic-for-woocommerce' ); ?>">&larr; <?php echo esc_html_x( 'Back', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+		<button type="button" class="stc-button stc-actionbar-secondary" data-wp-on--click="actions.releaseItem" data-wp-bind--disabled="state.busy"><?php echo esc_html_x( 'Put back', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+		<button type="button" class="stc-button stc-actionbar-more" data-wp-on--click="actions.openActionMenu" data-wp-bind--disabled="state.busy" aria-haspopup="menu" aria-label="<?php echo esc_attr_x( 'More actions', 'shipments', 'shiptastic-for-woocommerce' ); ?>"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
 		<button type="button" class="stc-button is-primary is-large" data-wp-on--click="actions.submitStep" data-wp-bind--disabled="state.busy" data-wp-text="state.submitLabel"><?php echo esc_html_x( 'Continue', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
 	</footer>
 </div>

@@ -39,6 +39,84 @@ class App {
 		// Service worker (offline support): served below /wp-admin/ so that it may control the app page.
 		add_action( 'wp_ajax_stc_fulfillment_sw', array( __CLASS__, 'service_worker' ) );
 		add_action( 'wp_ajax_nopriv_stc_fulfillment_sw', array( __CLASS__, 'service_worker' ) );
+
+		// Web app manifest: the app may be added to the home screen and opens without the browser UI (like a native app).
+		add_action( 'wp_ajax_stc_fulfillment_manifest', array( __CLASS__, 'manifest' ) );
+		add_action( 'wp_ajax_nopriv_stc_fulfillment_manifest', array( __CLASS__, 'manifest' ) );
+	}
+
+	/**
+	 * @return string The URL of the web app manifest.
+	 */
+	protected static function get_manifest_url() {
+		return add_query_arg(
+			array(
+				'action' => 'stc_fulfillment_manifest',
+				'v'      => Package::get_version(),
+			),
+			admin_url( 'admin-ajax.php' )
+		);
+	}
+
+	/**
+	 * @param int $size
+	 *
+	 * @return string The site icon (if set) as app icon, e.g. on the home screen.
+	 */
+	protected static function get_icon_url( $size = 512 ) {
+		return (string) get_site_icon_url( $size );
+	}
+
+	/**
+	 * Outputs the web app manifest: opened from the home screen, the app runs standalone (without the browser UI). Not
+	 * user specific.
+	 */
+	public static function manifest() {
+		$icons = array(
+			array(
+				'src'     => Package::get_url( 'assets/icons/fulfillment-app.svg' ),
+				'sizes'   => 'any',
+				'type'    => 'image/svg+xml',
+				'purpose' => 'any',
+			),
+		);
+
+		foreach ( array( 192, 512 ) as $size ) {
+			if ( $url = self::get_icon_url( $size ) ) {
+				$icons[] = array(
+					'src'   => $url,
+					'sizes' => $size . 'x' . $size,
+				);
+			}
+		}
+
+		$manifest = array(
+			'name'             => sprintf( /* translators: %s: site name */ _x( 'Fulfillment – %s', 'shipments', 'shiptastic-for-woocommerce' ), wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) ),
+			'short_name'       => _x( 'Fulfillment', 'shipments', 'shiptastic-for-woocommerce' ),
+			'id'               => self::get_url(),
+			'start_url'        => self::get_url(),
+			'scope'            => admin_url(),
+			'display'          => 'standalone',
+			'orientation'      => 'any',
+			'background_color' => '#f0f0f1',
+			'theme_color'      => '#ffffff',
+			'icons'            => $icons,
+		);
+
+		/**
+		 * Filter to adjust the web app manifest of the fulfillment app (e.g. name, icons, colors).
+		 *
+		 * @param array $manifest
+		 *
+		 * @package Vendidero/Shiptastic
+		 */
+		$manifest = apply_filters( 'woocommerce_shiptastic_fulfillment_app_manifest', $manifest );
+
+		header( 'Content-Type: application/manifest+json; charset=utf-8' );
+		header( 'X-Content-Type-Options: nosniff' );
+
+		echo wp_json_encode( $manifest, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+		exit();
 	}
 
 	/**
@@ -517,6 +595,24 @@ JS;
 					/* translators: %s step title */
 					'readyStatus'       => _x( 'Ready to finish: %s', 'shipments', 'shiptastic-for-woocommerce' ),
 					'error'             => _x( 'Something went wrong. Please try again.', 'shipments', 'shiptastic-for-woocommerce' ),
+					// Confirmation dialogs (in-app, e.g. an action sheet on phones).
+					'dialog'            => array(
+						'discard'     => _x( 'Discard changes', 'shipments', 'shiptastic-for-woocommerce' ),
+						'keepEditing' => _x( 'Keep editing', 'shipments', 'shiptastic-for-woocommerce' ),
+						'delete'      => _x( 'Delete', 'shipments', 'shiptastic-for-woocommerce' ),
+						'cancel'      => _x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ),
+					),
+					// More actions of the current order (action bar on phones).
+					'actionMenu'        => array(
+						/* translators: %s order number */
+						'title'   => _x( 'Order #%s', 'shipments', 'shiptastic-for-woocommerce' ),
+						'back'    => _x( 'Back to the previous step', 'shipments', 'shiptastic-for-woocommerce' ),
+						'putBack' => _x( 'Put back', 'shipments', 'shiptastic-for-woocommerce' ),
+					),
+					'settings'          => array(
+						'saved'          => _x( 'Settings saved.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'discardChanges' => _x( 'Discard your changes to the settings?', 'shipments', 'shiptastic-for-woocommerce' ),
+					),
 					/* translators: %s time */
 					'lockUntil'         => _x( 'until %s', 'shipments-lock', 'shiptastic-for-woocommerce' ),
 					/* translators: %s user who started the automation */
@@ -962,6 +1058,15 @@ JS;
 				),
 				// Labels created right now, offered for printing (key, title, url).
 				'printLabels'       => array(),
+				// Settings of the app which are not workflow specific (AppSettings), the settings sheet (managers).
+				'appSettings'       => AppSettings::get(),
+				'settingsSheet'     => array(
+					'open'   => false,
+					'saving' => false,
+					'dirty'  => false,
+					'error'  => '',
+					'form'   => new \stdClass(),
+				),
 			)
 		);
 	}
@@ -1037,7 +1142,19 @@ JS;
 		<head>
 			<meta charset="<?php bloginfo( 'charset' ); ?>">
 			<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-			<meta name="theme-color" content="#1e1e1e">
+			<?php /* The browser UI (e.g. the status bar) blends with the light page header, like a native app. */ ?>
+			<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+			<meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
+			<meta name="color-scheme" content="light dark">
+			<meta name="mobile-web-app-capable" content="yes">
+			<meta name="apple-mobile-web-app-capable" content="yes">
+			<meta name="apple-mobile-web-app-status-bar-style" content="default">
+			<meta name="apple-mobile-web-app-title" content="<?php echo esc_attr_x( 'Fulfillment', 'shipments', 'shiptastic-for-woocommerce' ); ?>">
+			<meta name="format-detection" content="telephone=no">
+			<link rel="manifest" href="<?php echo esc_url( self::get_manifest_url() ); ?>">
+			<?php if ( $touch_icon = self::get_icon_url( 180 ) ) : ?>
+				<link rel="apple-touch-icon" href="<?php echo esc_url( $touch_icon ); ?>">
+			<?php endif; ?>
 			<title><?php echo esc_html_x( 'Fulfillment', 'shipments', 'shiptastic-for-woocommerce' ); ?></title>
 			<?php $styles_path = Package::get_path( 'build/static/fulfillment-styles.css' ); ?>
 			<?php /* Versioned by the file's modification time (like the modules): changed styles are never served from the cache. */ ?>

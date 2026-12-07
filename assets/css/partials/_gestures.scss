@@ -1,0 +1,106 @@
+/**
+ * Gestures shared by the fulfillment app and the order shipments app (edit order screen), see
+ * assets/js/fulfillment/gestures.js: swipe, drag & drop (handle, ghost, drop targets) and steppers.
+ *
+ * Sizes and colors are custom properties of the app (fallbacks for the ghost, which is appended to the body).
+ */
+.stc-stepper-button {
+  flex-shrink: 0;
+  width: var(--stc-touch, 44px);
+  height: var(--stc-touch, 44px);
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--stc-color-primary, #3858e9);
+  font: inherit;
+  font-size: 20px;
+  cursor: pointer;
+  touch-action: manipulation;
+
+  &:disabled {
+    color: var(--stc-color-neutral-strong, #c3c3c3);
+    cursor: default;
+  }
+}
+
+.stc-stepper {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--stc-color-border, #e0e0e0);
+  border-radius: 4px;
+
+
+  .stc-stepper-value {
+    min-width: 48px;
+    font-weight: 600;
+    text-align: center;
+  }
+}
+
+/* Swipe: rows follow the finger, background hints the result (right: add, left: remove). */
+.stc-item.is-swipeable {
+  position: relative;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform .15s ease-out, background-color .15s;
+
+  &.is-swiping {
+    z-index: 1;
+    transition: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .12);
+  }
+
+  &.is-swipe-right {
+    background: var(--stc-color-success-tint, #d7eedc);
+  }
+
+  &.is-swipe-left {
+    background: var(--stc-color-error-tint, #f7dcdc);
+  }
+}
+
+/* Drag & drop */
+.stc-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  min-height: var(--stc-touch, 44px);
+  margin-left: -8px;
+  color: var(--stc-color-muted, #757575);
+  font-size: 20px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.stc-item.is-dragging {
+  opacity: .4;
+}
+
+.stc-drag-ghost {
+  position: fixed;
+  z-index: 1000;
+  margin: 0;
+  border: 1px solid var(--stc-color-primary, #3858e9);
+  border-radius: var(--stc-radius, 8px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .25);
+  opacity: .95;
+  pointer-events: none;
+  list-style: none;
+  font-family: inherit;
+  font-size: 15px;
+}
+
+[data-stc-drop].is-drop-target {
+  outline: 2px dashed var(--stc-color-primary, #3858e9);
+  outline-offset: 2px;
+  background-color: var(--stc-color-primary-subtle, #eef1fd);
+}
+
+.stc-drop-hint {
+  padding: 12px;
+  border: 1px dashed var(--stc-color-border, #e0e0e0);
+  border-radius: var(--stc-radius, 8px);
+  text-align: center;
+}

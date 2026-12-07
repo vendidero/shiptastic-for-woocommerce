@@ -288,6 +288,12 @@ const StaticConfig = {
                     transform: minifyModule,
                 },
                 {
+                    from: 'assets/js/order-shipments/**/*.js',
+                    to: ( { absoluteFilename } ) => path.resolve( __dirname, 'build/order-shipments', path.relative( path.resolve( __dirname, 'assets/js/order-shipments' ), absoluteFilename ) ),
+                    toType: 'file',
+                    transform: minifyModule,
+                },
+                {
                     from: 'assets/js/static/binpackingjs/**/*',
                     to: ( { absoluteFilename } ) => path.resolve( __dirname, 'build/static/binpackingjs', path.relative( path.resolve( __dirname, 'assets/js/static/binpackingjs' ), absoluteFilename ) ),
                     toType: 'file',

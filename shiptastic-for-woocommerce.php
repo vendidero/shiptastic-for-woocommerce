@@ -7,7 +7,7 @@
  * Author URI: https://vendidero.com
  * Text Domain: shiptastic-for-woocommerce
  * Version: 6.0.0
- * Requires at least: 5.4
+ * Requires at least: 6.7
  * Requires PHP: 5.6
  * License: GPLv3
  * Requires Plugins: woocommerce

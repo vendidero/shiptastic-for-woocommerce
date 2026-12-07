@@ -5,13 +5,14 @@
  */
 defined( 'ABSPATH' ) || exit;
 ?>
-<div class="stc-sheet stc-order-sheet" role="dialog" aria-modal="true" aria-labelledby="stc-order-title" data-wp-bind--hidden="!state.orderDetails.open">
+<div class="stc-sheet stc-order-sheet" role="dialog" data-wp-class--is-dirty="state.orderDetails.dirty" aria-modal="true" aria-labelledby="stc-order-title" data-wp-bind--hidden="!state.orderDetails.open">
+	<div class="stc-sheet-backdrop" data-wp-on--click="actions.orderDetails.close"></div>
 	<div class="stc-sheet-panel">
 		<header class="stc-sheet-header">
 			<h2 id="stc-order-title" class="stc-sheet-title"><?php echo esc_html_x( 'Order', 'shipments', 'shiptastic-for-woocommerce' ); ?> #<span data-wp-text="state.currentItem.order_number"></span></h2>
 			<div class="stc-sheet-actions">
 				<a class="stc-button is-small" target="_blank" data-wp-bind--href="state.orderDetailsData.editUrl"><?php echo esc_html_x( 'Open order', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
-				<button type="button" class="stc-icon-button" data-wp-on--click="actions.orderDetails.close" aria-label="<?php echo esc_attr_x( 'Close', 'shipments', 'shiptastic-for-woocommerce' ); ?>">&times;</button>
+				<button type="button" class="stc-icon-button stc-sheet-close" data-stc-sheet-close data-wp-on--click="actions.orderDetails.close" aria-label="<?php echo esc_attr_x( 'Close', 'shipments', 'shiptastic-for-woocommerce' ); ?>">&times;</button>
 			</div>
 		</header>
 
@@ -73,7 +74,7 @@ defined( 'ABSPATH' ) || exit;
 		</div>
 
 		<footer class="stc-sheet-footer">
-			<button type="button" class="stc-button" data-wp-on--click="actions.orderDetails.close"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+			<button type="button" class="stc-button stc-sheet-cancel" data-wp-on--click="actions.orderDetails.close"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
 			<button type="button" class="stc-button is-primary is-large" data-wp-on--click="actions.orderDetails.save" data-wp-bind--disabled="!state.orderDetailsData.canSave"><?php echo esc_html_x( 'Save address', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
 		</footer>
 	</div>

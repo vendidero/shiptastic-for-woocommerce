@@ -39,6 +39,7 @@ class Bootstrap {
 			$this->container->get( Admin::class )::init();
 			$this->container->get( Wizard::class )::init();
 			BulkFulfillments\App::init();
+			\Vendidero\Shiptastic\Admin\OrderShipments\App::init();
 		}
 
 		// Shared devices: data of the fulfillment app stored in the browser is removed once logged out (login screen).

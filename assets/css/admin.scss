@@ -3275,3 +3275,174 @@ table.wc-stc-shipping-providers {
     color: #b32d2e;
   }
 }
+
+// Modals: the submit button on the right (WooCommerce spreads the footer's elements, a single one stays left).
+.wc-stc-admin-shipment-modal,
+.wc-stc-handover-modal-content {
+  .wc-backbone-modal-main footer .inner {
+    justify-content: flex-end;
+    gap: 8px;
+  }
+}
+
+/**
+ * Table row actions: the actions chosen within the screen options as buttons, the others within the "More actions"
+ * menu (see Admin\TableActions::render(), admin-action-menu.js).
+ */
+.wc-stc-action-buttons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  vertical-align: middle;
+}
+
+.wc-stc-action-menu {
+  position: relative;
+  display: inline-flex;
+
+  .button.wc-stc-action-menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2em;
+    height: 2em;
+    min-width: 30px;
+    min-height: 30px;
+    margin: 2px 0 2px 4px;
+    padding: 0;
+    vertical-align: middle;
+
+    .dashicons {
+      width: 16px;
+      height: 16px;
+      font-size: 16px;
+      line-height: 1;
+    }
+
+    &[aria-expanded="true"] {
+      background: #f0f0f1;
+    }
+  }
+
+  &.is-open > .wc-stc-action-menu-items {
+    display: block;
+  }
+}
+
+.wc-stc-action-menu-items {
+  display: none;
+  position: fixed;
+  z-index: 100000;
+  box-sizing: border-box;
+  min-width: 200px;
+  max-width: 320px;
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 0;
+  border: 1px solid #c3c4c7;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .15);
+  text-align: left;
+
+  .wc-stc-shipment-action-button-group {
+    display: block;
+    margin: 0;
+
+    & + .wc-stc-action-menu-item,
+    .wc-stc-action-menu-item + & {
+      border-top: 1px solid #f0f0f1;
+    }
+  }
+
+  .wc-stc-action-menu-title {
+    display: block;
+    padding: 6px 12px 2px;
+    color: #757575;
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+  }
+
+  // Items: the name, the icon of the action (dashicon) in front of it.
+  a.button.wc-stc-shipment-action-button.wc-stc-action-menu-item {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    box-sizing: border-box;
+    width: 100%;
+    height: auto;
+    min-height: 34px;
+    margin: 0;
+    padding: 0 12px 0 38px;
+    overflow: hidden;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    color: #1e1e1e;
+    font-size: 13px;
+    line-height: 1.4;
+    text-align: left;
+    text-indent: 0;
+    white-space: nowrap;
+
+    .btn-content {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    &::after {
+      left: 0;
+      width: 38px;
+      margin: 0;
+      color: #757575;
+      font-size: 16px;
+      line-height: 34px;
+      text-align: center;
+    }
+
+    &:hover,
+    &:focus {
+      background: #f0f0f1;
+      color: var(--wp-admin-theme-color, #2271b1);
+      outline: none;
+
+      &::after {
+        color: inherit;
+      }
+    }
+
+    &:focus-visible {
+      box-shadow: inset 0 0 0 2px var(--wp-admin-theme-color, #2271b1);
+    }
+
+    &.delete,
+    &.cancel-pickup {
+      color: #b32d2e;
+
+      &::after {
+        color: #b32d2e;
+      }
+
+      &:hover,
+      &:focus {
+        background: #fcf0f1;
+      }
+    }
+
+    &.loading {
+      .btn-content {
+        display: inline;
+      }
+
+      .spinner {
+        position: absolute;
+        left: 11px;
+        margin: 0;
+      }
+    }
+  }
+}

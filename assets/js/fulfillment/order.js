@@ -12,6 +12,7 @@ import { store, getContext, getConfig } from '@wordpress/interactivity';
 import * as api from './api.js';
 import * as hooks from './hooks.js';
 import { loadCountries } from './countries.js';
+import { confirm } from './dialog.js';
 
 const NAMESPACE = 'shiptastic/fulfillment';
 const i18n = () => getConfig( NAMESPACE ).i18n.orderDetails;
@@ -177,8 +178,8 @@ const { state, actions } = store( NAMESPACE, {
                     body.scrollTop = 0;
                 }
             },
-            close() {
-                if ( state.orderDetails.dirty && ! window.confirm( i18n().discardChanges ) ) {
+            *close() {
+                if ( state.orderDetails.dirty && ! ( yield confirm( { message: i18n().discardChanges, destructive: true } ) ) ) {
                     return;
                 }
 

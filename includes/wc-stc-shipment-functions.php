@@ -1437,7 +1437,20 @@ function wc_stc_get_shipment_order_shipping_method_id( $order, $method_id = '' )
 	return apply_filters( 'woocommerce_shiptastic_shipment_order_shipping_method_id', $id, $order, $method_id );
 }
 
-function wc_stc_render_shipment_action_buttons( $actions ) {
+/**
+ * @param array $actions
+ * @param array $args in_menu: render the actions as items of a "More actions" menu (name shown, see
+ *                    Admin\TableActions::render()).
+ *
+ * @return string
+ */
+function wc_stc_render_shipment_action_buttons( $actions, $args = array() ) {
+	$args         = wp_parse_args(
+		$args,
+		array(
+			'in_menu' => false,
+		)
+	);
 	$actions_html = '';
 
 	foreach ( $actions as $action ) {
@@ -1456,15 +1469,19 @@ function wc_stc_render_shipment_action_buttons( $actions ) {
 		);
 
 		if ( ! empty( $action['group'] ) ) {
-			$actions_html .= '<div class="wc-stc-shipment-action-button-group"><label>' . esc_html( $action['group'] ) . '</label> <span class="wc-stc-shipment-action-button-group__items">' . wc_stc_render_shipment_action_buttons( $action['actions'] ) . '</span></div>';
+			if ( $args['in_menu'] ) {
+				$actions_html .= '<div class="wc-stc-shipment-action-button-group" role="group" aria-label="' . esc_attr( $action['group'] ) . '"><span class="wc-stc-action-menu-title">' . esc_html( $action['group'] ) . '</span>' . wc_stc_render_shipment_action_buttons( $action['actions'], $args ) . '</div>';
+			} else {
+				$actions_html .= '<div class="wc-stc-shipment-action-button-group"><label>' . esc_html( $action['group'] ) . '</label> <span class="wc-stc-shipment-action-button-group__items">' . wc_stc_render_shipment_action_buttons( $action['actions'] ) . '</span></div>';
+			}
 		} elseif ( isset( $action['action'], $action['url'], $action['name'] ) ) {
-			$classes = 'button wc-stc-shipment-action-button tip wc-stc-shipment-action-button-' . $action['action'] . ' ' . $action['action'] . ' ' . $action['classes'];
+			$classes = 'button wc-stc-shipment-action-button ' . ( $args['in_menu'] ? 'wc-stc-action-menu-item' : 'tip' ) . ' wc-stc-shipment-action-button-' . $action['action'] . ' ' . $action['action'] . ' ' . $action['classes'];
 
 			if ( empty( $action['title'] ) ) {
 				$action['title'] = $action['name'];
 			}
 
-			$custom_attributes = '';
+			$custom_attributes = $args['in_menu'] ? ' role="menuitem"' : '';
 
 			foreach ( $action['custom_attributes'] as $attribute => $val ) {
 				$custom_attributes .= ' ' . esc_attr( $attribute ) . '="' . esc_attr( $val ) . '"';
