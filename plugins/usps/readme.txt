@@ -1,7 +1,7 @@
 === Shiptastic integration for USPS – WooCommerce Shipping Labels & Tracking ===
 Contributors: vendidero, vdwoocommercesupport
 Tags: usps, usps label, shipping label, usps tracking, return label
-Requires at least: 5.4
+Requires at least: 6.7
 Tested up to: 7.0
 Stable tag: 1.0.0
 Requires PHP: 7.4

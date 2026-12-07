@@ -6,6 +6,7 @@
  * Author: vendidero
  * Author URI: https://vendidero.com
  * Version: 1.2.0
+ * Requires at least: 6.7
  * Requires PHP: 7.0
  * License: GPLv3
  * Requires Plugins: shiptastic-for-woocommerce

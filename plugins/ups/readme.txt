@@ -1,7 +1,7 @@
 === Shiptastic integration for UPS – WooCommerce Shipping Labels & Returns ===
 Contributors: vendidero, vdwoocommercesupport
 Tags: ups, shipping label, woocommerce shipping, return label, access point
-Requires at least: 5.4
+Requires at least: 6.7
 Tested up to: 7.0
 Stable tag: 1.2.0
 Requires PHP: 7.0
