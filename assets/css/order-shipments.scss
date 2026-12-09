@@ -191,15 +191,14 @@
 	box-sizing: border-box;
 	display: inline-flex;
 	align-items: center;
-	min-height: 24px;
-	padding: 2px 8px;
-	// Like WordPress' badges (components-badge): radius of buttons and inputs.
-	border-radius: 2px;
+	// Small badges like StoreaBill's (sab-status) and Shiptastic's status badges of the tables.
+	padding: .2em .5em;
+	border-radius: 3px;
 	// Colors of WooCommerce's order status badges (pending/on-hold/processing/completed/failed).
 	background: #e5e5e5;
 	color: #777;
-	font-size: 12px;
-	line-height: 20px;
+	font-size: .9em;
+	line-height: normal;
 	white-space: nowrap;
 
 	// Not (fully) shipped yet: yellow like WooCommerce's on-hold.
