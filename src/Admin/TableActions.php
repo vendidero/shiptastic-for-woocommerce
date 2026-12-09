@@ -28,15 +28,19 @@ class TableActions {
 	 */
 	public static function get_tables() {
 		$tables = array(
-			'shipments'        => array(
+			'shipments'         => array(
 				'screen'          => 'woocommerce_page_wc-stc-shipments',
 				'per_page_option' => 'woocommerce_page_wc_stc_shipments_per_page',
 			),
-			'return_shipments' => array(
+			'return_shipments'  => array(
 				'screen'          => 'woocommerce_page_wc-stc-return-shipments',
 				'per_page_option' => 'woocommerce_page_wc_stc_return_shipments_per_page',
 			),
-			'handovers'        => array(
+			'inbound_shipments' => array(
+				'screen'          => 'woocommerce_page_' . \Vendidero\Shiptastic\Inbound::ADMIN_PAGE,
+				'per_page_option' => 'woocommerce_page_wc_stc_inbound_shipments_per_page',
+			),
+			'handovers'         => array(
 				'screen'          => 'woocommerce_page_' . \Vendidero\Shiptastic\Handovers\Admin::PAGE,
 				'per_page_option' => \Vendidero\Shiptastic\Handovers\Table::PER_PAGE_OPTION,
 			),
@@ -77,12 +81,14 @@ class TableActions {
 	public static function get_configurable_actions( $table ) {
 		$actions = array();
 
-		if ( in_array( $table, array( 'shipments', 'return_shipments' ), true ) ) {
-			$shipment_type = 'return_shipments' === $table ? 'return' : 'simple';
+		if ( in_array( $table, array( 'shipments', 'return_shipments', 'inbound_shipments' ), true ) ) {
+			$shipment_type = 'shipments' === $table ? 'simple' : str_replace( '_shipments', '', $table );
 
 			$actions['processing'] = _x( 'Processing', 'shipments', 'shiptastic-for-woocommerce' );
 
-			if ( 'return' === $shipment_type ) {
+			if ( 'inbound' === $shipment_type ) {
+				$actions['received'] = _x( 'Received', 'shipments', 'shiptastic-for-woocommerce' );
+			} elseif ( 'return' === $shipment_type ) {
 				$actions['received']           = _x( 'Delivered', 'shipments', 'shiptastic-for-woocommerce' );
 				$actions['confirm']            = _x( 'Confirm return request', 'shipments', 'shiptastic-for-woocommerce' );
 				$actions['email_notification'] = _x( 'Send notification to customer', 'shipments', 'shiptastic-for-woocommerce' );
@@ -120,9 +126,10 @@ class TableActions {
 	 */
 	protected static function get_default_pinned_actions( $table ) {
 		$defaults = array(
-			'shipments'        => array( 'processing', 'shipped', 'label' ),
-			'return_shipments' => array( 'received', 'confirm', 'label' ),
-			'handovers'        => array( 'pickup', 'close', 'download_manifest' ),
+			'shipments'         => array( 'processing', 'shipped', 'label' ),
+			'return_shipments'  => array( 'received', 'confirm', 'label' ),
+			'inbound_shipments' => array( 'received', 'label' ),
+			'handovers'         => array( 'pickup', 'close', 'download_manifest' ),
 		);
 
 		return isset( $defaults[ $table ] ) ? $defaults[ $table ] : array();

@@ -1549,13 +1549,23 @@ class Simple extends WC_Data implements ShippingProvider {
 	public function get_supported_shipment_types() {
 		$shipment_types = array();
 
-		foreach ( wc_stc_get_shipment_types() as $shipment_type ) {
+		foreach ( wc_stc_get_shipment_label_types() as $shipment_type ) {
 			if ( $this->supports_labels( $shipment_type ) ) {
 				$shipment_types[] = $shipment_type;
 			}
 		}
 
 		return $shipment_types;
+	}
+
+	/**
+	 * Merge changes with data and clear. Array props (e.g. configuration sets, label references) are replaced as a
+	 * whole: WC_Data::apply_changes() merges them recursively which keeps entries removed (e.g. reset configuration
+	 * sets) within the instance after saving.
+	 */
+	public function apply_changes() {
+		$this->data    = array_replace( $this->data, $this->changes );
+		$this->changes = array();
 	}
 
 	public function save() {

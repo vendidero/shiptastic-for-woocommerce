@@ -233,6 +233,15 @@ abstract class Shipment extends WC_Data {
 	}
 
 	/**
+	 * Whether the shipment is sent to the shop (e.g. returns, inbound shipments) instead of the customer.
+	 *
+	 * @return bool
+	 */
+	public function is_incoming() {
+		return wc_stc_shipment_is_incoming( $this );
+	}
+
+	/**
 	 * Merge changes with data and clear.
 	 * Overrides WC_Data::apply_changes.
 	 *
@@ -580,23 +589,41 @@ abstract class Shipment extends WC_Data {
 		if ( is_null( $this->label_configuration_set ) ) {
 			$this->label_configuration_set = false;
 
-			if ( $packaging = $this->get_packaging() ) {
-				if ( $method_set = $packaging->get_configuration_set( $this ) ) {
-					$this->label_configuration_set = $method_set;
-				}
-			}
+			/*
+			 * Inbound shipments: the inbound label settings (packaging, shipping method, provider) first, the settings
+			 * of their label type (e.g. return labels) otherwise.
+			 */
+			$types = array_unique( array( wc_stc_get_label_configuration_type_by_shipment( $this ), wc_stc_get_label_type_by_shipment( $this ) ) );
 
-			if ( ! $this->label_configuration_set && ( $method = $this->get_shipping_method_instance() ) ) {
-				if ( $method_set = $method->get_configuration_set( $this ) ) {
-					$this->label_configuration_set = $method_set;
-				}
-			}
+			foreach ( $types as $type ) {
+				$args = array(
+					'shipping_provider_name' => $this->get_shipping_provider(),
+					'shipment_type'          => $type,
+					'zone'                   => $this->get_shipping_zone(),
+				);
 
-			if ( ! $this->label_configuration_set && ( $provider = $this->get_shipping_provider_instance() ) ) {
-				if ( is_a( $provider, 'Vendidero\Shiptastic\Interfaces\LabelConfigurationSet' ) ) {
-					if ( $provider_set = $provider->get_configuration_set( $this ) ) {
-						$this->label_configuration_set = $provider_set;
+				if ( $packaging = $this->get_packaging() ) {
+					if ( $method_set = $packaging->get_configuration_set( $args ) ) {
+						$this->label_configuration_set = $method_set;
 					}
+				}
+
+				if ( ! $this->label_configuration_set && ( $method = $this->get_shipping_method_instance() ) ) {
+					if ( $method_set = $method->get_configuration_set( $args ) ) {
+						$this->label_configuration_set = $method_set;
+					}
+				}
+
+				if ( ! $this->label_configuration_set && ( $provider = $this->get_shipping_provider_instance() ) ) {
+					if ( is_a( $provider, 'Vendidero\Shiptastic\Interfaces\LabelConfigurationSet' ) ) {
+						if ( $provider_set = $provider->get_configuration_set( $args ) ) {
+							$this->label_configuration_set = $provider_set;
+						}
+					}
+				}
+
+				if ( $this->label_configuration_set ) {
+					break;
 				}
 			}
 		}
@@ -3904,7 +3931,7 @@ abstract class Shipment extends WC_Data {
 	 */
 	public function supports_label() {
 		if ( $provider = $this->get_shipping_provider_instance() ) {
-			if ( $provider->supports_labels( $this->get_type(), $this ) ) {
+			if ( $provider->supports_labels( wc_stc_get_label_type_by_shipment( $this ), $this ) ) {
 				return true;
 			}
 		}

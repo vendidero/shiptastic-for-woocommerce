@@ -113,6 +113,46 @@ class OrderShipmentsController extends \WC_REST_Controller {
 
 		register_rest_route(
 			$this->namespace,
+			$base . '/inbound',
+			array(
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'create_inbound' ),
+					'permission_callback' => array( $this, 'can_edit' ),
+					'args'                => array_merge(
+						$changes,
+						array(
+							'items'    => array(
+								'description' => _x( 'Quantities the customer sends in keyed by order item id.', 'shipments', 'shiptastic-for-woocommerce' ),
+								'type'        => 'object',
+								'required'    => true,
+							),
+							'received' => array(
+								'description' => _x( 'Whether the items were received already (e.g. dropped off in person).', 'shipments', 'shiptastic-for-woocommerce' ),
+								'type'        => 'boolean',
+								'default'     => false,
+							),
+						)
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace,
+			$base . '/inbound/ship-now',
+			array(
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'ship_now' ),
+					'permission_callback' => array( $this, 'can_edit' ),
+					'args'                => $changes,
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace,
 			$base . '/shipments/(?P<shipment_id>[\d]+)',
 			array(
 				array(
@@ -454,6 +494,67 @@ class OrderShipmentsController extends \WC_REST_Controller {
 	}
 
 	/**
+	 * Creates an inbound shipment for the items the customer sends in (e.g. for repair). Items received already
+	 * (e.g. dropped off in person) are marked as delivered, without a label (self-arranged).
+	 */
+	public function create_inbound( $request ) {
+		return $this->run(
+			$request,
+			function ( $order_shipment ) use ( $request ) {
+				if ( ! $order_shipment->needs_inbound() ) {
+					return new WP_Error( 'no_items_left', _x( 'This order contains enough inbound shipments already.', 'shipments', 'shiptastic-for-woocommerce' ), array( 'status' => 400 ) );
+				}
+
+				$items = array();
+
+				foreach ( (array) $request['items'] as $order_item_id => $quantity ) {
+					if ( absint( $quantity ) > 0 ) {
+						$items[ absint( $order_item_id ) ] = absint( $quantity );
+					}
+				}
+
+				if ( empty( $items ) ) {
+					return new WP_Error( 'no_items', _x( 'Please choose at least one item.', 'shipments', 'shiptastic-for-woocommerce' ), array( 'status' => 400 ) );
+				}
+
+				$props = array();
+
+				if ( wc_string_to_bool( $request['received'] ) ) {
+					$props['is_self_arranged'] = true;
+				}
+
+				$shipment = $order_shipment->create_inbound_shipment( $items, $props );
+
+				if ( is_wp_error( $shipment ) ) {
+					return new WP_Error( 'create_failed', $shipment->get_error_message(), array( 'status' => 400 ) );
+				}
+
+				if ( wc_string_to_bool( $request['received'] ) ) {
+					$shipment->update_status( 'delivered' );
+				}
+
+				return array();
+			}
+		);
+	}
+
+	/**
+	 * Ships the other items of an order right away instead of holding them back until the items the customer
+	 * sends in (e.g. for repair) were received.
+	 */
+	public function ship_now( $request ) {
+		return $this->run(
+			$request,
+			function ( $order_shipment ) {
+				$order_shipment->set_ships_items_now( true );
+				$order_shipment->get_order()->save();
+
+				return array();
+			}
+		);
+	}
+
+	/**
 	 * @param \Vendidero\Shiptastic\Order $order_shipment
 	 * @param WP_REST_Request $request
 	 *
@@ -494,7 +595,7 @@ class OrderShipmentsController extends \WC_REST_Controller {
 				 */
 				$order_shipment->remove_shipment( $shipment_id );
 
-				if ( 'return' === $shipment->get_type() ) {
+				if ( $shipment->is_incoming() ) {
 					$order_shipment->validate_shipments();
 				} else {
 					$order_shipment->save();
@@ -527,7 +628,18 @@ class OrderShipmentsController extends \WC_REST_Controller {
 				$quantity      = absint( $request['quantity'] );
 				$error         = new WP_Error( 'add_item_failed', _x( 'The item cannot be added to the shipment.', 'shipments', 'shiptastic-for-woocommerce' ), array( 'status' => 400 ) );
 
-				if ( 'return' === $shipment->get_type() ) {
+				if ( 'inbound' === $shipment->get_type() ) {
+					$order_item    = $order_shipment->get_order()->get_item( $order_item_id );
+					$quantity_left = $order_item && ! $shipment->get_item_by_order_item_id( $order_item_id ) ? $order_shipment->get_item_quantity_left_for_inbound( $order_item ) : 0;
+					$quantity      = $quantity ? min( $quantity, $quantity_left ) : $quantity_left;
+					$item          = $quantity > 0 ? wc_stc_create_shipment_item( $shipment, $order_item, array( 'quantity' => $quantity ) ) : false;
+
+					if ( ! $item || is_wp_error( $item ) ) {
+						return $error;
+					}
+
+					$shipment->add_item( $item );
+				} elseif ( 'return' === $shipment->get_type() ) {
 					$shipment_item = $order_shipment->get_simple_shipment_item( $order_item_id );
 
 					if ( ! $shipment_item || $shipment->get_item_by_order_item_id( $order_item_id ) ) {

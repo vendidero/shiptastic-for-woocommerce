@@ -208,6 +208,12 @@ class Product {
 	}
 
 	public function supports_shipment_type( $type ) {
+		// Inbound label settings: the products of the provider's inbound label type (e.g. return products).
+		if ( 'inbound' === $type ) {
+			$provider = $this->get_shipping_provider();
+			$type     = $provider && is_callable( array( $provider, 'get_inbound_label_type' ) ) ? $provider->get_inbound_label_type() : 'return';
+		}
+
 		return in_array( $type, $this->shipment_types, true );
 	}
 
@@ -409,7 +415,7 @@ class Product {
 	public function supports_shipment( $shipment ) {
 		$supports_shipment = true;
 
-		if ( ! $this->supports_shipment_type( $shipment->get_type() ) ) {
+		if ( ! $this->supports_shipment_type( wc_stc_get_label_type_by_shipment( $shipment ) ) ) {
 			$supports_shipment = false;
 		}
 

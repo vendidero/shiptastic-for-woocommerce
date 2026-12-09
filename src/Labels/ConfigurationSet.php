@@ -128,6 +128,23 @@ class ConfigurationSet {
 		return $this->shipment_type;
 	}
 
+	/**
+	 * The label type the set applies to, e.g. the inbound label type of the provider (return or regular labels) for
+	 * inbound label sets. Use it to filter products and services.
+	 *
+	 * @return string
+	 */
+	public function get_label_type() {
+		$type = $this->get_shipment_type();
+
+		if ( 'inbound' === $type ) {
+			$provider = wc_stc_get_shipping_provider( $this->get_shipping_provider_name() );
+			$type     = $provider && is_callable( array( $provider, 'get_inbound_label_type' ) ) ? $provider->get_inbound_label_type() : 'return';
+		}
+
+		return $type;
+	}
+
 	public function set_shipment_type( $type ) {
 		$this->shipment_type = $type;
 	}

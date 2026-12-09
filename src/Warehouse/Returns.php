@@ -56,7 +56,7 @@ class Returns {
 	 * @return \Vendidero\Shiptastic\Warehouse|null Null: your return address.
 	 */
 	public static function get_shipment_return_warehouse( $shipment ) {
-		if ( 'return' === $shipment->get_type() ) {
+		if ( $shipment->is_incoming() ) {
 			return self::get_return_warehouse( $shipment, $shipment->get_order_shipment() );
 		}
 

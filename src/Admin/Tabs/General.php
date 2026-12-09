@@ -25,6 +25,7 @@ class General extends Tab {
 			''                     => _x( 'General', 'shipments', 'shiptastic-for-woocommerce' ),
 			'automation'           => _x( 'Automation', 'shipments', 'shiptastic-for-woocommerce' ),
 			'return'               => _x( 'Returns', 'shipments', 'shiptastic-for-woocommerce' ),
+			'inbound'              => _x( 'Sent in by customers', 'shipments', 'shiptastic-for-woocommerce' ),
 			'business_information' => _x( 'Business Information', 'shipments', 'shiptastic-for-woocommerce' ),
 		);
 
@@ -409,6 +410,110 @@ class General extends Tab {
 		return $settings;
 	}
 
+	/**
+	 * Items customers send in before the order is fulfilled, e.g. for repair or buy-back (see InboundShipment).
+	 *
+	 * @return array
+	 */
+	protected function get_inbound_settings() {
+		$statuses = array_diff_key( wc_stc_get_shipment_statuses(), array_flip( array( 'requested', 'rejected', 'deleted', 'shipped', 'delivered', 'ready-for-shipping' ) ) );
+
+		return array(
+			array(
+				'title' => '',
+				'type'  => 'title',
+				'id'    => 'shipments_inbound_options',
+				'desc'  => _x( 'Products may be sent in by customers first, e.g. a device for repair which is sent back once received or an item you buy from the customer (buy-back, trade-in). Choose whether a product is sent in within the general product data.', 'shipments', 'shiptastic-for-woocommerce' ),
+			),
+
+			array(
+				'title'   => _x( 'Create automatically', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc'    => _x( 'Automatically create inbound shipments for items customers send in.', 'shipments', 'shiptastic-for-woocommerce' ) . '<div class="wc-shiptastic-additional-desc">' . _x( 'Labels for inbound shipments (return labels or regular labels, depending on your shipping service provider) are created based on the inbound label settings and automation of your shipping service provider.', 'shipments', 'shiptastic-for-woocommerce' ) . '</div>',
+				'id'      => 'woocommerce_shiptastic_inbound_auto_enable',
+				'default' => 'yes',
+				'type'    => 'shiptastic_toggle',
+			),
+
+			array(
+				'title'             => _x( 'Order statuses', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc_tip'          => _x( 'Create inbound shipments as soon as the order reaches one of the following status(es).', 'shipments', 'shiptastic-for-woocommerce' ),
+				'id'                => 'woocommerce_shiptastic_inbound_auto_statuses',
+				'default'           => array( 'wc-processing' ),
+				'class'             => 'wc-enhanced-select-nostd',
+				'options'           => wc_get_order_statuses(),
+				'type'              => 'multiselect',
+				'custom_attributes' => array(
+					'data-show_if_woocommerce_shiptastic_inbound_auto_enable' => '',
+				),
+			),
+
+			array(
+				'title'             => _x( 'Default status', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc_tip'          => _x( 'Choose a default status for automatically created inbound shipments.', 'shipments', 'shiptastic-for-woocommerce' ),
+				'id'                => 'woocommerce_shiptastic_inbound_auto_default_status',
+				'default'           => 'processing',
+				'class'             => 'wc-enhanced-select',
+				'options'           => $statuses,
+				'type'              => 'select',
+				'custom_attributes' => array(
+					'data-show_if_woocommerce_shiptastic_inbound_auto_enable' => '',
+				),
+			),
+
+			array(
+				'title'    => _x( 'Other items', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc_tip' => _x( 'Items ordered along with items sent in and sent back afterwards, e.g. a screen protector ordered along with a repair.', 'shipments', 'shiptastic-for-woocommerce' ),
+				'id'       => 'woocommerce_shiptastic_inbound_ship_other_items',
+				'default'  => 'together',
+				'class'    => 'wc-enhanced-select',
+				'options'  => array(
+					'together'    => _x( 'Ship together with the items sent back', 'shipments', 'shiptastic-for-woocommerce' ),
+					'immediately' => _x( 'Ship right away', 'shipments', 'shiptastic-for-woocommerce' ),
+				),
+				'type'     => 'select',
+			),
+
+			array(
+				'title'    => _x( 'Send back', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc_tip' => _x( 'Choose when to create the shipment sending items back to the customer, e.g. a repaired device.', 'shipments', 'shiptastic-for-woocommerce' ),
+				'id'       => 'woocommerce_shiptastic_inbound_send_back',
+				'default'  => 'received',
+				'class'    => 'wc-enhanced-select',
+				'options'  => array(
+					'received' => _x( 'Once the items are received', 'shipments', 'shiptastic-for-woocommerce' ),
+					'status'   => _x( 'Once the order reaches a status', 'shipments', 'shiptastic-for-woocommerce' ),
+					'manual'   => _x( 'Manually', 'shipments', 'shiptastic-for-woocommerce' ),
+				),
+				'type'     => 'select',
+			),
+
+			array(
+				'title'    => _x( 'Send back on order statuses', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc_tip' => _x( 'Create the shipment sending items back as soon as the order reaches one of the following status(es), e.g. a custom status for repaired orders. Only items received are shipped.', 'shipments', 'shiptastic-for-woocommerce' ),
+				'id'       => 'woocommerce_shiptastic_inbound_send_back_statuses',
+				'default'  => array(),
+				'class'    => 'wc-enhanced-select-nostd',
+				'options'  => wc_get_order_statuses(),
+				'type'     => 'multiselect',
+			),
+
+			array(
+				'title'       => _x( 'Instructions', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc'        => '<div class="wc-shiptastic-additional-desc">' . _x( 'Explain to your customers how to send in their items, e.g. how to pack a device for repair. Shown within the email asking to send in the items and the customer account. Leave empty to use the return instructions of the shipping service provider.', 'shipments', 'shiptastic-for-woocommerce' ) . '</div>',
+				'id'          => 'woocommerce_shiptastic_inbound_instructions',
+				'placeholder' => '',
+				'default'     => '',
+				'type'        => 'textarea',
+				'css'         => 'width: 100%; min-height: 60px; margin-top: 1em;',
+			),
+
+			array(
+				'type' => 'sectionend',
+				'id'   => 'shipments_inbound_options',
+			),
+		);
+	}
+
 	protected function get_return_settings() {
 		$settings = array(
 			array(
@@ -510,6 +615,8 @@ class General extends Tab {
 			$settings = $this->get_automation_settings();
 		} elseif ( 'return' === $current_section ) {
 			$settings = $this->get_return_settings();
+		} elseif ( 'inbound' === $current_section ) {
+			$settings = $this->get_inbound_settings();
 		} elseif ( 'business_information' === $current_section ) {
 			$settings = $this->get_business_information_settings();
 		}

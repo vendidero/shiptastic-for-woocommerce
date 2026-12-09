@@ -62,7 +62,7 @@ class Factory {
 				'order_id' => $order_ids,
 				'limit'    => -1,
 				'orderby'  => 'date_created',
-				'type'     => array( 'simple', 'return' ),
+				'type'     => array( 'simple', 'return', 'inbound' ),
 				'order'    => 'ASC',
 			)
 		);

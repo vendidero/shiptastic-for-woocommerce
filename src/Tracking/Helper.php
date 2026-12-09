@@ -246,7 +246,7 @@ class Helper {
 					array(
 						'shipping_provider' => $provider->get_name(),
 						'has_tracking'      => true,
-						'type'              => array( 'simple', 'return' ),
+						'type'              => array( 'simple', 'return', 'inbound' ),
 						'limit'             => $per_batch_run,
 						'orderby'           => 'date_created',
 						'order'             => 'ASC',

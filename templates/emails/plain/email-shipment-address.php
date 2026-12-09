@@ -11,9 +11,13 @@
  * the readme will list any important changes.
  *
  * @package Shiptastic/Templates/Emails/Plain
- * @version 4.3.11
+ * @version 6.0.0
  */
 defined( 'ABSPATH' ) || exit;
 
-echo "\n" . ( 'return' === $shipment->get_type() ? esc_html_x( 'Return goes to:', 'shipments', 'shiptastic-for-woocommerce' ) : esc_html_x( 'Shipment goes to:', 'shipments', 'shiptastic-for-woocommerce' ) ) . "\n\n";
+if ( 'inbound' === $shipment->get_type() ) {
+	echo "\n" . esc_html_x( 'Please send your items to:', 'shipments', 'shiptastic-for-woocommerce' ) . "\n\n";
+} else {
+	echo "\n" . ( 'return' === $shipment->get_type() ? esc_html_x( 'Return goes to:', 'shipments', 'shiptastic-for-woocommerce' ) : esc_html_x( 'Shipment goes to:', 'shipments', 'shiptastic-for-woocommerce' ) ) . "\n\n";
+}
 echo preg_replace( '#<br\s*/?>#i', "\n", $shipment->get_formatted_address() ) . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped

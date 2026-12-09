@@ -11,7 +11,7 @@
  * the readme will list any important changes.
  *
  * @package Shiptastic/Templates/Emails/Plain
- * @version 4.5.3
+ * @version 6.0.0
  */
 use Vendidero\Shiptastic\Shipment;
 
@@ -73,7 +73,7 @@ do_action( 'woocommerce_shiptastic_before_account_shipments', $shipments, $order
 						<time datetime="<?php echo esc_attr( $shipment->get_date_created()->date( 'c' ) ); ?>"><?php echo esc_html( wc_format_datetime( $shipment->get_date_created() ) ); ?></time>
 
 					<?php elseif ( 'shipment-status' === $column_id ) : ?>
-						<?php echo esc_html( wc_stc_get_shipment_status_name( $shipment->get_status() ) ); ?>
+						<?php echo esc_html( wc_stc_get_shipment_status_name( $shipment->get_status(), $shipment->get_type() ) ); ?>
 
 					<?php elseif ( 'shipment-tracking' === $column_id && $shipment->has_tracking() && ! $shipment->has_status( 'delivered' ) ) : ?>
 						<a href="<?php echo esc_url( $shipment->get_tracking_url() ); ?>" target="_blank">

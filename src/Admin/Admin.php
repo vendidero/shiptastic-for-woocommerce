@@ -36,10 +36,12 @@ class Admin {
 		add_action( 'admin_menu', array( __CLASS__, 'shipments_menu' ), 15 );
 		add_action( 'load-woocommerce_page_wc-stc-shipments', array( __CLASS__, 'setup_shipments_table' ), 0 );
 		add_action( 'load-woocommerce_page_wc-stc-return-shipments', array( __CLASS__, 'setup_returns_table' ), 0 );
+		add_action( 'load-woocommerce_page_' . \Vendidero\Shiptastic\Inbound::ADMIN_PAGE, array( __CLASS__, 'setup_inbound_table' ), 0 );
 
 		add_filter( 'set-screen-option', array( __CLASS__, 'set_screen_option' ), 10, 3 );
 		add_filter( 'set_screen_option_woocommerce_page_wc_stc_shipments_per_page', array( __CLASS__, 'set_screen_option' ), 10, 3 );
 		add_filter( 'set_screen_option_woocommerce_page_wc_stc_return_shipments_per_page', array( __CLASS__, 'set_screen_option' ), 10, 3 );
+		add_filter( 'set_screen_option_woocommerce_page_wc_stc_inbound_shipments_per_page', array( __CLASS__, 'set_screen_option' ), 10, 3 );
 
 		add_filter( 'woocommerce_navigation_get_breadcrumbs', array( __CLASS__, 'register_admin_breadcrumbs' ), 20, 2 );
 		add_filter( 'woocommerce_navigation_is_connected_page', array( __CLASS__, 'register_admin_connected_pages' ), 10, 2 );
@@ -70,6 +72,7 @@ class Admin {
 
 		// Product Options
 		add_action( 'woocommerce_product_options_shipping', array( __CLASS__, 'product_options' ), 9 );
+		add_action( 'woocommerce_product_options_general_product_data', array( __CLASS__, 'product_inbound_options' ), 30 );
 		add_action( 'woocommerce_variation_options_dimensions', array( __CLASS__, 'product_variation_options' ), 10, 3 );
 		add_action( 'woocommerce_product_options_inventory_product_data', array( __CLASS__, 'product_inventory_options' ), 10 );
 		add_action( 'woocommerce_variation_options_inventory', array( __CLASS__, 'variation_inventory_options' ), 10, 3 );
@@ -916,6 +919,10 @@ class Admin {
 						$breadcrumbs = array(
 							_x( 'Returns', 'shipments', 'shiptastic-for-woocommerce' ),
 						);
+					} elseif ( \Vendidero\Shiptastic\Inbound::ADMIN_PAGE === $page ) {
+						$breadcrumbs = array(
+							_x( 'Inbound shipments', 'shipments', 'shiptastic-for-woocommerce' ),
+						);
 					} elseif ( 'shipment-packaging-report' === $page ) {
 						$breadcrumbs = array(
 							_x( 'Packaging Report', 'shipments', 'shiptastic-for-woocommerce' ),
@@ -1504,6 +1511,35 @@ class Admin {
 		return ! is_callable( array( $product, 'get_customs_commodity_code' ) );
 	}
 
+	/**
+	 * Whether the customer sends the product in (e.g. repairs, buy-back). Shown within the general tab as
+	 * e.g. repair services are virtual products (no shipping tab).
+	 */
+	public static function product_inbound_options() {
+		global $product_object;
+
+		$shipments_product = wc_shiptastic_get_product( $product_object );
+
+		if ( ! $shipments_product ) {
+			return;
+		}
+
+		echo '<div class="options_group show_if_simple show_if_variable">';
+
+		woocommerce_wp_select(
+			array(
+				'id'          => '_inbound_mode',
+				'label'       => _x( 'Customer sends item in', 'shipments', 'shiptastic-for-woocommerce' ),
+				'description' => _x( 'The customer sends an item to you first (inbound shipment, e.g. with a return label), e.g. a device for repair which is sent back once received, or an item you buy from the customer.', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc_tip'    => true,
+				'value'       => $shipments_product->get_inbound_mode( 'edit' ),
+				'options'     => wc_stc_get_inbound_modes(),
+			)
+		);
+
+		echo '</div>';
+	}
+
 	public static function product_options() {
 		global $product_object;
 
@@ -1721,6 +1757,10 @@ class Admin {
 
 		$shipments_product->set_mid_code( isset( $_POST['_mid_code'] ) ? wc_clean( wp_unslash( $_POST['_mid_code'] ) ) : '' ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
 		$shipments_product->set_is_non_returnable( isset( $_POST['_is_non_returnable'] ) ? wc_clean( wp_unslash( $_POST['_is_non_returnable'] ) ) : '' ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+
+		if ( isset( $_POST['_inbound_mode'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			$shipments_product->set_inbound_mode( wc_clean( wp_unslash( $_POST['_inbound_mode'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		}
 		$shipments_product->set_ship_separately_via( isset( $_POST['_ship_separately_via'] ) ? wc_clean( wp_unslash( $_POST['_ship_separately_via'] ) ) : array() ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
 
 		if ( isset( $_POST['_stc_warehouses'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
@@ -2366,6 +2406,11 @@ class Admin {
 	public static function shipments_menu() {
 		add_submenu_page( 'woocommerce', _x( 'Shipments', 'shipments', 'shiptastic-for-woocommerce' ), _x( 'Shipments', 'shipments', 'shiptastic-for-woocommerce' ), 'edit_others_shop_orders', 'wc-stc-shipments', array( __CLASS__, 'shipments_page' ) );
 		add_submenu_page( 'woocommerce', _x( 'Returns', 'shipments', 'shiptastic-for-woocommerce' ), _x( 'Returns', 'shipments', 'shiptastic-for-woocommerce' ), 'edit_others_shop_orders', 'wc-stc-return-shipments', array( __CLASS__, 'returns_page' ) );
+
+		// Items customers send in (e.g. repairs, buy-back): shown once used (see Inbound::is_used()).
+		if ( \Vendidero\Shiptastic\Inbound::is_used() ) {
+			add_submenu_page( 'woocommerce', _x( 'Inbound shipments', 'shipments', 'shiptastic-for-woocommerce' ), _x( 'Inbound', 'shipments', 'shiptastic-for-woocommerce' ), 'edit_others_shop_orders', \Vendidero\Shiptastic\Inbound::ADMIN_PAGE, array( __CLASS__, 'inbound_page' ) );
+		}
 	}
 
 	/**
@@ -2446,6 +2491,12 @@ class Admin {
 		self::setup_table( $table );
 	}
 
+	public static function setup_inbound_table() {
+		$table = new InboundTable( array( 'type' => 'inbound' ) );
+
+		self::setup_table( $table );
+	}
+
 	public static function shipments_page() {
 		global $wp_list_table;
 
@@ -2486,11 +2537,29 @@ class Admin {
 	}
 
 	public static function returns_page() {
+		self::render_incoming_table_page(
+			_x( 'Returns', 'shipments', 'shiptastic-for-woocommerce' ),
+			_x( 'Search returns', 'shipments', 'shiptastic-for-woocommerce' ),
+			'return',
+			'wc-stc-return-shipments'
+		);
+	}
+
+	public static function inbound_page() {
+		self::render_incoming_table_page(
+			_x( 'Inbound shipments', 'shipments', 'shiptastic-for-woocommerce' ),
+			_x( 'Search inbound shipments', 'shipments', 'shiptastic-for-woocommerce' ),
+			'inbound',
+			\Vendidero\Shiptastic\Inbound::ADMIN_PAGE
+		);
+	}
+
+	protected static function render_incoming_table_page( $title, $search_title, $shipment_type, $page ) {
 		global $wp_list_table;
 
 		?>
 		<div class="wrap">
-			<h1 class="wp-heading-inline"><?php echo esc_html_x( 'Returns', 'shipments', 'shiptastic-for-woocommerce' ); ?></h1>
+			<h1 class="wp-heading-inline"><?php echo esc_html( $title ); ?></h1>
 			<hr class="wp-header-end" />
 
 			<div class="wc-stc-table-notices">
@@ -2504,13 +2573,13 @@ class Admin {
 
 			<form id="posts-filter" method="get">
 
-				<?php $wp_list_table->search_box( _x( 'Search returns', 'shipments', 'shiptastic-for-woocommerce' ), 'shipment' ); ?>
+				<?php $wp_list_table->search_box( $search_title, 'shipment' ); ?>
 
 				<input type="hidden" name="shipment_status" class="shipment_status_page" value="<?php echo ! empty( $_REQUEST['shipment_status'] ) ? esc_attr( wc_clean( wp_unslash( $_REQUEST['shipment_status'] ) ) ) : 'all'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended ?>" />
-				<input type="hidden" name="shipment_type" class="shipment_type" value="return" />
+				<input type="hidden" name="shipment_type" class="shipment_type" value="<?php echo esc_attr( $shipment_type ); ?>" />
 
 				<input type="hidden" name="type" class="type_page" value="shipment" />
-				<input type="hidden" name="page" value="wc-stc-return-shipments" />
+				<input type="hidden" name="page" value="<?php echo esc_attr( $page ); ?>" />
 
 				<?php $wp_list_table->display(); ?>
 			</form>
@@ -2623,12 +2692,18 @@ class Admin {
 		}
 
 		// Table
-		if ( 'woocommerce_page_wc-stc-shipments' === $screen_id || 'woocommerce_page_wc-stc-return-shipments' === $screen_id ) {
+		$table_types = array(
+			'woocommerce_page_wc-stc-shipments'        => 'simple',
+			'woocommerce_page_wc-stc-return-shipments' => 'return',
+			'woocommerce_page_' . \Vendidero\Shiptastic\Inbound::ADMIN_PAGE => 'inbound',
+		);
+
+		if ( array_key_exists( $screen_id, $table_types ) ) {
 			wp_enqueue_script( 'wc-shiptastic-admin-shipments-table' );
 
 			$bulk_actions = array();
 
-			foreach ( self::get_bulk_action_handlers( 'woocommerce_page_wc-stc-return-shipments' === $screen_id ? 'return' : 'simple' ) as $handler ) {
+			foreach ( self::get_bulk_action_handlers( $table_types[ $screen_id ] ) as $handler ) {
 				$bulk_actions[ sanitize_key( $handler->get_action() ) ] = array(
 					'title' => $handler->get_title(),
 					'nonce' => wp_create_nonce( $handler->get_nonce_name() ),
@@ -2840,6 +2915,7 @@ class Admin {
 		$screen_ids = array(
 			'woocommerce_page_wc-stc-shipments',
 			'woocommerce_page_wc-stc-return-shipments',
+			'woocommerce_page_' . \Vendidero\Shiptastic\Inbound::ADMIN_PAGE,
 			'woocommerce_page_shipment-packaging',
 			'woocommerce_page_shipment-packaging-report',
 			'woocommerce_page_' . WarehouseSettings::PAGE,

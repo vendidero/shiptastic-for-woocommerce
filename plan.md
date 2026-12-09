@@ -247,6 +247,26 @@ sandboxes: UPS book/cancel, Austrian Post Tagesabschluss PDF. Open:
   per page), the method below the title incl. the booked pickup (day, window, confirmation), which is also the tooltip
   of the "Booked" badge. Header/footer cells get the shipments table's row height (40px, no checkbox column).
 
+### Receiving incoming parcels (proposed 2026-12-08, after the inbound shipments feature)
+
+Receiving a parcel is the same for returns and inbound shipments (items customers send in, e.g. for repair, see
+plan-inbound-shipments.md): find the expected shipment, verify its contents, mark it received. Only the follow-up
+differs. One generic feature for all incoming shipments (`Shipment::is_incoming()`, filterable for future types,
+e.g. supplier deliveries) instead of an inbound-only one.
+
+- **Core** (PHP, shared by the fulfillment app, the "Received" row actions of the returns/inbound tables, REST and
+  later tracking updates): find expected incoming shipments by code (tracking number = label barcode, shipment
+  number, order number, customer name), receive (quantities per item, optional note), mark `delivered`.
+- **Fulfillment app**: overview tab "Receiving" (next to queue, handovers, runs): expected incoming parcels
+  (not yet delivered), scan/search field (keyboard wedge scanners like the pack step), item verification reusing the
+  pack checklist (`checklist.js`: SKU/GTIN scans, swipe, count), note, confirm. No match: search by name (unexpected
+  parcels later).
+- **Follow-ups by type** (hook after receiving): inbound → released for sending back (queue, or waiting for the send
+  back status); return → "needs refund" hint (existing `create_refund()`).
+- Standalone mode first, not a workflow (single step); an "after receiving" hook keeps an inspection step possible.
+- Open decisions: partial receipt (recommended: split into received + still expected shipment, or note only),
+  restocking returned items as part of receiving, whether unconfirmed return requests are listed as expected.
+
 ## 1. Goals (original brief)
 
 - **One loop**: a single, regularly synced, FIFO queue of orders that are ready to ship. All workflows work on this queue,

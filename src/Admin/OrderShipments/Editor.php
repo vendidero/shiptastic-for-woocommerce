@@ -16,7 +16,7 @@ class Editor {
 	/**
 	 * Shipment fields editable within the app (props passed to Shipment::sync()).
 	 */
-	const FIELDS = array( 'weight', 'length', 'width', 'height', 'packaging_id', 'shipping_method', 'shipping_provider', 'tracking_id' );
+	const FIELDS = array( 'weight', 'length', 'width', 'height', 'packaging_id', 'shipping_method', 'shipping_provider', 'tracking_id', 'inbound_label_type' );
 
 	/**
 	 * @param \Vendidero\Shiptastic\Order $order_shipment
@@ -203,6 +203,15 @@ class Editor {
 			} elseif ( 'shipping_provider' === $field ) {
 				if ( '' !== $value && ! array_key_exists( $value, wc_stc_get_shipping_providers() ) ) {
 					return new WP_Error( 'invalid_provider', _x( 'The shipping provider is not available.', 'shipments', 'shiptastic-for-woocommerce' ), array( 'status' => 400 ) );
+				}
+			} elseif ( 'inbound_label_type' === $field ) {
+				// Inbound shipments only (return label or regular label with the customer as sender).
+				if ( 'inbound' !== $shipment->get_type() ) {
+					continue;
+				}
+
+				if ( '' !== $value && ! array_key_exists( $value, wc_stc_get_inbound_label_types() ) ) {
+					return new WP_Error( 'invalid_inbound_label_type', _x( 'The label type is not available.', 'shipments', 'shiptastic-for-woocommerce' ), array( 'status' => 400 ) );
 				}
 			} elseif ( 'shipping_method' === $field ) {
 				if ( '' !== $value && ! array_key_exists( $value, $shipment->get_available_shipping_methods() ) ) {

@@ -125,7 +125,8 @@ class QueueSync {
 	 * @param \Vendidero\Shiptastic\Shipment $shipment
 	 */
 	public static function queue_shipment_order( $shipment_id, $shipment ) {
-		if ( is_a( $shipment, '\Vendidero\Shiptastic\Shipment' ) && 'simple' === $shipment->get_type() ) {
+		// Inbound shipments: items received (e.g. for repair) may be shipped back.
+		if ( is_a( $shipment, '\Vendidero\Shiptastic\Shipment' ) && in_array( $shipment->get_type(), array( 'simple', 'inbound' ), true ) ) {
 			self::queue_order( $shipment->get_order_id() );
 		}
 	}

@@ -352,6 +352,94 @@ class Order {
 		return $return_status;
 	}
 
+	public function update_inbound_status( $new_status, $save = true ) {
+		$old_inbound_status = $this->get_inbound_status( 'edit' );
+
+		// Do not store the status for orders without inbound shipments.
+		if ( '' === $old_inbound_status && 'no-inbound-needed' === $new_status ) {
+			return false;
+		}
+
+		if ( apply_filters( 'woocommerce_shiptastic_shipment_order_update_inbound_status', $new_status !== $old_inbound_status, $this, $new_status, $old_inbound_status ) && in_array( $new_status, array_keys( wc_stc_get_shipment_order_inbound_statuses() ), true ) ) {
+			$this->get_order()->update_meta_data( '_inbound_status', $new_status );
+
+			if ( 'received' === $new_status ) {
+				$this->get_order()->update_meta_data( '_date_received', time() );
+			} else {
+				$this->get_order()->delete_meta_data( '_date_received' );
+			}
+
+			$this->get_order()->update_meta_data(
+				'_inbound_status_transition',
+				array(
+					'from' => $old_inbound_status,
+					'to'   => $new_status,
+				)
+			);
+
+			do_action( 'woocommerce_shiptastic_order_update_inbound_status', $this->get_order(), $new_status, $old_inbound_status );
+
+			if ( $save ) {
+				$this->get_order()->save();
+			}
+
+			return true;
+		}
+
+		return false;
+	}
+
+	/**
+	 * Returns whether the items the customer sends in (e.g. for repair) were received.
+	 *
+	 * @return string
+	 */
+	public function get_current_inbound_status() {
+		$status    = 'no-inbound-needed';
+		$shipments = $this->get_inbound_shipments();
+
+		if ( $this->has_inbound_items() ) {
+			$status                  = 'not-received';
+			$all_shipments_delivered = ! empty( $shipments );
+			$all_shipments_shipped   = ! empty( $shipments );
+
+			foreach ( $shipments as $shipment ) {
+				if ( ! $shipment->has_status( 'delivered' ) ) {
+					$all_shipments_delivered = false;
+				} else {
+					$status = 'partially-received';
+				}
+
+				if ( ! $shipment->is_shipped() ) {
+					$all_shipments_shipped = false;
+				} elseif ( 'partially-received' !== $status ) {
+					$status = 'partially-shipped';
+				}
+			}
+
+			$needs_inbound_shipped_only  = $this->needs_inbound( array( 'shipped_only' => true ) );
+			$needs_inbound_received_only = $this->needs_inbound( array( 'received_only' => true ) );
+
+			if ( $all_shipments_delivered && ! $needs_inbound_received_only ) {
+				$status = 'received';
+			} elseif ( 'partially-received' !== $status && $all_shipments_shipped && ! $needs_inbound_shipped_only ) {
+				$status = 'shipped';
+			}
+		}
+
+		return apply_filters( 'woocommerce_shiptastic_shipment_order_inbound_status', $status, $this );
+	}
+
+	public function get_inbound_status( $context = 'view' ) {
+		$inbound_status = $this->get_order()->get_meta( '_inbound_status', true, $context );
+
+		if ( 'view' === $context && '' === $inbound_status ) {
+			$inbound_status = $this->get_current_inbound_status();
+		}
+
+		return $inbound_status;
+	}
+
 	public function get_shipping_to_country( $context = 'view' ) {
 		if ( $this->get_order()->has_shipping_address() ) {
 			$country = $this->get_order()->get_shipping_country();
@@ -1428,6 +1516,15 @@ class Order {
 			}
 		}
 
+		foreach ( $this->get_inbound_shipments() as $shipment ) {
+			if ( $shipment->is_editable() ) {
+				$shipment->set_order_shipment( $this );
+				$shipment->sync();
+
+				$this->validate_inbound_item_quantities( $shipment );
+			}
+		}
+
 		if ( $args['save'] ) {
 			$this->save();
 		}
@@ -1561,7 +1658,7 @@ class Order {
 							'date_created' => 'ASC',
 							'ID'           => 'ASC',
 						),
-						'type'     => array( 'simple', 'return' ),
+						'type'     => array( 'simple', 'return', 'inbound' ),
 					)
 				);
 			}
@@ -1640,6 +1737,399 @@ class Order {
 		);
 	}
 
+	/**
+	 * Whether items not sent in by the customer are shipped along with the items sent back (e.g. a screen protector
+	 * ordered along with a repair), i.e. held back until the items the customer sends in were received.
+	 *
+	 * @return bool
+	 */
+	public function ships_items_with_inbound() {
+		$together = 'immediately' !== Package::get_setting( 'inbound_ship_other_items', 'together' ) && ! $this->ships_items_now();
+
+		/**
+		 * Filter whether items not sent in by the customer are held back until the items the customer sends in
+		 * (and which are sent back afterwards, e.g. repairs) were received to ship them together.
+		 *
+		 * @param bool  $together Whether to ship the items together.
+		 * @param Order $order The shipment order object.
+		 *
+		 * @package Vendidero/Shiptastic
+		 */
+		return (bool) apply_filters( 'woocommerce_shiptastic_shipment_order_ship_items_with_inbound', $together, $this );
+	}
+
+	/**
+	 * Whether the shop manager chose to ship the other items of the order right away ("Ship now") instead of along
+	 * with the items sent back.
+	 *
+	 * @return bool
+	 */
+	public function ships_items_now() {
+		return 'yes' === $this->get_order()->get_meta( '_stc_inbound_ship_now' );
+	}
+
+	/**
+	 * @param bool $ship_now
+	 */
+	public function set_ships_items_now( $ship_now ) {
+		if ( $ship_now ) {
+			$this->get_order()->update_meta_data( '_stc_inbound_ship_now', 'yes' );
+		} else {
+			$this->get_order()->delete_meta_data( '_stc_inbound_ship_now' );
+		}
+	}
+
+	/**
+	 * Whether the shop still waits for items the customer sends in which are sent back afterwards (e.g. repairs).
+	 *
+	 * @return bool
+	 */
+	public function is_awaiting_items_to_send_back() {
+		$has_items = false;
+
+		foreach ( $this->get_inbound_items() as $order_item_id => $item_data ) {
+			if ( 'send_back' === $this->get_order_item_inbound_mode( $item_data['instance'] ) ) {
+				$has_items = true;
+
+				if ( $this->get_item_quantity_received( $order_item_id ) < $item_data['quantity'] ) {
+					return true;
+				}
+			}
+		}
+
+		// Items received, e.g. still being repaired: sent back once the order reaches a status (see Inbound settings).
+		return $has_items && ! $this->is_send_back_released();
+	}
+
+	/**
+	 * Whether items received may be sent back: always, unless items are sent back once the order reaches a status
+	 * (e.g. a custom status for repaired orders, see Inbound::get_send_back_mode()).
+	 *
+	 * @return bool
+	 */
+	public function is_send_back_released() {
+		$released = true;
+
+		if ( 'status' === Inbound::get_send_back_mode() ) {
+			$statuses = Inbound::get_send_back_statuses();
+			$released = empty( $statuses ) || $this->get_order()->has_status( $statuses );
+		}
+
+		/**
+		 * Filter whether the items received from the customer (e.g. a repaired device) may be sent back.
+		 *
+		 * @param bool  $released Whether the items may be sent back.
+		 * @param Order $order The shipment order object.
+		 *
+		 * @package Vendidero/Shiptastic
+		 */
+		return (bool) apply_filters( 'woocommerce_shiptastic_shipment_order_send_back_released', $released, $this );
+	}
+
+	/**
+	 * Returns the maximum quantity of an order item which may be shipped currently due to items the customer sends in:
+	 * items sent back (e.g. repairs) once received, other items (optionally) once all items to send back were received.
+	 *
+	 * @param WC_Order_Item $order_item
+	 *
+	 * @return int|null Null in case the item is not held back.
+	 */
+	public function get_inbound_hold( $order_item ) {
+		$hold = null;
+		$mode = $this->get_order_item_inbound_mode( $order_item );
+
+		if ( 'send_back' === $mode ) {
+			$hold = $this->is_send_back_released() ? $this->get_item_quantity_received( $order_item ) : 0;
+		} elseif ( '' === $mode && $this->ships_items_with_inbound() && $this->is_awaiting_items_to_send_back() ) {
+			$hold = 0;
+		}
+
+		/**
+		 * Filter the maximum quantity of an order item which may be shipped currently due to items the customer sends in.
+		 *
+		 * @param int|null      $hold The quantity, null in case the item is not held back.
+		 * @param WC_Order_Item $order_item The order item.
+		 * @param Order         $order The shipment order object.
+		 *
+		 * @package Vendidero/Shiptastic
+		 */
+		return apply_filters( 'woocommerce_shiptastic_shipment_order_item_inbound_hold', $hold, $order_item, $this );
+	}
+
+	/**
+	 * @return InboundShipment[]
+	 */
+	public function get_inbound_shipments( $shipped_only = false ) {
+		return $this->get_shipments(
+			array(
+				'type'         => 'inbound',
+				'shipped_only' => $shipped_only,
+			)
+		);
+	}
+
+	/**
+	 * Returns how the customer sends the order item in: '' (not at all), `send_back` (e.g. repairs: shipped back
+	 * afterwards) or `keep` (e.g. buy-back, trade-in). Uses the mode stored while placing the order, the product's
+	 * mode otherwise (e.g. items added manually).
+	 *
+	 * @param WC_Order_Item|int $order_item
+	 *
+	 * @return string
+	 */
+	public function get_order_item_inbound_mode( $order_item ) {
+		$mode = '';
+
+		if ( is_numeric( $order_item ) ) {
+			$order_item = $this->get_order()->get_item( $order_item, false );
+		}
+
+		if ( is_a( $order_item, 'WC_Order_Item_Product' ) ) {
+			$mode = (string) $order_item->get_meta( '_stc_inbound_mode', true );
+
+			if ( '' === $mode && ( $product = $this->get_order_item_product( $order_item ) ) ) {
+				$mode = $product->get_inbound_mode();
+			}
+
+			if ( 'none' === $mode || ! array_key_exists( $mode, wc_stc_get_inbound_modes() ) ) {
+				$mode = '';
+			}
+		}
+
+		/**
+		 * Filter to adjust how the customer sends a certain order item in.
+		 *
+		 * @param string        $mode '', `send_back` or `keep`.
+		 * @param WC_Order_Item $order_item The order item.
+		 * @param Order         $order The shipment order object.
+		 *
+		 * @package Vendidero/Shiptastic
+		 */
+		return apply_filters( 'woocommerce_shiptastic_shipment_order_item_inbound_mode', $mode, $order_item, $this );
+	}
+
+	public function order_item_needs_inbound( $order_item ) {
+		return '' !== $this->get_order_item_inbound_mode( $order_item );
+	}
+
+	/**
+	 * Returns the order items the customer sends in along with their quantity (excluding refunded quantities).
+	 *
+	 * @return array[] order item id => array( 'instance' => WC_Order_Item, 'quantity' => int )
+	 */
+	public function get_inbound_items() {
+		$items = array();
+
+		foreach ( $this->get_order()->get_items( 'line_item' ) as $item_id => $item ) {
+			if ( ! $this->order_item_needs_inbound( $item ) ) {
+				continue;
+			}
+
+			$quantity = absint( $item->get_quantity() ) - absint( $this->get_order()->get_qty_refunded_for_item( $item_id ) );
+
+			if ( $quantity > 0 ) {
+				$items[ $item_id ] = array(
+					'instance' => $item,
+					'quantity' => $quantity,
+				);
+			}
+		}
+
+		return apply_filters( 'woocommerce_shiptastic_shipment_order_inbound_items', $items, $this );
+	}
+
+	public function has_inbound_items() {
+		return ! empty( $this->get_inbound_items() );
+	}
+
+	public function get_inbound_item_count() {
+		$count = 0;
+
+		foreach ( $this->get_inbound_items() as $item_data ) {
+			$count += $item_data['quantity'];
+		}
+
+		return $count;
+	}
+
+	/**
+	 * Returns the quantity of an order item received by the shop (inbound shipments delivered).
+	 *
+	 * @param WC_Order_Item|int $order_item
+	 *
+	 * @return int
+	 */
+	public function get_item_quantity_received( $order_item ) {
+		$order_item_id = is_a( $order_item, 'WC_Order_Item' ) ? $order_item->get_id() : absint( $order_item );
+		$quantity      = 0;
+
+		foreach ( $this->get_inbound_shipments() as $shipment ) {
+			if ( $shipment->has_status( 'delivered' ) ) {
+				$quantity += $shipment->get_order_item_quantity( $order_item_id );
+			}
+		}
+
+		return apply_filters( 'woocommerce_shiptastic_shipment_order_item_quantity_received', $quantity, $order_item_id, $this );
+	}
+
+	/**
+	 * Returns the quantity of an order item which still needs to be sent in by the customer.
+	 *
+	 * @param WC_Order_Item|int $order_item
+	 * @param array $args
+	 *
+	 * @return int
+	 */
+	public function get_item_quantity_left_for_inbound( $order_item, $args = array() ) {
+		$args          = wp_parse_args(
+			$args,
+			array(
+				'shipped_only'             => false,
+				'received_only'            => false,
+				'shipment_id'              => 0,
+				'exclude_current_shipment' => false,
+			)
+		);
+		$order_item_id = is_a( $order_item, 'WC_Order_Item' ) ? $order_item->get_id() : absint( $order_item );
+		$items         = $this->get_inbound_items();
+		$quantity_left = array_key_exists( $order_item_id, $items ) ? $items[ $order_item_id ]['quantity'] : 0;
+
+		foreach ( $this->get_inbound_shipments() as $shipment ) {
+			if ( $args['received_only'] && ! $shipment->has_status( 'delivered' ) ) {
+				continue;
+			} elseif ( $args['shipped_only'] && ! $shipment->is_shipped() ) {
+				continue;
+			}
+
+			if ( $args['exclude_current_shipment'] && $args['shipment_id'] > 0 && ( $shipment->get_id() === (int) $args['shipment_id'] ) ) {
+				continue;
+			}
+
+			$quantity_left -= $shipment->get_order_item_quantity( $order_item_id );
+		}
+
+		$quantity_left = max( 0, $quantity_left );
+
+		/**
+		 * Filter to adjust the quantity of an order item which still needs to be sent in by the customer.
+		 *
+		 * @param integer $quantity_left The quantity left.
+		 * @param integer $order_item_id The order item id.
+		 * @param Order   $order The shipment order object.
+		 * @param array   $args Additional arguments.
+		 *
+		 * @package Vendidero/Shiptastic
+		 */
+		return apply_filters( 'woocommerce_shiptastic_shipment_order_item_quantity_left_for_inbound', $quantity_left, $order_item_id, $this, $args );
+	}
+
+	/**
+	 * @param array $args
+	 *
+	 * @return array order item id => array( 'name' => string, 'max_quantity' => int )
+	 */
+	public function get_available_items_for_inbound( $args = array() ) {
+		$args     = wp_parse_args(
+			$args,
+			array(
+				'disable_duplicates'       => false,
+				'shipment_id'              => 0,
+				'exclude_current_shipment' => false,
+			)
+		);
+		$items    = array();
+		$shipment = $args['shipment_id'] ? $this->get_shipment( $args['shipment_id'] ) : false;
+
+		foreach ( $this->get_inbound_items() as $order_item_id => $item_data ) {
+			if ( $shipment && $args['disable_duplicates'] && $shipment->get_item_by_order_item_id( $order_item_id ) ) {
+				continue;
+			}
+
+			$quantity_left = $this->get_item_quantity_left_for_inbound( $order_item_id, $args );
+
+			if ( $quantity_left > 0 ) {
+				$items[ $order_item_id ] = array(
+					'name'         => $item_data['instance']->get_name(),
+					'max_quantity' => $quantity_left,
+				);
+			}
+		}
+
+		return apply_filters( 'woocommerce_shiptastic_shipment_order_available_items_for_inbound', $items, $args, $this );
+	}
+
+	/**
+	 * Whether the customer still needs to send items in.
+	 *
+	 * @param array $args shipped_only: only count shipped inbound shipments, received_only: only count received ones.
+	 *
+	 * @return bool
+	 */
+	public function needs_inbound( $args = array() ) {
+		$needs_inbound = false;
+
+		foreach ( array_keys( $this->get_inbound_items() ) as $order_item_id ) {
+			if ( $this->get_item_quantity_left_for_inbound( $order_item_id, $args ) > 0 ) {
+				$needs_inbound = true;
+				break;
+			}
+		}
+
+		return apply_filters( 'woocommerce_shiptastic_shipment_order_needs_inbound', $needs_inbound, $this->get_order(), $this, $args );
+	}
+
+	/**
+	 * Creates an inbound shipment for the items the customer sends in.
+	 *
+	 * @param array $items order item id => quantity, all items left if empty.
+	 * @param array $props
+	 *
+	 * @return InboundShipment|\WP_Error
+	 */
+	public function create_inbound_shipment( $items = array(), $props = array() ) {
+		$shipment = wc_stc_create_inbound_shipment(
+			$this,
+			array(
+				'items' => $items,
+				'props' => $props,
+			)
+		);
+
+		if ( ! is_wp_error( $shipment ) ) {
+			$this->add_shipment( $shipment );
+		}
+
+		return $shipment;
+	}
+
+	/**
+	 * Limits the item quantities of an (editable) inbound shipment to the quantities left,
+	 * removes items no longer sent in and the shipment once empty.
+	 *
+	 * @param InboundShipment $shipment
+	 */
+	protected function validate_inbound_item_quantities( $shipment ) {
+		foreach ( $shipment->get_items() as $item ) {
+			$quantity = $this->get_item_quantity_left_for_inbound(
+				$item->get_order_item_id(),
+				array(
+					'shipment_id'              => $shipment->get_id(),
+					'exclude_current_shipment' => true,
+				)
+			);
+
+			if ( $quantity <= 0 ) {
+				$shipment->remove_item( $item->get_id() );
+			} elseif ( $item->get_quantity() > $quantity ) {
+				$item->sync( array( 'quantity' => $quantity ) );
+			}
+		}
+
+		if ( empty( $shipment->get_items() ) ) {
+			$this->remove_shipment( $shipment->get_id() );
+		}
+	}
+
 	public function add_shipment( &$shipment ) {
 		$this->package_data = null;
 		$shipments          = $this->get_shipments();
@@ -1692,6 +2182,8 @@ class Order {
 				'exclude_current_shipment' => false,
 				'shipping_method_id'       => 'all',
 				'inner_box'                => null,
+				// Ignore units held back until the items the customer sends in are received (see get_inbound_hold()).
+				'ignore_inbound'           => false,
 			)
 		);
 
@@ -1715,10 +2207,31 @@ class Order {
 
 			$quantities_left = array();
 
+			/**
+			 * Items the customer sends in (e.g. for repair) can only be shipped back once received, other items
+			 * may be held back to be shipped along with them. The quantity still to be sent (sent_only) is not capped.
+			 */
+			$hold = ( $args['sent_only'] || $args['ignore_inbound'] ) ? null : $this->get_inbound_hold( $order_item );
+
 			foreach ( $box_keys as $box_key ) {
 				$box_quantity_left = $shippable_quantity;
 
+				if ( ! is_null( $hold ) ) {
+					// Units within shipments already are kept (e.g. shipments created manually before).
+					$assigned = 0;
+
+					foreach ( $this->get_simple_shipments() as $simple_shipment ) {
+						$assigned += $simple_shipment->get_order_item_quantity( $order_item->get_id(), $box_key );
+					}
+
+					$box_quantity_left = min( $box_quantity_left, max( $hold, $assigned ) );
+				}
+
 				foreach ( $this->get_shipments() as $shipment ) {
+					if ( 'inbound' === $shipment->get_type() ) {
+						continue;
+					}
+
 					if ( $args['sent_only'] && ! $shipment->is_shipped() ) {
 						continue;
 					}
@@ -2331,7 +2844,15 @@ class Order {
 			foreach ( $this->get_order()->get_items( 'line_item' ) as $key => $item ) {
 				$total_quantity = absint( $item->get_quantity() );
 
-				if ( ( $product = $this->get_order_item_product( $item ) ) && $product->is_virtual() ) {
+				$inbound_mode = $this->get_order_item_inbound_mode( $item );
+
+				/**
+				 * Items the shop keeps (e.g. buy-back) are never shipped to the customer, items sent back afterwards
+				 * (e.g. repairs) are shipped even if the product (e.g. a repair service) is virtual.
+				 */
+				if ( 'keep' === $inbound_mode ) {
+					$total_quantity = 0;
+				} elseif ( 'send_back' !== $inbound_mode && ( $product = $this->get_order_item_product( $item ) ) && $product->is_virtual() ) {
 					$total_quantity = 0;
 				}
 

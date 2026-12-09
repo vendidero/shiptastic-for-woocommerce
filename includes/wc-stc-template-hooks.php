@@ -20,6 +20,7 @@ if ( Package::get_setting( 'customer_account_enable' ) === 'yes' ) {
 	// Returns
 	add_action( 'woocommerce_account_add-return-shipment_endpoint', 'woocommerce_shiptastic_template_add_return_shipment' );
 	add_action( 'woocommerce_shiptastic_view_shipment', 'woocommerce_stc_return_shipments_template_instructions', 5 );
+	add_action( 'woocommerce_shiptastic_view_shipment', 'woocommerce_stc_inbound_shipments_template_instructions', 5 );
 
 	// View shipment details
 	add_action( 'woocommerce_shiptastic_view_shipment', 'woocommerce_stc_shipment_details_table', 10 );

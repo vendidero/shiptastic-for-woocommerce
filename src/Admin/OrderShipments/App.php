@@ -234,10 +234,13 @@ class App {
 	public static function get_state( $order_shipment ) {
 		$shipments = array();
 		$returns   = array();
+		$inbound   = array();
 
 		foreach ( $order_shipment->get_shipments() as $shipment ) {
 			if ( 'return' === $shipment->get_type() ) {
 				$returns[] = self::get_shipment_data( $order_shipment, $shipment );
+			} elseif ( 'inbound' === $shipment->get_type() ) {
+				$inbound[] = self::get_shipment_data( $order_shipment, $shipment );
 			} else {
 				$shipments[] = self::get_shipment_data( $order_shipment, $shipment );
 			}
@@ -266,35 +269,95 @@ class App {
 			}
 		}
 
+		$inbound_items = array();
+		$needs_inbound = $order_shipment->needs_inbound();
+
+		if ( $needs_inbound ) {
+			foreach ( $order_shipment->get_available_items_for_inbound() as $order_item_id => $item_data ) {
+				$inbound_items[] = array(
+					'id'       => (string) $order_item_id,
+					'name'     => self::to_text( $item_data['name'] ),
+					'max'      => (int) $item_data['max_quantity'],
+					'quantity' => (string) $item_data['max_quantity'],
+				);
+			}
+		}
+
+		$has_inbound_items = $order_shipment->has_inbound_items();
+		$items_awaiting    = array();
+
+		$can_ship_now = false;
+
+		foreach ( $items as $item ) {
+			if ( $item['awaiting'] > 0 ) {
+				$items_awaiting[] = $item;
+				$can_ship_now     = $can_ship_now || $item['isHeldOther'];
+			}
+		}
+		$inbound_status = $order_shipment->get_current_inbound_status();
+
 		return array(
-			'version'         => Editor::get_version( $order_shipment ),
-			'isBusy'          => false,
-			'isDirty'         => false,
-			'notices'         => array(),
-			'needsShipping'   => $order_shipment->needs_shipping(),
-			'needsReturn'     => $order_shipment->needs_return(),
-			'returnableItems' => $returnable,
-			'isAddingReturn'  => false,
-			'orderId'         => $order_shipment->get_id(),
-			'shippingStatus'  => array(
+			'version'          => Editor::get_version( $order_shipment ),
+			// Items the customer sends in (e.g. for repair, buy-back), see InboundShipment.
+			'hasInboundItems'  => $has_inbound_items,
+			'needsInbound'     => $needs_inbound,
+			'inboundItems'     => $inbound_items,
+			'isAddingInbound'  => false,
+			'inboundReceived'  => false,
+			'inbound'          => $inbound,
+			'hasInbound'       => ! empty( $inbound ),
+			// Items shipped once the items the customer sends in were received (e.g. the repaired device).
+			'itemsAwaiting'    => $items_awaiting,
+			'hasItemsAwaiting' => ! empty( $items_awaiting ),
+			'canShipNow'       => $can_ship_now,
+			'awaitingTitle'    => self::get_awaiting_title( $order_shipment ),
+			'inboundStatus'    => array(
+				'status' => $inbound_status,
+				'title'  => wc_stc_get_shipment_order_inbound_status_name( $inbound_status ),
+			),
+			'isBusy'           => false,
+			'isDirty'          => false,
+			'notices'          => array(),
+			'needsShipping'    => $order_shipment->needs_shipping(),
+			'needsReturn'      => $order_shipment->needs_return(),
+			'returnableItems'  => $returnable,
+			'isAddingReturn'   => false,
+			'orderId'          => $order_shipment->get_id(),
+			'shippingStatus'   => array(
 				'status' => $order_shipment->get_shipping_status(),
 				'title'  => wc_stc_get_shipment_order_shipping_status_name( $order_shipment->get_shipping_status() ),
 			),
-			'items'           => $items,
-			'itemsLeft'       => $items_left,
-			'progress'        => self::get_progress( $items ),
-			'shipments'       => $shipments,
-			'returns'         => $returns,
-			'hasShipments'    => ! empty( $shipments ),
-			'hasReturns'      => ! empty( $returns ),
-			'showEmpty'       => empty( $shipments ) && empty( $items_left ),
-			'hasItems'        => ! empty( $items ),
-			'hasItemsLeft'    => ! empty( $items_left ),
-			'slots'           => array(
+			'items'            => $items,
+			'itemsLeft'        => $items_left,
+			'progress'         => self::get_progress( $items ),
+			'shipments'        => $shipments,
+			'returns'          => $returns,
+			'hasShipments'     => ! empty( $shipments ),
+			'hasReturns'       => ! empty( $returns ),
+			'showEmpty'        => empty( $shipments ) && empty( $items_left ),
+			'hasItems'         => ! empty( $items ),
+			'hasItemsLeft'     => ! empty( $items_left ),
+			'slots'            => array(
 				'actions' => self::render_hook( 'woocommerce_shiptastic_meta_box_actions', $order_shipment ),
 			),
-			'order'           => self::get_order_data( $order_shipment ),
+			'order'            => self::get_order_data( $order_shipment ),
 		);
+	}
+
+	/**
+	 * @param \Vendidero\Shiptastic\Order $order_shipment
+	 *
+	 * @return string Why items are held back: waiting for the items sent in or for the send back status (e.g. repaired).
+	 */
+	protected static function get_awaiting_title( $order_shipment ) {
+		$statuses = \Vendidero\Shiptastic\Inbound::get_send_back_statuses();
+
+		if ( ! $order_shipment->is_send_back_released() && ! empty( $statuses ) && 'received' === $order_shipment->get_current_inbound_status() ) {
+			/* translators: %s: order statuses, e.g. Repaired */
+			return sprintf( _x( 'Shipped once the order is %s', 'shipments', 'shiptastic-for-woocommerce' ), implode( ', ', array_map( 'wc_get_order_status_name', $statuses ) ) );
+		}
+
+		return _x( 'Shipped once the items sent in are received', 'shipments', 'shiptastic-for-woocommerce' );
 	}
 
 	/**
@@ -333,16 +396,22 @@ class App {
 			$quantity = $order_shipment->get_shippable_item_quantity( $order_item );
 			$left     = $order_shipment->get_item_quantity_left_for_shipping( $order_item );
 			$data     = ShipmentLayout::get_item_data( $order_shipment, $order_item );
+			// Units held back until the items the customer sends in are received (e.g. repairs) are not assigned.
+			$left_all = $order_shipment->get_item_quantity_left_for_shipping( $order_item, array( 'ignore_inbound' => true ) );
+			$assigned = max( 0, $quantity - $left_all );
 
 			$items[] = array(
-				'id'       => (string) $data['id'],
-				'name'     => $data['name'],
-				'sku'      => $data['sku'],
-				'meta'     => $data['meta'],
-				'image'    => (string) $data['image'],
-				'quantity' => (int) $quantity,
-				'assigned' => (int) max( 0, $quantity - $left ),
-				'left'     => (int) $left,
+				'id'          => (string) $data['id'],
+				'name'        => $data['name'],
+				'sku'         => $data['sku'],
+				'meta'        => $data['meta'],
+				'image'       => (string) $data['image'],
+				'quantity'    => (int) $quantity,
+				'assigned'    => (int) $assigned,
+				'left'        => (int) $left,
+				'awaiting'    => (int) max( 0, $left_all - $left ),
+				// Held back to be shipped along with the items sent back (may be shipped right away, see ship_now()).
+				'isHeldOther' => '' === $order_shipment->get_order_item_inbound_mode( $order_item ) && $left_all > $left,
 			);
 		}
 
@@ -360,6 +429,7 @@ class App {
 		$shipment->set_order_shipment( $order_shipment );
 
 		$is_return   = 'return' === $shipment->get_type();
+		$is_incoming = $shipment->is_incoming();
 		$is_editable = $shipment->is_editable();
 		$label       = $shipment->get_label();
 		$warehouse   = $shipment->get_location() ? wc_stc_get_warehouse( $shipment->get_location() ) : null;
@@ -413,71 +483,76 @@ class App {
 		}
 
 		return array(
-			'id'                 => $shipment->get_id(),
-			'key'                => 'shipment-' . $shipment->get_id(),
-			'type'               => $shipment->get_type(),
-			'isReturn'           => $is_return,
+			'id'                   => $shipment->get_id(),
+			'key'                  => 'shipment-' . $shipment->get_id(),
+			'type'                 => $shipment->get_type(),
+			'isReturn'             => $is_return,
 			/* translators: 1: shipment type title (e.g. Shipment) 2: shipment number */
-			'title'              => sprintf( _x( '%1$s #%2$s', 'shipment admin title', 'shiptastic-for-woocommerce' ), wc_stc_get_shipment_label_title( $shipment->get_type() ), $shipment->get_shipment_number() ),
-			'status'             => $shipment->get_status(),
-			'statusTitle'        => wc_stc_get_shipment_status_name( $shipment->get_status() ),
-			'isSelfArranged'     => $is_return && $shipment->is_self_arranged(),
-			'isEditable'         => $is_editable,
+			'title'                => sprintf( _x( '%1$s #%2$s', 'shipment admin title', 'shiptastic-for-woocommerce' ), wc_stc_get_shipment_label_title( $shipment->get_type() ), $shipment->get_shipment_number() ),
+			'status'               => $shipment->get_status(),
+			'statusTitle'          => wc_stc_get_shipment_status_name( $shipment->get_status(), $shipment->get_type() ),
+			'isInbound'            => 'inbound' === $shipment->get_type(),
+			// Inbound shipments: return label or regular label (customer as sender), in case the provider supports both.
+			'inboundLabelType'     => 'inbound' === $shipment->get_type() ? $shipment->get_inbound_label_type() : '',
+			'inboundLabelTypes'    => self::get_inbound_label_type_options( $shipment ),
+			'hasInboundLabelTypes' => count( self::get_inbound_label_type_options( $shipment ) ) > 1 && ! $label,
+			'isSelfArranged'       => $is_incoming && $shipment->is_self_arranged(),
+			'isEditable'           => $is_editable,
 			// Fields of shipments not being editable may only be changed by choosing an editable status.
-			'isLocked'           => $is_locked,
-			'isExpanded'         => false,
-			'isAdding'           => false,
-			'isConfirmingDelete' => false,
-			'canDelete'          => $is_editable,
+			'isLocked'             => $is_locked,
+			'isExpanded'           => false,
+			'isAdding'             => false,
+			'isConfirmingDelete'   => false,
+			'canDelete'            => $is_editable,
 			// Drop target (drag & drop) for items: editable shipments (no returns).
-			'dropKey'            => ! $is_return && $is_editable ? (string) $shipment->get_id() : false,
-			'statuses'           => $statuses,
-			'shippingMethod'     => (string) $shipment->get_shipping_method(),
-			'shippingMethods'    => $methods,
-			'hasShippingMethods' => ! empty( $methods ),
-			'provider'           => $shipment->get_shipping_provider(),
-			'providerTitle'      => $shipment->get_shipping_provider() ? self::to_text( $shipment->get_shipping_provider_title() ) : '',
-			'providers'          => $providers,
-			'trackingId'         => (string) $shipment->get_tracking_id(),
-			'trackingUrl'        => (string) $shipment->get_tracking_url(),
+			'dropKey'              => ! $is_incoming && $is_editable ? (string) $shipment->get_id() : false,
+			'statuses'             => $statuses,
+			'shippingMethod'       => (string) $shipment->get_shipping_method(),
+			'shippingMethods'      => $methods,
+			'hasShippingMethods'   => ! empty( $methods ),
+			'provider'             => $shipment->get_shipping_provider(),
+			'providerTitle'        => $shipment->get_shipping_provider() ? self::to_text( $shipment->get_shipping_provider_title() ) : '',
+			'providers'            => $providers,
+			'trackingId'           => (string) $shipment->get_tracking_id(),
+			'trackingUrl'          => (string) $shipment->get_tracking_url(),
 			// Tracking numbers of labels are managed by the label (except for manual integrations).
-			'showTracking'       => ! $label || $is_manual,
-			'packagingId'        => $shipment->get_packaging_id() ? (string) $shipment->get_packaging_id() : '',
-			'packagingOptions'   => $packaging,
-			'packaging'          => $shipment->get_packaging_id() ? self::to_text( $shipment->get_packaging_title() ) : '',
-			'weightUnit'         => $shipment->get_weight_unit(),
-			'dimensionUnit'      => $shipment->get_dimension_unit(),
-			'weightLabel'        => sprintf( _x( 'Content (%s)', 'shipments', 'shiptastic-for-woocommerce' ), $shipment->get_weight_unit() ),
-			'dimensionsLabel'    => sprintf( _x( 'Dimensions (%s)', 'shipments', 'shiptastic-for-woocommerce' ), $shipment->get_dimension_unit() ),
-			'weightValue'        => self::format_decimal( $shipment->get_weight( 'edit' ) ),
-			'lengthValue'        => self::format_decimal( $shipment->get_length( 'edit' ) ),
-			'widthValue'         => self::format_decimal( $shipment->get_width( 'edit' ) ),
-			'heightValue'        => self::format_decimal( $shipment->get_height( 'edit' ) ),
-			'contentWeight'      => self::format_decimal( $shipment->get_content_weight() ),
-			'contentLength'      => self::format_decimal( $shipment->get_content_length() ),
-			'contentWidth'       => self::format_decimal( $shipment->get_content_width() ),
-			'contentHeight'      => self::format_decimal( $shipment->get_content_height() ),
-			'dimensionsLocked'   => $is_locked || $shipment->has_packaging(),
-			'weight'             => $weight > 0 ? self::to_text( wc_stc_format_shipment_weight( $weight, $shipment->get_weight_unit() ) ) : '',
+			'showTracking'         => ! $label || $is_manual,
+			'packagingId'          => $shipment->get_packaging_id() ? (string) $shipment->get_packaging_id() : '',
+			'packagingOptions'     => $packaging,
+			'packaging'            => $shipment->get_packaging_id() ? self::to_text( $shipment->get_packaging_title() ) : '',
+			'weightUnit'           => $shipment->get_weight_unit(),
+			'dimensionUnit'        => $shipment->get_dimension_unit(),
+			'weightLabel'          => sprintf( _x( 'Content (%s)', 'shipments', 'shiptastic-for-woocommerce' ), $shipment->get_weight_unit() ),
+			'dimensionsLabel'      => sprintf( _x( 'Dimensions (%s)', 'shipments', 'shiptastic-for-woocommerce' ), $shipment->get_dimension_unit() ),
+			'weightValue'          => self::format_decimal( $shipment->get_weight( 'edit' ) ),
+			'lengthValue'          => self::format_decimal( $shipment->get_length( 'edit' ) ),
+			'widthValue'           => self::format_decimal( $shipment->get_width( 'edit' ) ),
+			'heightValue'          => self::format_decimal( $shipment->get_height( 'edit' ) ),
+			'contentWeight'        => self::format_decimal( $shipment->get_content_weight() ),
+			'contentLength'        => self::format_decimal( $shipment->get_content_length() ),
+			'contentWidth'         => self::format_decimal( $shipment->get_content_width() ),
+			'contentHeight'        => self::format_decimal( $shipment->get_content_height() ),
+			'dimensionsLocked'     => $is_locked || $shipment->has_packaging(),
+			'weight'               => $weight > 0 ? self::to_text( wc_stc_format_shipment_weight( $weight, $shipment->get_weight_unit() ) ) : '',
 			// Total weight calculated within the app while changing the weight or packaging (see App::totalWeight()).
-			'totalWeight'        => array(
+			'totalWeight'          => array(
 				'content'     => (float) $shipment->get_content_weight(),
 				'packaging'   => (float) $shipment->get_packaging_weight(),
 				'packagingId' => $shipment->get_packaging_id() ? (string) $shipment->get_packaging_id() : '',
 			),
-			'dimensions'         => $shipment->has_dimensions() ? self::to_text( $shipment->get_formatted_dimensions() ) : '',
-			'warehouse'          => $warehouse && ! $warehouse->is_default() ? $warehouse->get_title() : '',
-			'itemCount'          => (int) $shipment->get_item_count(),
+			'dimensions'           => $shipment->has_dimensions() ? self::to_text( $shipment->get_formatted_dimensions() ) : '',
+			'warehouse'            => $warehouse && ! $warehouse->is_default() ? $warehouse->get_title() : '',
+			'itemCount'            => (int) $shipment->get_item_count(),
 			/* translators: %d: number of items */
-			'itemCountText'      => sprintf( _nx( '%d item', '%d items', $shipment->get_item_count(), 'shipments', 'shiptastic-for-woocommerce' ), $shipment->get_item_count() ),
-			'items'              => $items,
-			'addableItems'       => $is_editable ? self::get_addable_items( $order_shipment, $shipment ) : array(),
-			'addItemId'          => '',
-			'addItemQuantity'    => '1',
-			'hasLabel'           => (bool) $label,
-			'labelUrl'           => $label ? $label->get_download_url() : '',
-			'editUrl'            => $shipment->get_edit_shipment_url(),
-			'slots'              => $slots,
+			'itemCountText'        => sprintf( _nx( '%d item', '%d items', $shipment->get_item_count(), 'shipments', 'shiptastic-for-woocommerce' ), $shipment->get_item_count() ),
+			'items'                => $items,
+			'addableItems'         => $is_editable ? self::get_addable_items( $order_shipment, $shipment ) : array(),
+			'addItemId'            => '',
+			'addItemQuantity'      => '1',
+			'hasLabel'             => (bool) $label,
+			'labelUrl'             => $label ? $label->get_download_url() : '',
+			'editUrl'              => $shipment->get_edit_shipment_url(),
+			'slots'                => $slots,
 		) + $documents;
 	}
 
@@ -674,7 +749,15 @@ class App {
 		$reasons   = array();
 
 		if ( $shipment->is_editable() && ! $item->is_readonly() ) {
-			if ( $is_return ) {
+			if ( 'inbound' === $shipment->get_type() ) {
+				$max = $order_shipment->get_item_quantity_left_for_inbound(
+					$item->get_order_item_id(),
+					array(
+						'exclude_current_shipment' => true,
+						'shipment_id'              => $shipment->get_id(),
+					)
+				);
+			} elseif ( $is_return ) {
 				$max = $order_shipment->get_item_quantity_left_for_returning(
 					$item->get_order_item_id(),
 					array(
@@ -733,7 +816,7 @@ class App {
 			'isChild'          => $item->get_item_parent_id() > 0,
 			'isReadonly'       => ! $shipment->is_editable() || $item->is_readonly() || $item->get_item_parent_id() > 0,
 			// Units may be moved to the pool or another shipment (drag & drop, swipe).
-			'isMovable'        => ! $is_return && $shipment->is_editable() && ! $item->is_readonly() && $item->get_item_parent_id() <= 0,
+			'isMovable'        => ! $shipment->is_incoming() && $shipment->is_editable() && ! $item->is_readonly() && $item->get_item_parent_id() <= 0,
 			'orderItemId'      => (int) $item->get_order_item_id(),
 			'innerBox'         => (string) $item->get_inner_box(),
 			'canIncrement'     => $max > $item->get_quantity(),
@@ -755,9 +838,17 @@ class App {
 			'disable_duplicates' => true,
 		);
 
-		$is_return  = 'return' === $shipment->get_type();
-		$selectable = $is_return ? $order_shipment->get_selectable_items_for_return( $args ) : $order_shipment->get_selectable_items_for_shipment( $args );
-		$items      = array();
+		$is_return = $shipment->is_incoming();
+
+		if ( 'inbound' === $shipment->get_type() ) {
+			$selectable = $order_shipment->get_available_items_for_inbound( $args );
+		} elseif ( $is_return ) {
+			$selectable = $order_shipment->get_selectable_items_for_return( $args );
+		} else {
+			$selectable = $order_shipment->get_selectable_items_for_shipment( $args );
+		}
+
+		$items = array();
 
 		foreach ( $selectable as $order_item_id => $item_data ) {
 			$name        = self::to_text( $item_data['name'] );
@@ -777,6 +868,31 @@ class App {
 		}
 
 		return $items;
+	}
+
+	/**
+	 * @param \Vendidero\Shiptastic\Shipment $shipment
+	 *
+	 * @return array Label types of inbound shipments supported by the provider: value, title, selected.
+	 */
+	protected static function get_inbound_label_type_options( $shipment ) {
+		$options = array();
+
+		if ( 'inbound' !== $shipment->get_type() ) {
+			return $options;
+		}
+
+		$types = wc_stc_get_inbound_label_types();
+
+		foreach ( $shipment->get_supported_inbound_label_types() as $type ) {
+			$options[] = array(
+				'value'    => $type,
+				'title'    => self::to_text( $types[ $type ] ),
+				'selected' => $type === $shipment->get_inbound_label_type(),
+			);
+		}
+
+		return $options;
 	}
 
 	/**
@@ -805,7 +921,8 @@ class App {
 				'title'    => self::to_text( $title ),
 				'isManual' => ! $instance || $instance->is_manual_integration(),
 				// The label shown (not saved yet) while changing the provider within the app.
-				'labels'   => $instance && $instance->supports_labels( $shipment->get_type(), $shipment ),
+				// Inbound shipments: providers supporting labels for inbound shipments (opt-in, see Auto::supports_inbound_return_labels()).
+				'labels'   => $instance && ( 'inbound' === $shipment->get_type() ? is_callable( array( $instance, 'supports_inbound_labels' ) ) && $instance->supports_inbound_labels() : $instance->supports_labels( wc_stc_get_label_type_by_shipment( $shipment ), $shipment ) ),
 				'selected' => (string) $name === (string) $current || ( '' === $name && ! array_key_exists( $current, $select ) ),
 			);
 		}

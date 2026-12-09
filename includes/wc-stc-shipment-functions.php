@@ -16,6 +16,7 @@ use Vendidero\Shiptastic\ShipmentReturnItem;
 use Vendidero\Shiptastic\ShippingProvider\Helper;
 use Vendidero\Shiptastic\SimpleShipment;
 use Vendidero\Shiptastic\ReturnShipment;
+use Vendidero\Shiptastic\InboundShipment;
 use Vendidero\Shiptastic\Package;
 use Vendidero\Shiptastic\ShippingProvider;
 
@@ -158,18 +159,25 @@ function wc_stc_get_shipment_type_data( $type = false ) {
 	$types = apply_filters(
 		'woocommerce_shiptastic_shipment_type_data',
 		array(
-			'simple' => array(
+			'simple'  => array(
 				'class_name' => '\Vendidero\Shiptastic\SimpleShipment',
 				'labels'     => array(
 					'singular' => _x( 'Shipment', 'shipments', 'shiptastic-for-woocommerce' ),
 					'plural'   => _x( 'Shipments', 'shipments', 'shiptastic-for-woocommerce' ),
 				),
 			),
-			'return' => array(
+			'return'  => array(
 				'class_name' => '\Vendidero\Shiptastic\ReturnShipment',
 				'labels'     => array(
 					'singular' => _x( 'Return', 'shipments', 'shiptastic-for-woocommerce' ),
 					'plural'   => _x( 'Returns', 'shipments', 'shiptastic-for-woocommerce' ),
+				),
+			),
+			'inbound' => array(
+				'class_name' => '\Vendidero\Shiptastic\InboundShipment',
+				'labels'     => array(
+					'singular' => _x( 'Inbound shipment', 'shipments', 'shiptastic-for-woocommerce' ),
+					'plural'   => _x( 'Inbound shipments', 'shipments', 'shiptastic-for-woocommerce' ),
 				),
 			),
 		)
@@ -255,6 +263,55 @@ function wc_stc_get_shipment_order_shipping_statuses() {
 	 * @package Vendidero/Shiptastic
 	 */
 	return apply_filters( 'woocommerce_shiptastic_order_shipping_statuses', $shipment_statuses );
+}
+
+function wc_stc_get_shipment_order_inbound_statuses() {
+	$shipment_statuses = array(
+		'not-received'       => _x( 'Not received', 'shipments', 'shiptastic-for-woocommerce' ),
+		'partially-shipped'  => _x( 'Partially shipped', 'shipments', 'shiptastic-for-woocommerce' ),
+		'shipped'            => _x( 'Shipped', 'shipments', 'shiptastic-for-woocommerce' ),
+		'partially-received' => _x( 'Partially received', 'shipments', 'shiptastic-for-woocommerce' ),
+		'received'           => _x( 'Received', 'shipments', 'shiptastic-for-woocommerce' ),
+		'no-inbound-needed'  => _x( 'No inbound needed', 'shipments', 'shiptastic-for-woocommerce' ),
+	);
+
+	/**
+	 * Filter to adjust or add order inbound statuses, e.g. whether the items the customer sends in were received.
+	 *
+	 * @param array $shipment_statuses Available order inbound statuses.
+	 *
+	 * @package Vendidero/Shiptastic
+	 */
+	return apply_filters( 'woocommerce_shiptastic_order_inbound_statuses', $shipment_statuses );
+}
+
+/**
+ * Modes of products the customer sends in before they are (maybe) shipped back.
+ *
+ * @return string[]
+ */
+function wc_stc_get_inbound_modes() {
+	return apply_filters(
+		'woocommerce_shiptastic_inbound_modes',
+		array(
+			''          => _x( 'No', 'shipments-inbound-mode', 'shiptastic-for-woocommerce' ),
+			'send_back' => _x( 'Yes, send it back afterwards (e.g. repair)', 'shipments-inbound-mode', 'shiptastic-for-woocommerce' ),
+			'keep'      => _x( 'Yes, keep it (e.g. buy-back, trade-in)', 'shipments-inbound-mode', 'shiptastic-for-woocommerce' ),
+		)
+	);
+}
+
+/**
+ * Whether a shipment is sent to the shop (returns, inbound shipments) instead of the customer.
+ *
+ * @param Shipment|string $shipment The shipment or shipment type.
+ *
+ * @return bool
+ */
+function wc_stc_shipment_is_incoming( $shipment ) {
+	$type = is_a( $shipment, '\Vendidero\Shiptastic\Shipment' ) ? $shipment->get_type() : (string) $shipment;
+
+	return (bool) apply_filters( 'woocommerce_shiptastic_shipment_type_is_incoming', in_array( $type, array( 'return', 'inbound' ), true ), $type );
 }
 
 function wc_stc_get_shipment_order_return_statuses() {
@@ -376,6 +433,12 @@ function wc_stc_get_shipment_order_shipping_status_name( $status ) {
 	return apply_filters( 'woocommerce_shiptastic_order_shipping_status_name', $status_name, $status );
 }
 
+function wc_stc_get_shipment_order_inbound_status_name( $status ) {
+	$statuses = wc_stc_get_shipment_order_inbound_statuses();
+
+	return apply_filters( 'woocommerce_shiptastic_order_inbound_status_name', array_key_exists( $status, $statuses ) ? $statuses[ $status ] : '', $status );
+}
+
 function wc_stc_get_shipment_order_return_status_name( $status ) {
 	$status_name = '';
 	$statuses    = wc_stc_get_shipment_order_return_statuses();
@@ -482,6 +545,10 @@ function wc_stc_get_shipment_selectable_statuses( $shipment ) {
 
 	unset( $shipment_statuses['deleted'] );
 
+	if ( 'inbound' === $shipment->get_type() && isset( $shipment_statuses['delivered'] ) ) {
+		$shipment_statuses['delivered'] = wc_stc_get_shipment_status_name( 'delivered', 'inbound' );
+	}
+
 	/**
 	 * Add or remove selectable shipment statuses for a certain shipment and/or shipment type.
 	 *
@@ -534,6 +601,59 @@ function wc_stc_create_return_shipment( $order_shipment, $args = array() ) {
 		if ( $args['save'] ) {
 			$shipment->save();
 		}
+	} catch ( Exception $e ) {
+		return new WP_Error( 'error', $e->getMessage() );
+	}
+
+	return $shipment;
+}
+
+/**
+ * Creates an inbound shipment, e.g. the item a customer sends in for repair.
+ *
+ * @param Order $order_shipment
+ * @param array $args
+ *
+ * @return InboundShipment|WP_Error
+ */
+function wc_stc_create_inbound_shipment( $order_shipment, $args = array() ) {
+	try {
+		if ( ! $order_shipment || ! is_a( $order_shipment, 'Vendidero\Shiptastic\Order' ) ) {
+			throw new Exception( esc_html_x( 'Invalid order.', 'shipments', 'shiptastic-for-woocommerce' ) );
+		}
+
+		if ( ! $order_shipment->needs_inbound() ) {
+			throw new Exception( esc_html_x( 'This order contains enough inbound shipments already.', 'shipments', 'shiptastic-for-woocommerce' ) );
+		}
+
+		$args = wp_parse_args(
+			$args,
+			array(
+				'items' => array(),
+				'props' => array(),
+				'save'  => true,
+			)
+		);
+
+		$shipment = ShipmentFactory::get_shipment( false, 'inbound' );
+
+		if ( ! $shipment ) {
+			throw new Exception( esc_html_x( 'Error while creating the shipment instance', 'shipments', 'shiptastic-for-woocommerce' ) );
+		}
+
+		$shipment->set_order_shipment( $order_shipment );
+		$shipment->sync( $args['props'] );
+		$shipment->sync_items( $args );
+
+		if ( ! $shipment->get_item_count() ) {
+			throw new Exception( esc_html_x( 'There are no items left to be sent in.', 'shipments', 'shiptastic-for-woocommerce' ) );
+		}
+
+		if ( $args['save'] ) {
+			$shipment->save();
+		}
+
+		\Vendidero\Shiptastic\Inbound::mark_used();
 	} catch ( Exception $e ) {
 		return new WP_Error( 'error', $e->getMessage() );
 	}
@@ -1494,12 +1614,17 @@ function wc_stc_render_shipment_action_buttons( $actions, $args = array() ) {
 	return $actions_html;
 }
 
-function wc_stc_get_shipment_status_name( $status ) {
+function wc_stc_get_shipment_status_name( $status, $shipment_type = '' ) {
 	$status_name = '';
 	$statuses    = wc_stc_get_shipment_statuses();
 
 	if ( array_key_exists( $status, $statuses ) ) {
 		$status_name = $statuses[ $status ];
+	}
+
+	// Items sent in by customers (e.g. for repair) are received by the shop.
+	if ( 'inbound' === $shipment_type && 'delivered' === $status ) {
+		$status_name = _x( 'Received', 'shipments', 'shiptastic-for-woocommerce' );
 	}
 
 	/**
@@ -1957,6 +2082,11 @@ function wc_stc_get_order_shipping_provider( $order, $method_id = '' ) {
 	 * already been created (manually).
 	 */
 	foreach ( array_reverse( $shipment_order->get_shipments() ) as $shipment ) {
+		// Items sent in by the customer (e.g. with a return label) do not decide upon the provider shipping the order.
+		if ( 'inbound' === $shipment->get_type() ) {
+			continue;
+		}
+
 		if ( ! empty( $method_id ) && $shipment->get_shipping_method() !== $method_id ) {
 			continue;
 		}
@@ -2108,6 +2238,40 @@ function wc_stc_get_self_arranged_return_instructions( $shipment ) {
 }
 
 /**
+ * Instructions on how to send in the items of an inbound shipment (e.g. a device for repair): the instructions of
+ * the settings, the return instructions of the shipping provider otherwise.
+ *
+ * @param InboundShipment|int $shipment
+ *
+ * @return string
+ */
+function wc_stc_get_inbound_shipment_instructions( $shipment ) {
+	if ( is_numeric( $shipment ) ) {
+		$shipment = wc_stc_get_shipment( $shipment );
+	}
+
+	if ( ! $shipment || 'inbound' !== $shipment->get_type() ) {
+		return '';
+	}
+
+	$instructions = (string) Package::get_setting( 'inbound_instructions', '' );
+
+	if ( '' === trim( $instructions ) && ! $shipment->is_self_arranged() && ( $provider = $shipment->get_shipping_provider_instance() ) && $provider->has_return_instructions() ) {
+		$instructions = $provider->get_return_instructions();
+	}
+
+	/**
+	 * Filter the instructions on how to send in the items of an inbound shipment.
+	 *
+	 * @param string          $instructions The instructions.
+	 * @param InboundShipment $shipment The shipment instance.
+	 *
+	 * @package Vendidero/Shiptastic
+	 */
+	return (string) apply_filters( 'woocommerce_shiptastic_inbound_shipment_instructions', $instructions, $shipment );
+}
+
+/**
  * Get account shipments actions.
  *
  * @param  int|Shipment $shipment Shipment instance or ID.
@@ -2130,7 +2294,7 @@ function wc_stc_get_account_shipments_actions( $shipment ) {
 		),
 	);
 
-	if ( 'return' === $shipment->get_type() && $shipment->has_label() && ! $shipment->has_status( 'delivered' ) ) {
+	if ( $shipment->is_incoming() && $shipment->has_label() && ! $shipment->has_status( 'delivered' ) ) {
 		$actions['download-label'] = array(
 			'url'  => $shipment->get_label()->get_download_url(),
 			'name' => _x( 'Download label', 'shipments', 'shiptastic-for-woocommerce' ),

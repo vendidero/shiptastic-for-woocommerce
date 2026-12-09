@@ -13,7 +13,7 @@
  * the readme will list any important changes.
  *
  * @package Vendidero/Shiptastic/Templates
- * @version 4.3.0
+ * @version 6.0.0
  */
 defined( 'ABSPATH' ) || exit;
 ?>
@@ -24,7 +24,7 @@ defined( 'ABSPATH' ) || exit;
 		esc_html_x( 'Shipment #%1$s was created on %2$s and is currently %3$s.', 'shipments', 'shiptastic-for-woocommerce' ),
 		'<mark class="shipment-number">' . $shipment->get_shipment_number() . '</mark>', // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		'<mark class="shipment-date">' . wc_format_datetime( $shipment->get_date_created() ) . '</mark>', // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-		'<mark class="shipment-status">' . wc_stc_get_shipment_status_name( $shipment->get_status() ) . '</mark>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		'<mark class="shipment-status">' . wc_stc_get_shipment_status_name( $shipment->get_status(), $shipment->get_type() ) . '</mark>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 	);
 	?>
 </p>

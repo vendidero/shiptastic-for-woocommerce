@@ -23,6 +23,7 @@ class Automation {
 		// After a label has been successfully created - maybe update shipment status
 		add_action( 'woocommerce_shiptastic_shipment_created_label', array( __CLASS__, 'maybe_adjust_shipment_status' ), 10 );
 		add_action( 'woocommerce_shiptastic_return_shipment_created_label', array( __CLASS__, 'maybe_adjust_shipment_status' ), 10 );
+		add_action( 'woocommerce_shiptastic_inbound_shipment_created_label', array( __CLASS__, 'maybe_adjust_shipment_status' ), 10 );
 		add_action( 'woocommerce_shiptastic_label_auto_sync_callback', array( __CLASS__, 'auto_sync_callback' ) );
 
 		// Make sure the return label is being created before sending the return email to the customer
@@ -38,7 +39,7 @@ class Automation {
 	 * @return array
 	 */
 	public static function maybe_force_return_email_attachments( $attachments, $email_id, $shipment, $email ) {
-		if ( 'customer_return_shipment' === $email_id ) {
+		if ( in_array( $email_id, array( 'customer_return_shipment', 'customer_inbound_shipment' ), true ) ) {
 			$shipment = $email->shipment;
 
 			if ( ! $shipment->has_label() && $shipment->needs_label( false ) ) {
@@ -120,7 +121,7 @@ class Automation {
 	 * @param boolean $is_hook
 	 */
 	protected static function init_automation( $shipment, $args = array() ) {
-		$label_type = ( 'return' === $shipment->get_type() ? 'return_label' : 'label' );
+		$label_type = ( 'return' === wc_stc_get_label_type_by_shipment( $shipment ) ? 'return_label' : 'label' );
 
 		$args = wp_parse_args(
 			$args,
@@ -150,7 +151,7 @@ class Automation {
 		}
 
 		if ( $provider = $shipment->get_shipping_provider_instance() ) {
-			$hook_prefix = 'woocommerce_shiptastic_' . ( 'return' === $shipment->get_type() ? 'return_' : '' ) . 'shipment_status_';
+			$hook_prefix = 'woocommerce_shiptastic_' . ( 'simple' === $shipment->get_type() ? '' : $shipment->get_type() . '_' ) . 'shipment_status_';
 			$auto_status = $provider->get_label_automation_shipment_status( $shipment );
 
 			if ( $provider->automatically_generate_label( $shipment ) && ! empty( $auto_status ) ) {

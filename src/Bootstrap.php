@@ -50,6 +50,7 @@ class Bootstrap {
 		$this->container->get( Automation::class )::init();
 		$this->container->get( Backorders::class )::init();
 		Warehouse\Orders::init();
+		Inbound::init();
 		Warehouse\Handoff::init();
 		Warehouse\ShipmentReport::init();
 		Warehouse\Returns::init();

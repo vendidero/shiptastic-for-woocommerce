@@ -160,7 +160,7 @@ class Service {
 		if ( is_a( $args, 'Vendidero\Shiptastic\Shipment' ) ) {
 			$args = array(
 				'zone'          => $args->get_shipping_zone(),
-				'shipment_type' => $args->get_type(),
+				'shipment_type' => wc_stc_get_label_type_by_shipment( $args ),
 			);
 		} elseif ( is_a( $args, 'Vendidero\Shiptastic\Labels\ConfigurationSet' ) ) {
 			$setting_id = $this->get_id() . ( empty( $service_meta ) ? '' : '-m-' . $service_meta );
@@ -180,7 +180,7 @@ class Service {
 
 		if ( is_a( $args['shipment'], 'Vendidero\Shiptastic\Shipment' ) ) {
 			$args['zone']          = $args['shipment']->get_shipping_zone();
-			$args['shipment_type'] = $args['shipment']->get_type();
+			$args['shipment_type'] = wc_stc_get_label_type_by_shipment( $args['shipment'] );
 		}
 
 		$suffix = $this->get_id();
@@ -289,6 +289,12 @@ class Service {
 	}
 
 	public function supports_shipment_type( $type ) {
+		// Inbound label settings: the products of the provider's inbound label type (e.g. return products).
+		if ( 'inbound' === $type ) {
+			$provider = $this->get_shipping_provider();
+			$type     = $provider && is_callable( array( $provider, 'get_inbound_label_type' ) ) ? $provider->get_inbound_label_type() : 'return';
+		}
+
 		return in_array( $type, $this->shipment_types, true );
 	}
 
@@ -355,7 +361,7 @@ class Service {
 	public function supports_shipment( $shipment ) {
 		$supports_shipment = true;
 
-		if ( ! $this->supports_shipment_type( $shipment->get_type() ) ) {
+		if ( ! $this->supports_shipment_type( wc_stc_get_label_type_by_shipment( $shipment ) ) ) {
 			$supports_shipment = false;
 		}
 

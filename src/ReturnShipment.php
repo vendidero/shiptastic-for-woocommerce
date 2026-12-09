@@ -660,7 +660,7 @@ class ReturnShipment extends Shipment {
 			 *
 			 * @package Vendidero/Shiptastic
 			 */
-			$args = apply_filters( 'woocommerce_shiptastic_return_shipment_sync_props', $args, $this, $order_shipment );
+			$args = apply_filters( "{$this->get_general_hook_prefix()}sync_props", $args, $this, $order_shipment );
 
 			$this->set_props( $args );
 
@@ -674,7 +674,7 @@ class ReturnShipment extends Shipment {
 			 *
 			 * @package Vendidero/Shiptastic
 			 */
-			do_action( 'woocommerce_shiptastic_return_shipment_synced', $this, $order_shipment, $args );
+			do_action( "{$this->get_general_hook_prefix()}synced", $this, $order_shipment, $args );
 
 		} catch ( Exception $e ) {
 			return false;

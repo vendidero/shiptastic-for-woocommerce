@@ -29,7 +29,13 @@ class Emails {
 				}
 
 				if ( 'wc_stc_' === substr( $classname, 0, 7 ) ) {
-					if ( strstr( $classname, '_return' ) ) {
+					if ( strstr( $classname, '_inbound' ) ) {
+						$email_instance->shipment = new \Vendidero\Shiptastic\Admin\Preview\InboundShipment();
+
+						if ( is_a( $email_instance, 'WC_STC_Email_Customer_Inbound_Shipment_Received' ) ) {
+							$email_instance->shipment->set_status( 'delivered' );
+						}
+					} elseif ( strstr( $classname, '_return' ) ) {
 						$email_instance->shipment = new \Vendidero\Shiptastic\Admin\Preview\ReturnShipment();
 
 						if ( is_a( $email_instance, 'WC_STC_Email_Customer_Return_Shipment_Rejected' ) ) {
@@ -115,6 +121,8 @@ class Emails {
 			'WC_STC_Email_Customer_Return_Shipment_Delivered' => 'customer_return_shipment_delivered',
 			'WC_STC_Email_Customer_Guest_Return_Shipment_Request' => 'customer_guest_return_shipment_request',
 			'WC_STC_Email_New_Return_Shipment_Request' => 'new_return_shipment_request',
+			'WC_STC_Email_Customer_Inbound_Shipment'   => 'customer_inbound_shipment',
+			'WC_STC_Email_Customer_Inbound_Shipment_Received' => 'customer_inbound_shipment_received',
 			'WC_STC_Email_Warehouse_Handoff'           => 'warehouse_handoff',
 		);
 	}
@@ -129,6 +137,7 @@ class Emails {
 
 	public static function email_hooks() {
 		add_action( 'woocommerce_shiptastic_email_shipment_details', array( __CLASS__, 'email_return_instructions' ), 5, 4 );
+		add_action( 'woocommerce_shiptastic_email_shipment_details', array( __CLASS__, 'email_inbound_instructions' ), 5, 4 );
 		add_action( 'woocommerce_shiptastic_email_shipment_details', array( __CLASS__, 'email_return_costs' ), 10, 4 );
 		add_action( 'woocommerce_shiptastic_email_shipment_details', array( __CLASS__, 'email_tracking' ), 10, 4 );
 		add_action( 'woocommerce_shiptastic_email_shipment_details', array( __CLASS__, 'email_address' ), 20, 4 );
@@ -163,6 +172,12 @@ class Emails {
 			'woocommerce_shiptastic_return_shipment_status_rejected_to_processing',
 			'woocommerce_shiptastic_return_shipment_status_requested_to_ready-for-shipping',
 			'woocommerce_shiptastic_return_shipment_status_requested_to_shipped',
+			'woocommerce_shiptastic_inbound_shipment_status_draft_to_processing',
+			'woocommerce_shiptastic_inbound_shipment_status_draft_to_ready-for-shipping',
+			'woocommerce_shiptastic_inbound_shipment_status_processing_to_ready-for-shipping',
+			'woocommerce_shiptastic_inbound_shipment_status_processing_to_delivered',
+			'woocommerce_shiptastic_inbound_shipment_status_ready-for-shipping_to_delivered',
+			'woocommerce_shiptastic_inbound_shipment_status_shipped_to_delivered',
 		);
 	}
 
@@ -204,6 +219,30 @@ class Emails {
 				)
 			);
 		}
+	}
+
+	/**
+	 * Instructions on how to send in the items of an inbound shipment (e.g. a device for repair).
+	 *
+	 * @param Shipment $shipment
+	 * @param bool $sent_to_admin
+	 * @param bool $plain_text
+	 * @param string $email
+	 */
+	public static function email_inbound_instructions( $shipment, $sent_to_admin = false, $plain_text = false, $email = '' ) {
+		if ( 'inbound' !== $shipment->get_type() || $shipment->has_status( array( 'delivered', 'deleted' ) ) ) {
+			return;
+		}
+
+		wc_get_template(
+			$plain_text ? 'emails/plain/email-inbound-shipment-instructions.php' : 'emails/email-inbound-shipment-instructions.php',
+			array(
+				'shipment'      => $shipment,
+				'sent_to_admin' => $sent_to_admin,
+				'plain_text'    => $plain_text,
+				'email'         => $email,
+			)
+		);
 	}
 
 	/**
@@ -249,7 +288,7 @@ class Emails {
 	public static function email_tracking( $shipment, $sent_to_admin = false, $plain_text = false, $email = '' ) {
 		// Do only include shipment tracking if estimated delivery date or tracking instruction or tracking url exists
 		// Do not show tracking for returns
-		if ( ! $shipment->has_tracking() || $shipment->has_status( 'delivered' ) || $shipment->has_status( 'deleted' ) || 'return' === $shipment->get_type() ) {
+		if ( ! $shipment->has_tracking() || $shipment->has_status( 'delivered' ) || $shipment->has_status( 'deleted' ) || $shipment->is_incoming() ) {
 			return;
 		}
 

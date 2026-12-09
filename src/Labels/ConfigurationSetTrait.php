@@ -36,7 +36,7 @@ trait ConfigurationSetTrait {
 				$args,
 				array(
 					'shipping_provider_name' => $args->get_shipping_provider(),
-					'shipment_type'          => $args->get_type(),
+					'shipment_type'          => wc_stc_get_label_configuration_type_by_shipment( $args ),
 					'zone'                   => $args->get_shipping_zone(),
 					'setting_type'           => $this->get_configuration_set_setting_type(),
 				)

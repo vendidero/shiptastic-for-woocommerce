@@ -30,6 +30,9 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 		'label_auto_shipment_status'         => 'processing',
 		'label_return_auto_enable'           => false,
 		'label_return_auto_shipment_status'  => 'processing',
+		'label_inbound_type'                 => '',
+		'label_inbound_auto_enable'          => false,
+		'label_inbound_auto_shipment_status' => 'processing',
 		'label_auto_shipment_status_shipped' => false,
 		'label_references'                   => array(),
 		'pickup_locations_enable'            => true,
@@ -111,11 +114,101 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 	 * @return boolean
 	 */
 	public function automatically_generate_label( $shipment = false ) {
-		if ( $shipment && 'return' === $shipment->get_type() ) {
+		if ( $shipment && 'inbound' === $shipment->get_type() ) {
+			return $this->get_label_inbound_auto_enable();
+		} elseif ( $shipment && $shipment->is_incoming() ) {
 			return $this->automatically_generate_return_label();
 		} else {
 			return $this->get_label_auto_enable();
 		}
+	}
+
+	/**
+	 * Label types supported for inbound shipments (items customers send in, e.g. for repair): `return` (the return
+	 * products, e.g. incl. pickups at the customer like UPS RS1/RS3) and/or `simple` (regular labels with the
+	 * customer as sender, booked and paid by the shop). Providers supporting regular inbound labels add `simple`.
+	 *
+	 * @return string[]
+	 */
+	public function get_supported_inbound_label_types() {
+		$types = array();
+
+		if ( $this->supports_inbound_return_labels() && $this->supports_labels( 'return' ) ) {
+			$types[] = 'return';
+		}
+
+		/**
+		 * Filter the label types a shipping provider supports for inbound shipments.
+		 *
+		 * @param string[] $types `return` and/or `simple`.
+		 * @param Auto     $provider The shipping provider.
+		 *
+		 * @package Vendidero/Shiptastic
+		 */
+		$types = (array) apply_filters( "{$this->get_hook_prefix()}supported_inbound_label_types", $types, $this );
+
+		return array_values( array_intersect( array_keys( wc_stc_get_inbound_label_types() ), $types ) );
+	}
+
+	/**
+	 * Whether return labels may be created for inbound shipments. Opt-in: the label code of the provider needs to
+	 * decide upon return labels based on the label type (wc_stc_get_label_type_by_shipment(),
+	 * ConfigurationSet::get_label_type()) instead of the shipment type ('return' === $shipment->get_type()).
+	 *
+	 * @return bool
+	 */
+	protected function supports_inbound_return_labels() {
+		return false;
+	}
+
+	public function supports_inbound_labels() {
+		return ! empty( $this->get_supported_inbound_label_types() );
+	}
+
+	/**
+	 * The label type created for inbound shipments by default (setting), see get_supported_inbound_label_types().
+	 *
+	 * @return string
+	 */
+	public function get_inbound_label_type() {
+		$supported = $this->get_supported_inbound_label_types();
+		$type      = $this->get_label_inbound_type();
+
+		if ( ! in_array( $type, $supported, true ) ) {
+			$type = empty( $supported ) ? 'return' : $supported[0];
+		}
+
+		return $type;
+	}
+
+	public function get_label_inbound_type( $context = 'view' ) {
+		return $this->get_prop( 'label_inbound_type', $context );
+	}
+
+	public function get_label_inbound_auto_enable( $context = 'view' ) {
+		return $this->get_prop( 'label_inbound_auto_enable', $context );
+	}
+
+	public function get_label_inbound_auto_shipment_status( $context = 'view' ) {
+		return $this->get_prop( 'label_inbound_auto_shipment_status', $context );
+	}
+
+	/**
+	 * Changing the inbound label type invalidates the inbound label settings (products of the other label type), see
+	 * update_settings().
+	 *
+	 * @param string $type
+	 */
+	public function set_label_inbound_type( $type ) {
+		$this->set_prop( 'label_inbound_type', array_key_exists( (string) $type, wc_stc_get_inbound_label_types() ) ? (string) $type : '' );
+	}
+
+	public function set_label_inbound_auto_enable( $enable ) {
+		$this->set_prop( 'label_inbound_auto_enable', wc_string_to_bool( $enable ) );
+	}
+
+	public function set_label_inbound_auto_shipment_status( $status ) {
+		$this->set_prop( 'label_inbound_auto_shipment_status', $status );
 	}
 
 	public function automatically_generate_return_label() {
@@ -128,7 +221,9 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 	 * @return string
 	 */
 	public function get_label_automation_shipment_status( $shipment = false ) {
-		if ( $shipment && 'return' === $shipment->get_type() ) {
+		if ( $shipment && 'inbound' === $shipment->get_type() ) {
+			return $this->get_label_inbound_auto_shipment_status();
+		} elseif ( $shipment && $shipment->is_incoming() ) {
 			return $this->get_label_return_auto_shipment_status();
 		}
 
@@ -1211,6 +1306,32 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 			);
 		}
 
+		if ( $this->supports_inbound_labels() ) {
+			$settings = array_merge(
+				$settings,
+				array(
+					array(
+						'title' => _x( 'Inbound shipments', 'shipments', 'shiptastic-for-woocommerce' ),
+						'desc'  => _x( 'Automatically create labels for items customers send in (e.g. for repair).', 'shipments', 'shiptastic-for-woocommerce' ),
+						'id'    => 'label_inbound_auto_enable',
+						'type'  => 'shiptastic_toggle',
+						'value' => wc_bool_to_string( $this->get_setting( 'label_inbound_auto_enable' ) ),
+					),
+
+					array(
+						'title'             => _x( 'Status', 'shipments', 'shiptastic-for-woocommerce' ),
+						'type'              => 'select',
+						'id'                => 'label_inbound_auto_shipment_status',
+						'desc'              => '<div class="wc-shiptastic-additional-desc">' . _x( 'Choose an inbound shipment status which should trigger generation of a label.', 'shipments', 'shiptastic-for-woocommerce' ) . '</div>',
+						'options'           => $shipment_statuses,
+						'class'             => 'wc-enhanced-select',
+						'custom_attributes' => array( 'data-show_if_label_inbound_auto_enable' => '' ),
+						'value'             => $this->get_setting( 'label_inbound_auto_shipment_status' ),
+					),
+				)
+			);
+		}
+
 		$settings = array_merge(
 			$settings,
 			array(
@@ -1595,7 +1716,10 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 
 		$formatted_placeholders .= '</ul>';
 
-		foreach ( $this->get_supported_label_reference_types( $shipment_type ) as $reference_type => $reference_type_data ) {
+		// Inbound labels use the references of their label type (e.g. return labels).
+		$reference_types = 'inbound' === $shipment_type ? array() : $this->get_supported_label_reference_types( $shipment_type );
+
+		foreach ( $reference_types as $reference_type => $reference_type_data ) {
 			$reference_type_data  = wp_parse_args(
 				(array) $reference_type_data,
 				array(
@@ -1645,7 +1769,12 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 		}
 
 		foreach ( $this->get_available_label_zones( $shipment_type ) as $zone ) {
-			$setting_id          = 'shipping_provider_' . $shipment_type . '_label_' . $zone;
+			$setting_id = 'shipping_provider_' . $shipment_type . '_label_' . $zone;
+
+			if ( 'inbound' === $shipment_type ) {
+				$this->maybe_create_inbound_configuration_set( $zone );
+			}
+
 			$configuration_set   = $this->get_or_create_configuration_set(
 				array(
 					'shipping_provider_name' => $this->get_name(),
@@ -1679,6 +1808,33 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 		return $settings;
 	}
 
+	/**
+	 * Inbound label settings start as a copy of the settings of the inbound label type (e.g. return labels) to keep
+	 * the products/services used before the inbound settings were adjusted.
+	 *
+	 * @param string $zone
+	 */
+	protected function maybe_create_inbound_configuration_set( $zone ) {
+		$args = array(
+			'shipping_provider_name' => $this->get_name(),
+			'shipment_type'          => 'inbound',
+			'zone'                   => $zone,
+		);
+
+		if ( $this->get_configuration_set( $args ) ) {
+			return;
+		}
+
+		$label_type_set = $this->get_configuration_set( array_merge( $args, array( 'shipment_type' => $this->get_inbound_label_type() ) ) );
+
+		if ( $label_type_set ) {
+			$data                  = $label_type_set->get_data();
+			$data['shipment_type'] = 'inbound';
+
+			$this->update_configuration_set( new ConfigurationSet( $data, $this ) );
+		}
+	}
+
 	protected function get_config_set_simple_label_settings() {
 		$settings = $this->get_label_settings();
 		$settings = array_merge( $settings, $this->get_label_settings_by_shipment_type( 'simple' ) );
@@ -1691,6 +1847,48 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 		$settings = array_merge( $settings, $this->get_label_settings_by_shipment_type( 'return' ) );
 
 		return $settings;
+	}
+
+	/**
+	 * Label settings for inbound shipments (items customers send in, e.g. for repair): the label type and the products
+	 * and services (initially those of the label type, e.g. of return labels).
+	 *
+	 * @return array
+	 */
+	protected function get_config_set_inbound_label_settings() {
+		$supported = $this->get_supported_inbound_label_types();
+
+		if ( empty( $supported ) ) {
+			return array();
+		}
+
+		$settings = array();
+
+		if ( count( $supported ) > 1 ) {
+			$settings = array(
+				array(
+					'title' => '',
+					'type'  => 'title',
+					'id'    => 'shipping_provider_inbound_label_options',
+				),
+				array(
+					'title'    => _x( 'Label type', 'shipments', 'shiptastic-for-woocommerce' ),
+					'desc_tip' => _x( 'Choose the label created for items customers send in by default: a return label or a regular label with the customer as sender (booked by you). Changing the label type resets the settings beneath.', 'shipments', 'shiptastic-for-woocommerce' ),
+					'id'       => 'label_inbound_type',
+					'type'     => 'select',
+					'class'    => 'wc-enhanced-select',
+					'options'  => array_intersect_key( wc_stc_get_inbound_label_types(), array_flip( $supported ) ),
+					'value'    => $this->get_inbound_label_type(),
+					'default'  => $supported[0],
+				),
+				array(
+					'type' => 'sectionend',
+					'id'   => 'shipping_provider_inbound_label_options',
+				),
+			);
+		}
+
+		return array_merge( $settings, $this->get_label_settings_by_shipment_type( 'inbound' ) );
 	}
 
 	protected function get_return_label_settings() {
@@ -1710,7 +1908,7 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 		$products = $this->get_products(
 			array(
 				'zone'          => $configuration_set->get_zone(),
-				'shipment_type' => $configuration_set->get_shipment_type(),
+				'shipment_type' => $configuration_set->get_label_type(),
 			)
 		);
 
@@ -1727,14 +1925,14 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 		$products = $this->get_products(
 			array(
 				'zone'          => $configuration_set->get_zone(),
-				'shipment_type' => $configuration_set->get_shipment_type(),
+				'shipment_type' => $configuration_set->get_label_type(),
 			)
 		);
 
 		$services = $this->get_services(
 			array(
 				'zone'          => $configuration_set->get_zone(),
-				'shipment_type' => $configuration_set->get_shipment_type(),
+				'shipment_type' => $configuration_set->get_label_type(),
 			)
 		);
 
@@ -1842,7 +2040,11 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 			'tracking' => _x( 'Tracking', 'shipments', 'shiptastic-for-woocommerce' ),
 		);
 
-		foreach ( wc_stc_get_shipment_types() as $shipment_type ) {
+		foreach ( wc_stc_get_label_configuration_types() as $shipment_type ) {
+			if ( ! is_callable( array( $this, "get_config_set_{$shipment_type}_label_settings" ) ) ) {
+				continue;
+			}
+
 			$settings = $this->{"get_config_set_{$shipment_type}_label_settings"}();
 
 			if ( ! empty( $settings ) ) {
@@ -1908,7 +2110,7 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 	 * @param \Vendidero\Shiptastic\Shipment $shipment
 	 */
 	public function get_label_fields( $shipment ) {
-		if ( 'return' === $shipment->get_type() ) {
+		if ( 'return' === wc_stc_get_label_type_by_shipment( $shipment ) ) {
 			$label_fields = $this->get_return_label_fields( $shipment );
 		} else {
 			$label_fields = $this->get_simple_label_fields( $shipment );
@@ -2170,7 +2372,7 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 			}
 		}
 
-		if ( 'return' === $shipment->get_type() ) {
+		if ( $shipment->is_incoming() ) {
 			$default['sender_address'] = $shipment->get_sender_address();
 		}
 
@@ -2310,7 +2512,7 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 			$props['services'] = array_unique( $props['services'] );
 		}
 
-		$label = Factory::get_label( 0, $this->get_name(), $shipment->get_type() );
+		$label = Factory::get_label( 0, $this->get_name(), wc_stc_get_label_type_by_shipment( $shipment ) );
 
 		if ( $label ) {
 			foreach ( $props as $key => $value ) {
@@ -2667,7 +2869,26 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 			);
 		}
 
-		parent::update_settings( $section, $data, $save );
+		$inbound_type = $this->get_label_inbound_type( 'edit' );
+
+		parent::update_settings( $section, $data, false );
+
+		/*
+		 * The inbound label settings (zones) are posted along with the inbound label type: reset them in case the type
+		 * changed (they contain products of the previous label type).
+		 */
+		if ( $inbound_type !== $this->get_label_inbound_type( 'edit' ) ) {
+			$this->reset_configuration_sets(
+				array(
+					'shipping_provider_name' => $this->get_name(),
+					'shipment_type'          => 'inbound',
+				)
+			);
+		}
+
+		if ( $save ) {
+			$this->save();
+		}
 	}
 
 	public function update_setting( $setting, $value ) {

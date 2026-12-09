@@ -858,7 +858,7 @@ class Table extends WP_List_Table {
 						<header class="wc-backbone-modal-header">
 							<h1><?php printf( esc_html_x( '%1$s %2$s', 'shipments-preview-title', 'shiptastic-for-woocommerce' ), esc_html( wc_stc_get_shipment_label_title( $shipment->get_type() ) ), esc_html( $shipment->get_shipment_number() ) ); ?></h1>
 							<div class="wc-backbone-modal-header-header-right">
-								<mark class="shipment-status shipment-type-<?php echo esc_attr( $shipment->get_type() ); ?>-status status-<?php echo esc_attr( $shipment->get_status() ); ?>"><?php echo esc_html( wc_stc_get_shipment_status_name( $shipment->get_status() ) ); ?></mark>
+								<mark class="shipment-status shipment-type-<?php echo esc_attr( $shipment->get_type() ); ?>-status status-<?php echo esc_attr( $shipment->get_status() ); ?>"><?php echo esc_html( wc_stc_get_shipment_status_name( $shipment->get_status(), $shipment->get_type() ) ); ?></mark>
 								<button class="modal-close modal-close-link dashicons dashicons-no-alt">
 									<span class="screen-reader-text">Close modal panel</span>
 								</button>
@@ -1014,7 +1014,7 @@ class Table extends WP_List_Table {
 		$actions = apply_filters( "{$this->get_hook_prefix()}actions", $actions, $shipment );
 
 		// Actions chosen within the screen options as buttons, the others within the "More actions" menu.
-		echo TableActions::render( $actions, 'return' === $this->shipment_type ? 'return_shipments' : 'shipments' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo TableActions::render( $actions, 'simple' === $this->shipment_type ? 'shipments' : $this->shipment_type . '_shipments' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 
 		/**
 		 * Action that fires after table actions are outputted for a Shipment.
@@ -1113,7 +1113,7 @@ class Table extends WP_List_Table {
 	 * @param Shipment $shipment The current shipment object.
 	 */
 	public function column_status( $shipment ) {
-		echo '<mark class="shipment-status shipment-type-' . esc_attr( $shipment->get_type() ) . '-status status-' . esc_attr( $shipment->get_status() ) . '"><span>' . esc_html( wc_stc_get_shipment_status_name( $shipment->get_status() ) ) . '</span></mark>';
+		echo '<mark class="shipment-status shipment-type-' . esc_attr( $shipment->get_type() ) . '-status status-' . esc_attr( $shipment->get_status() ) . '"><span>' . esc_html( wc_stc_get_shipment_status_name( $shipment->get_status(), $shipment->get_type() ) ) . '</span></mark>';
 	}
 
 	/**

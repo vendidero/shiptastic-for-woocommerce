@@ -10,6 +10,16 @@ defined( 'ABSPATH' ) || exit;
 
 class USPS extends Auto {
 
+	/**
+	 * Return labels for inbound shipments (items customers send in, e.g. for repair): the label code decides upon
+	 * return labels based on the label type.
+	 *
+	 * @return bool
+	 */
+	protected function supports_inbound_return_labels() {
+		return true;
+	}
+
 	public function get_title( $context = 'view' ) {
 		return _x( 'USPS', 'usps', 'shiptastic-integration-for-usps' );
 	}
@@ -272,7 +282,7 @@ class USPS extends Auto {
 		$default = parent::get_default_label_product( $shipment );
 
 		if ( empty( $default ) ) {
-			if ( 'return' === $shipment->get_type() ) {
+			if ( 'return' === wc_stc_get_label_type_by_shipment( $shipment ) ) {
 				$default = 'USPS_GROUND_ADVANTAGE_RETURN_SERVICE';
 			} elseif ( ! $shipment->is_shipping_domestic() ) {
 				$default = 'PRIORITY_MAIL_INTERNATIONAL';

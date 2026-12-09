@@ -337,6 +337,41 @@ class Product {
 	}
 
 	/**
+	 * Returns whether the customer sends the item in (inbound shipment) before it is (maybe) shipped back:
+	 * '' (no inbound shipment), `send_back` (e.g. repairs: sent back afterwards) or `keep` (e.g. buy-back,
+	 * trade-in: never shipped to the customer).
+	 *
+	 * @param string $context
+	 *
+	 * @return string
+	 */
+	public function get_inbound_mode( $context = 'view' ) {
+		$mode = (string) $this->get_parent_product_if_available()->get_meta( '_inbound_mode', true, $context );
+
+		if ( ! array_key_exists( $mode, wc_stc_get_inbound_modes() ) ) {
+			$mode = '';
+		}
+
+		if ( 'view' === $context ) {
+			/**
+			 * Filter to adjust whether the customer sends a product in before it is (maybe) shipped back.
+			 *
+			 * @param string  $mode The inbound mode: '', `send_back` or `keep`.
+			 * @param Product $product The product instance.
+			 *
+			 * @package Vendidero/Shiptastic
+			 */
+			$mode = apply_filters( 'woocommerce_shiptastic_product_inbound_mode', $mode, $this );
+		}
+
+		return $mode;
+	}
+
+	public function needs_inbound() {
+		return '' !== $this->get_inbound_mode();
+	}
+
+	/**
 	 * Returns the HS code.
 	 *
 	 * @param string $context What the value is for. Valid values are 'view' and 'edit'.
@@ -576,6 +611,18 @@ class Product {
 			$this->product->set_customs_description( $description );
 		} else {
 			$this->product->update_meta_data( '_customs_description', $description );
+		}
+	}
+
+	public function set_inbound_mode( $mode ) {
+		$mode = array_key_exists( (string) $mode, wc_stc_get_inbound_modes() ) ? (string) $mode : '';
+
+		if ( '' === $mode ) {
+			$this->product->delete_meta_data( '_inbound_mode' );
+		} else {
+			$this->product->update_meta_data( '_inbound_mode', $mode );
+
+			Inbound::mark_used();
 		}
 	}
 

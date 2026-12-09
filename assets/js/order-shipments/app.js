@@ -29,6 +29,7 @@ const FIELDS = {
     shippingMethod: { prop: 'shipping_method', options: 'shippingMethods' },
     provider: { prop: 'shipping_provider', options: 'providers' },
     trackingId: { prop: 'tracking_id' },
+    inboundLabelType: { prop: 'inbound_label_type', options: 'inboundLabelTypes' },
     packagingId: { prop: 'packaging_id', options: 'packagingOptions' },
     weightValue: { prop: 'weight' },
     lengthValue: { prop: 'length' },
@@ -249,7 +250,7 @@ const reapplyChanges = ( changes ) => {
     markDirty();
 };
 
-const allShipments = () => [ ...( state.shipments || [] ), ...( state.returns || [] ) ];
+const allShipments = () => [ ...( state.shipments || [] ), ...( state.returns || [] ), ...( state.inbound || [] ) ];
 
 /**
  * Replaces the state by the state of a response. Expanded shipments stay expanded, new shipments are expanded.
@@ -305,7 +306,7 @@ const applyState = ( newState, keepChanges = false ) => {
     const known = allShipments().map( ( shipment ) => shipment.key );
     const expanded = allShipments().filter( ( shipment ) => shipment.isExpanded ).map( ( shipment ) => shipment.key );
 
-    [ ...( newState.shipments || [] ), ...( newState.returns || [] ) ].forEach( ( shipment ) => {
+    [ ...( newState.shipments || [] ), ...( newState.returns || [] ), ...( newState.inbound || [] ) ].forEach( ( shipment ) => {
         shipment.isExpanded = expanded.includes( shipment.key ) || ! known.includes( shipment.key );
     } );
 
@@ -1064,6 +1065,12 @@ const { state } = store( NAMESPACE, {
             get createReturn() {
                 return 'createReturn' === state.busyAction;
             },
+            get createInbound() {
+                return 'createInbound' === state.busyAction;
+            },
+            get shipNow() {
+                return 'shipNow' === state.busyAction;
+            },
             get save() {
                 return 'save' === state.busyAction;
             },
@@ -1335,6 +1342,53 @@ const { state } = store( NAMESPACE, {
 
             if ( response ) {
                 state.isAddingReturn = false;
+            }
+        },
+        // Ships the other items right away instead of along with the items sent back (e.g. repairs).
+        *shipNow() {
+            state.busyAction = 'shipNow';
+
+            yield request( 'inbound/ship-now', 'POST' );
+
+            state.busyAction = '';
+        },
+        toggleAddInbound() {
+            state.isAddingInbound = ! state.isAddingInbound;
+        },
+        setInboundQuantity( event ) {
+            const { item } = getContext();
+
+            item.quantity = event.target.value;
+        },
+        setInboundReceived( event ) {
+            state.inboundReceived = event.target.checked;
+        },
+        // Inbound shipment for the items the customer sends in (e.g. for repair), received already if checked.
+        *createInbound() {
+            const items = {};
+
+            state.inboundItems.forEach( ( item ) => {
+                const quantity = Math.min( parseInt( item.quantity, 10 ) || 0, item.max );
+
+                if ( quantity > 0 ) {
+                    items[ item.id ] = quantity;
+                }
+            } );
+
+            if ( ! Object.keys( items ).length ) {
+                addNotice( getConfig( NAMESPACE ).i18n.chooseItem );
+                return;
+            }
+
+            state.busyAction = 'createInbound';
+
+            const response = yield request( 'inbound', 'POST', { items, received: !! state.inboundReceived } );
+
+            state.busyAction = '';
+
+            if ( response ) {
+                state.isAddingInbound = false;
+                state.inboundReceived = false;
             }
         },
         *createLabel() {

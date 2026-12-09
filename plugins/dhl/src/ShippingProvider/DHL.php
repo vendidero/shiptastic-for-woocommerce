@@ -28,6 +28,16 @@ defined( 'ABSPATH' ) || exit;
 
 class DHL extends Auto {
 
+	/**
+	 * Return labels for inbound shipments (items customers send in, e.g. for repair): the label code decides upon
+	 * return labels based on the label type.
+	 *
+	 * @return bool
+	 */
+	protected function supports_inbound_return_labels() {
+		return true;
+	}
+
 	use PickupDeliveryTrait;
 
 	public function get_title( $context = 'view' ) {
@@ -463,7 +473,7 @@ class DHL extends Auto {
 	protected function get_default_product_for_zone( $configuration_set ) {
 		$default = parent::get_default_product_for_zone( $configuration_set );
 
-		if ( 'simple' === $configuration_set->get_shipment_type() ) {
+		if ( 'simple' === $configuration_set->get_label_type() ) {
 			if ( 'dom' === $configuration_set->get_zone() ) {
 				return 'V01PAK';
 			} elseif ( 'eu' === $configuration_set->get_zone() ) {
@@ -778,7 +788,7 @@ class DHL extends Auto {
 	 * @return \WP_Error|mixed
 	 */
 	protected function validate_label_request( $shipment, $props ) {
-		if ( 'return' === $shipment->get_type() ) {
+		if ( 'return' === wc_stc_get_label_type_by_shipment( $shipment ) ) {
 			$props = $this->validate_return_label_args( $shipment, $props );
 		} else {
 			$props = $this->validate_simple_label_args( $shipment, $props );
@@ -854,7 +864,7 @@ class DHL extends Auto {
 	protected function get_default_label_props( $shipment ) {
 		$defaults = parent::get_default_label_props( $shipment );
 
-		if ( 'return' === $shipment->get_type() ) {
+		if ( 'return' === wc_stc_get_label_type_by_shipment( $shipment ) ) {
 			$defaults = $this->get_default_return_label_props( $shipment, $defaults );
 		} else {
 			$defaults = $this->get_default_simple_label_props( $shipment, $defaults );

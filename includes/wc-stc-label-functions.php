@@ -25,7 +25,63 @@ function wc_stc_get_shipment_labels( $args ) {
 function wc_stc_get_label_type_by_shipment( $shipment ) {
 	$type = is_a( $shipment, '\Vendidero\Shiptastic\Shipment' ) ? $shipment->get_type() : $shipment;
 
+	/*
+	 * Inbound shipments (e.g. items sent in for repair) use return labels or regular labels with the customer as
+	 * sender, depending on the shipping provider (and shipment), see InboundShipment::get_inbound_label_type().
+	 */
+	if ( 'inbound' === $type ) {
+		$type = is_a( $shipment, '\Vendidero\Shiptastic\InboundShipment' ) ? $shipment->get_inbound_label_type() : 'return';
+	}
+
 	return apply_filters( 'woocommerce_shiptastic_shipment_label_type', $type, $shipment );
+}
+
+/**
+ * The type of label configuration (settings: products, services) used for a shipment. Equals the label type except for
+ * inbound shipments which use the inbound label settings of the shipping provider (as long as the label type of the
+ * shipment equals the provider's inbound label type), see Shipment::get_label_configuration_set().
+ *
+ * @param \Vendidero\Shiptastic\Shipment $shipment
+ *
+ * @return string
+ */
+function wc_stc_get_label_configuration_type_by_shipment( $shipment ) {
+	$type = wc_stc_get_label_type_by_shipment( $shipment );
+
+	if ( is_a( $shipment, '\Vendidero\Shiptastic\InboundShipment' ) ) {
+		$provider = $shipment->get_shipping_provider_instance();
+
+		if ( $provider && is_callable( array( $provider, 'get_inbound_label_type' ) ) && $provider->get_inbound_label_type() === $type ) {
+			$type = 'inbound';
+		}
+	}
+
+	return apply_filters( 'woocommerce_shiptastic_shipment_label_configuration_type', $type, $shipment );
+}
+
+/**
+ * Types of label configurations (settings sections of shipping providers): the label types plus inbound labels.
+ *
+ * @return string[]
+ */
+function wc_stc_get_label_configuration_types() {
+	return apply_filters( 'woocommerce_shiptastic_label_configuration_types', array_merge( wc_stc_get_shipment_label_types(), array( 'inbound' ) ) );
+}
+
+/**
+ * Label types available for inbound shipments: return labels (the provider's return products, e.g. incl. pickups at
+ * the customer) or regular labels with the customer as sender.
+ *
+ * @return string[]
+ */
+function wc_stc_get_inbound_label_types() {
+	return apply_filters(
+		'woocommerce_shiptastic_inbound_label_types',
+		array(
+			'return' => _x( 'Return label', 'shipments-inbound-label-type', 'shiptastic-for-woocommerce' ),
+			'simple' => _x( 'Regular label (customer as sender)', 'shipments-inbound-label-type', 'shiptastic-for-woocommerce' ),
+		)
+	);
 }
 
 function wc_stc_get_shipment_label_types() {

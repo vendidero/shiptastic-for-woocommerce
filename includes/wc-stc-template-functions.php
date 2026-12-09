@@ -94,6 +94,14 @@ if ( ! function_exists( 'woocommerce_shiptastic_template_view_shipments' ) ) {
 			)
 		);
 
+		$inbound = wc_stc_get_shipments(
+			array(
+				'order_id' => $order_id,
+				'type'     => 'inbound',
+				'status'   => wc_stc_get_shipment_customer_visible_statuses( 'inbound' ),
+			)
+		);
+
 		wc_get_template(
 			'myaccount/order-shipments.php',
 			array(
@@ -101,6 +109,7 @@ if ( ! function_exists( 'woocommerce_shiptastic_template_view_shipments' ) ) {
 				'order'     => $order,
 				'shipments' => $shipments,
 				'returns'   => $returns,
+				'inbound'   => $inbound,
 			)
 		);
 	}
@@ -213,6 +222,30 @@ if ( ! function_exists( 'woocommerce_stc_return_shipments_template_instructions'
 				)
 			);
 		}
+	}
+}
+
+if ( ! function_exists( 'woocommerce_stc_inbound_shipments_template_instructions' ) ) {
+
+	/**
+	 * Instructions on how to send in the items of an inbound shipment (e.g. a device for repair), the address and label.
+	 *
+	 * @param int $shipment_id
+	 */
+	function woocommerce_stc_inbound_shipments_template_instructions( $shipment_id ) {
+		$shipment = wc_stc_get_shipment( $shipment_id );
+
+		if ( ! $shipment || 'inbound' !== $shipment->get_type() || $shipment->has_status( array( 'delivered', 'deleted', 'draft' ) ) ) {
+			return;
+		}
+
+		wc_get_template(
+			'shipment/shipment-inbound-instructions.php',
+			array(
+				'shipment'    => $shipment,
+				'shipment_id' => $shipment_id,
+			)
+		);
 	}
 }
 

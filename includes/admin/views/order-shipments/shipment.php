@@ -50,6 +50,16 @@ defined( 'ABSPATH' ) || exit;
 					</select>
 				</label>
 
+				<?php /* Inbound shipments: return label or regular label with the customer as sender (provider supporting both). */ ?>
+				<label class="stc-field" data-wp-bind--hidden="!context.shipment.hasInboundLabelTypes">
+					<span class="stc-label"><?php echo esc_html_x( 'Label type', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
+					<select class="stc-input" data-field="inboundLabelType" data-wp-on--change="actions.setField" data-wp-bind--disabled="context.shipment.isLocked">
+						<template data-wp-each--option="context.shipment.inboundLabelTypes" data-wp-each-key="context.option.value">
+							<option data-wp-bind--value="context.option.value" data-wp-bind--selected="context.option.selected" data-wp-text="context.option.title"></option>
+						</template>
+					</select>
+				</label>
+
 				<label class="stc-field" data-wp-bind--hidden="!context.shipment.showTracking">
 					<span class="stc-label"><?php echo esc_html_x( 'Tracking Number', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
 					<input class="stc-input" type="text" data-field="trackingId" data-wp-bind--value="context.shipment.trackingId" data-wp-on--input="actions.setField" data-wp-bind--disabled="context.shipment.isLocked" />

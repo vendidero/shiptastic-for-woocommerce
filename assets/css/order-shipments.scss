@@ -892,12 +892,62 @@
 	}
 }
 
-/* Returns, footer, notices */
+/* Inbound shipments (items the customer sends in), returns, footer, notices */
 
-.stc-os-add-return {
+.stc-os-inbound {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+
+	> .button {
+		align-self: flex-start;
+	}
+
+	.stc-section-title {
+		margin: 0;
+	}
+}
+
+.stc-os-awaiting {
+	padding: 8px 12px;
+	border: 1px dashed #dcdcde;
+	border-radius: var(--stc-os-radius);
+	color: var(--stc-os-muted);
+
+	.stc-os-awaiting-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		margin: 0 0 4px;
+	}
+
+	.stc-os-awaiting-title {
+		margin: 0;
+		font-size: 11px;
+		font-weight: 600;
+		text-transform: uppercase;
+	}
+}
+
+.stc-os-inbound-header {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.stc-os-add-return,
+.stc-os-add-inbound {
 	padding: 10px 12px;
 	border: 1px solid var(--stc-os-border);
 	border-radius: var(--stc-os-radius);
+}
+
+.stc-os-checkbox {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 8px 0;
 }
 
 .stc-os-footer {

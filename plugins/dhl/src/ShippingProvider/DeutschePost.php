@@ -18,6 +18,16 @@ defined( 'ABSPATH' ) || exit;
 
 class DeutschePost extends Auto {
 
+	/**
+	 * Return labels for inbound shipments (items customers send in, e.g. for repair): the label code decides upon
+	 * return labels based on the label type.
+	 *
+	 * @return bool
+	 */
+	protected function supports_inbound_return_labels() {
+		return true;
+	}
+
 	use PickupDeliveryTrait;
 
 	protected function get_default_label_default_print_format() {
@@ -70,7 +80,7 @@ class DeutschePost extends Auto {
 		/**
 		 * Return labels are only supported for DE
 		 */
-		if ( 'return' === $label_type && $shipment && 'return' === $shipment->get_type() && 'DE' !== $shipment->get_sender_country() ) {
+		if ( 'return' === $label_type && $shipment && 'return' === wc_stc_get_label_type_by_shipment( $shipment ) && 'DE' !== $shipment->get_sender_country() ) {
 			return false;
 		}
 

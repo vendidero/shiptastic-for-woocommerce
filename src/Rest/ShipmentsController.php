@@ -368,7 +368,11 @@ class ShipmentsController extends \WC_REST_Controller {
 				throw new \WC_REST_Exception( 'woocommerce_stc_rest_invalid_id', esc_html_x( 'This order does not exist.', 'shipments', 'shiptastic-for-woocommerce' ) );
 			}
 
-			if ( 'return' === $shipment->get_type() ) {
+			if ( 'inbound' === $shipment->get_type() ) {
+				if ( ! $order_shipment->needs_inbound() ) {
+					throw new \WC_REST_Exception( 'woocommerce_stc_rest_invalid_id', esc_html_x( 'This order does not need an inbound shipment.', 'shipments', 'shiptastic-for-woocommerce' ) );
+				}
+			} elseif ( 'return' === $shipment->get_type() ) {
 				if ( ! $order_shipment->needs_return() ) {
 					throw new \WC_REST_Exception( 'woocommerce_stc_rest_invalid_id', esc_html_x( 'This order does need a return.', 'shipments', 'shiptastic-for-woocommerce' ) );
 				}
@@ -626,7 +630,9 @@ class ShipmentsController extends \WC_REST_Controller {
 			$quantity_left = 0;
 
 			if ( $order_shipment = $shipment->get_order_shipment() ) {
-				if ( 'return' === $shipment->get_type() ) {
+				if ( 'inbound' === $shipment->get_type() ) {
+					$quantity_left = $order_shipment->get_item_quantity_left_for_inbound( $item->get_order_item_id() );
+				} elseif ( 'return' === $shipment->get_type() ) {
 					$quantity_left = $order_shipment->get_item_quantity_left_for_returning( $item->get_order_item_id() );
 				} elseif ( $order_item = $item->get_order_item() ) {
 					$quantity_left = $order_shipment->get_item_quantity_left_for_shipping( $order_item );
@@ -654,7 +660,15 @@ class ShipmentsController extends \WC_REST_Controller {
 				$quantity      = isset( $posted['quantity'] ) ? absint( wp_unslash( $posted['quantity'] ) ) : $item->get_quantity();
 				$quantity_left = 0;
 
-			if ( 'return' === $shipment->get_type() ) {
+			if ( 'inbound' === $shipment->get_type() ) {
+				$quantity_left = $order_shipment->get_item_quantity_left_for_inbound(
+					$item->get_order_item_id(),
+					array(
+						'exclude_current_shipment' => true,
+						'shipment_id'              => $shipment->get_id(),
+					)
+				);
+			} elseif ( 'return' === $shipment->get_type() ) {
 				$quantity_left = $order_shipment->get_item_quantity_left_for_returning(
 					$item->get_order_item_id(),
 					array(

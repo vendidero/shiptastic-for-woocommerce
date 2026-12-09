@@ -19,6 +19,16 @@ defined( 'ABSPATH' ) || exit;
 
 class UPS extends Auto {
 
+	/**
+	 * Return labels for inbound shipments (items customers send in, e.g. for repair): the label code decides upon
+	 * return labels based on the label type.
+	 *
+	 * @return bool
+	 */
+	protected function supports_inbound_return_labels() {
+		return true;
+	}
+
 	public function get_title( $context = 'view' ) {
 		return _x( 'UPS', 'ups', 'shiptastic-integration-for-ups' );
 	}
@@ -145,7 +155,7 @@ class UPS extends Auto {
 	protected function get_label_settings_by_zone( $configuration_set ) {
 		$settings = parent::get_label_settings_by_zone( $configuration_set );
 
-		if ( 'return' === $configuration_set->get_shipment_type() ) {
+		if ( 'return' === $configuration_set->get_label_type() ) {
 			$settings = array_merge(
 				$settings,
 				array(
@@ -450,7 +460,7 @@ class UPS extends Auto {
 			)
 		);
 
-		if ( 'return' === $shipment->get_type() ) {
+		if ( 'return' === wc_stc_get_label_type_by_shipment( $shipment ) ) {
 			$defaults['return_service'] = $this->get_default_return_label_service( $shipment );
 		}
 

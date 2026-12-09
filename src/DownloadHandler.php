@@ -68,7 +68,7 @@ class DownloadHandler {
 			);
 
 			if ( $shipment = wc_stc_get_shipment( $shipment_id ) ) {
-				if ( 'return' === $shipment->get_type() && ! $has_permission ) {
+				if ( $shipment->is_incoming() && ! $has_permission ) {
 					if ( is_user_logged_in() && current_user_can( 'view_order', $shipment->get_order_id() ) ) { // Do only use the view_order permission with the is_user_logged_in check to prevent guest order mismatches
 						$has_permission = true;
 					} elseif ( $shipment->get_tracking_secret() && hash_equals( $tracking_key, $shipment->get_tracking_secret() ) && $shipment->has_label() ) {

@@ -35,10 +35,34 @@ class Validation {
 					)
 				);
 
-				if ( ! empty( $shipping_status_transition['to'] ) || ! empty( $return_status_transition['to'] ) ) {
+				$inbound_status_transition = wp_parse_args(
+					array_filter( (array) $order->get_meta( '_inbound_status_transition' ) ),
+					array(
+						'from' => '',
+						'to'   => '',
+					)
+				);
+
+				if ( ! empty( $shipping_status_transition['to'] ) || ! empty( $return_status_transition['to'] ) || ! empty( $inbound_status_transition['to'] ) ) {
 					$order->delete_meta_data( '_shipping_status_transition' );
 					$order->delete_meta_data( '_return_status_changed' );
+					$order->delete_meta_data( '_inbound_status_transition' );
 					$order->save();
+
+					if ( ! empty( $inbound_status_transition['to'] ) ) {
+						/**
+						 * Action that fires as soon as the inbound status of an order changed, e.g.
+						 * `woocommerce_shiptastic_order_inbound_status_received` once all items the customer
+						 * sends in were received.
+						 *
+						 * @param integer  $order_id The order id.
+						 * @param WC_Order $order The order.
+						 *
+						 * @package Vendidero/Shiptastic
+						 */
+						do_action( 'woocommerce_shiptastic_order_inbound_status_' . $inbound_status_transition['to'], $order->get_id(), $order );
+						do_action( 'woocommerce_shiptastic_order_inbound_status_changed', $order->get_id(), $inbound_status_transition['from'], $inbound_status_transition['to'], $order );
+					}
 
 					if ( ! empty( $shipping_status_transition['to'] ) ) {
 						do_action( 'woocommerce_shiptastic_order_shipping_status_' . $shipping_status_transition['to'], $order->get_id(), $order );
@@ -106,6 +130,7 @@ class Validation {
 
 						$shipment_order->update_shipping_status( $shipping_status, false );
 						$shipment_order->update_return_status( $return_status, false );
+						$shipment_order->update_inbound_status( $shipment_order->get_current_inbound_status(), false );
 					}
 				}
 			}
@@ -309,8 +334,9 @@ class Validation {
 
 			$has_updated_shipping_status = $shipment_order->update_shipping_status( $shipping_status, false );
 			$has_updated_return_status   = $shipment_order->update_return_status( $return_status, false );
+			$has_updated_inbound_status  = $shipment_order->update_inbound_status( $shipment_order->get_current_inbound_status(), false );
 
-			if ( $has_updated_return_status || $has_updated_shipping_status ) {
+			if ( $has_updated_return_status || $has_updated_shipping_status || $has_updated_inbound_status ) {
 				$shipment_order->get_order()->save();
 			}
 		}

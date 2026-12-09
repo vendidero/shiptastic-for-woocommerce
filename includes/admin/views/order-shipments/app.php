@@ -33,6 +33,62 @@ defined( 'ABSPATH' ) || exit;
 		</template>
 	</div>
 
+	<?php /* Items the customer sends in first, e.g. for repair (shipped back once received) or buy-back, see InboundShipment. */ ?>
+	<section class="stc-os-inbound" data-wp-bind--hidden="!state.hasInboundItems">
+		<div class="stc-os-inbound-header">
+			<h3 class="stc-section-title"><?php echo esc_html_x( 'Sent in by the customer', 'shipments', 'shiptastic-for-woocommerce' ); ?></h3>
+			<span class="stc-os-pill" data-wp-bind--data-status="state.inboundStatus.status" data-wp-text="state.inboundStatus.title"></span>
+		</div>
+
+		<template data-wp-each--shipment="state.inbound" data-wp-each-key="context.shipment.key">
+			<?php require __DIR__ . '/shipment.php'; ?>
+		</template>
+
+		<div class="stc-os-awaiting" data-wp-bind--hidden="!state.hasItemsAwaiting">
+			<div class="stc-os-awaiting-header">
+				<p class="stc-os-awaiting-title" data-wp-text="state.awaitingTitle"><?php echo esc_html_x( 'Shipped once the items sent in are received', 'shipments', 'shiptastic-for-woocommerce' ); ?></p>
+				<?php /* Other items (e.g. accessories) may be shipped right away, items sent back only once received. */ ?>
+				<button type="button" class="button button-small" data-wp-on--click="actions.shipNow" data-wp-bind--hidden="!state.canShipNow" data-wp-bind--disabled="state.isBusy" data-wp-class--is-loading="state.isLoading.shipNow" title="<?php echo esc_attr_x( 'Ship the other items right away instead of along with the items sent back', 'shipments', 'shiptastic-for-woocommerce' ); ?>"><?php echo esc_html_x( 'Ship other items now', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+			</div>
+			<ul class="stc-os-items">
+				<template data-wp-each--item="state.itemsAwaiting" data-wp-each-key="context.item.id">
+					<li class="stc-os-item">
+						<span class="stc-os-item-image"><img alt="" loading="lazy" data-wp-bind--src="context.item.image" data-wp-bind--hidden="!context.item.image" /></span>
+						<span class="stc-os-item-name">
+							<span data-wp-text="context.item.name"></span>
+							<small data-wp-text="context.item.meta" data-wp-bind--hidden="!context.item.meta"></small>
+						</span>
+						<span class="stc-os-item-quantity">&times; <span data-wp-text="context.item.awaiting"></span></span>
+					</li>
+				</template>
+			</ul>
+		</div>
+
+		<div class="stc-os-add-inbound" data-wp-bind--hidden="!state.isAddingInbound">
+			<ul class="stc-os-items">
+				<template data-wp-each--item="state.inboundItems" data-wp-each-key="context.item.id">
+					<li class="stc-os-item stc-os-item-no-image">
+						<span class="stc-os-item-name" data-wp-text="context.item.name"></span>
+						<span class="stc-os-item-quantity">
+							<input type="number" class="stc-os-quantity" min="0" step="1" data-wp-bind--max="context.item.max" data-wp-bind--value="context.item.quantity" data-wp-on--input="actions.setInboundQuantity" aria-label="<?php echo esc_attr_x( 'Quantity', 'shipments', 'shiptastic-for-woocommerce' ); ?>" />
+							<span class="stc-os-max">/ <span data-wp-text="context.item.max"></span></span>
+						</span>
+					</li>
+				</template>
+			</ul>
+			<label class="stc-os-checkbox">
+				<input type="checkbox" data-wp-bind--checked="state.inboundReceived" data-wp-on--change="actions.setInboundReceived" />
+				<?php echo esc_html_x( 'Received already (e.g. dropped off in person)', 'shipments', 'shiptastic-for-woocommerce' ); ?>
+			</label>
+			<div class="stc-os-inline-actions">
+				<button type="button" class="button button-primary" data-wp-on--click="actions.createInbound" data-wp-bind--disabled="state.isBusy" data-wp-class--is-loading="state.isLoading.createInbound"><?php echo esc_html_x( 'Add', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+				<button type="button" class="button-link" data-wp-on--click="actions.toggleAddInbound"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+			</div>
+		</div>
+
+		<button type="button" class="button stc-os-has-icon" data-wp-on--click="actions.toggleAddInbound" data-wp-bind--hidden="!state.needsInbound" data-wp-class--is-hidden="state.isAddingInbound" data-wp-bind--disabled="state.isBusy"><svg class="stc-os-plus" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M11 12.5V17.5H12.5V12.5H17.5V11H12.5V6H11V11H6V12.5H11Z"/></svg><?php echo esc_html_x( 'Add inbound shipment', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+	</section>
+
 	<?php /* Items not yet in a shipment (pool), drop target to remove items from shipments. */ ?>
 	<section class="stc-os-left" data-stc-drop="pool" data-wp-bind--hidden="!state.hasItems" data-wp-class--is-empty="!state.hasItemsLeft">
 		<h3 class="stc-section-title"><?php echo esc_html_x( 'Not yet in a shipment', 'shipments', 'shiptastic-for-woocommerce' ); ?></h3>
