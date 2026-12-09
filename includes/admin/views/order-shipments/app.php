@@ -65,7 +65,7 @@ defined( 'ABSPATH' ) || exit;
 						<div class="stc-os-shipment-header">
 							<span class="stc-os-shipment-summary">
 								<span class="stc-os-shipment-title" data-wp-text="context.draft.title"></span>
-								<span class="stc-os-pill"><?php echo esc_html_x( 'Draft', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
+								<span class="stc-os-pill" data-status="draft"><?php echo esc_html_x( 'Draft', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
 							</span>
 							<span class="stc-os-shipment-count" data-wp-text="context.draft.countText"></span>
 							<button type="button" class="stc-os-icon-button stc-os-draft-remove" data-wp-on--click="actions.removeDraft" data-wp-bind--hidden="!state.hasSeveralDrafts" aria-label="<?php echo esc_attr_x( 'Remove this new shipment', 'shipments', 'shiptastic-for-woocommerce' ); ?>" title="<?php echo esc_attr_x( 'Remove this new shipment', 'shipments', 'shiptastic-for-woocommerce' ); ?>">&times;</button>

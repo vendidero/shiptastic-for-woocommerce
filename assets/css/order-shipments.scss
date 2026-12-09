@@ -195,32 +195,42 @@
 	padding: 2px 8px;
 	// Like WordPress' badges (components-badge): radius of buttons and inputs.
 	border-radius: 2px;
-	background: var(--stc-os-border-light);
-	color: #50575e;
+	// Colors of WooCommerce's order status badges (pending/on-hold/processing/completed/failed).
+	background: #e5e5e5;
+	color: #777;
 	font-size: 12px;
 	line-height: 20px;
 	white-space: nowrap;
 
+	// Not (fully) shipped yet: yellow like WooCommerce's on-hold.
+	&[data-status="draft"],
 	&[data-status="processing"],
-	&[data-status="partially-shipped"] {
-		background: #fcf0e1;
-		color: #8a4b00;
+	&[data-status="requested"],
+	&[data-status="not-shipped"],
+	&[data-status="not-received"],
+	&[data-status^="partially-"] {
+		background: #f8dda7;
+		color: #94660c;
 	}
 
+	// Ready for shipping: blue like WooCommerce's completed.
 	&[data-status="ready-for-shipping"] {
-		background: #e5f5fa;
-		color: #0a4b78;
+		background: #c8d7e1;
+		color: #2e4453;
 	}
 
+	// Shipped, delivered or received: green like WooCommerce's processing.
 	&[data-status="shipped"],
-	&[data-status="delivered"] {
-		background: #edfaef;
-		color: #005c12;
+	&[data-status="delivered"],
+	&[data-status="received"] {
+		background: #c6e1c6;
+		color: #5b841b;
 	}
 
-	&[data-status="requested"] {
-		background: #fcf9e8;
-		color: #614200;
+	// Rejected: red like WooCommerce's failed.
+	&[data-status="rejected"] {
+		background: #eba3a3;
+		color: #761919;
 	}
 }
 
