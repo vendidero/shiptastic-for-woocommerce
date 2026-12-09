@@ -354,8 +354,8 @@ class Helper {
 				break;
 		}
 		?>
-		<div class="notice inline <?php echo esc_attr( $notice_type ); ?> wc-stc-address-validation wc-stc-address-validation-<?php echo esc_attr( $result->get_status() ); ?>" style="margin: 0 0 1em;">
-			<p><strong><?php echo esc_html( $title ); ?></strong></p>
+		<div class="notice inline <?php echo esc_attr( $notice_type ); ?> wc-stc-address-validation wc-stc-address-validation-<?php echo esc_attr( $result->get_status() ); ?>">
+			<p><?php echo esc_html( $title ); ?></p>
 			<?php if ( $result->get_messages() ) : ?>
 				<ul>
 					<?php foreach ( $result->get_messages() as $message ) : ?>

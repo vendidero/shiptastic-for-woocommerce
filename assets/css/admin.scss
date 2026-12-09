@@ -3276,6 +3276,11 @@ table.wc-stc-shipping-providers {
   }
 }
 
+// Notices within the label form (e.g. missing customs data, address check): full width like the fields, evenly spaced.
+.wc-stc-shipment-label-admin-fields > .notice.inline {
+  margin: 0 0 1em;
+}
+
 // Modals: the submit button on the right (WooCommerce spreads the footer's elements, a single one stays left).
 .wc-stc-admin-shipment-modal,
 .wc-stc-handover-modal-content {

@@ -2652,6 +2652,12 @@ option.is-unfit {
     grid-column: 1 / -1;
   }
 
+  // Notices (e.g. missing customs data, address check) span the whole row, the grid gap separates them.
+  .wc-stc-shipment-label-admin-fields > .notice.inline {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
   // A service + its details (e.g. insurance amount) within one cell, details indented below the checkbox.
   .stc-label-service {
     display: grid;
