@@ -2846,3 +2846,20 @@ function wc_stc_extract_tracking_info_from_string( $tracking_str ) {
 
 	return $tracking_info;
 }
+
+/**
+ * Truncates a slug (e.g. of shipping providers, warehouses) to a max length without cutting
+ * percent-encoded characters. Uses wp_truncate_slug() (WordPress 7.2+) and falls back to _truncate_post_slug().
+ *
+ * @param string $slug
+ * @param int $length
+ *
+ * @return string
+ */
+function wc_stc_truncate_slug( $slug, $length = 200 ) {
+	if ( function_exists( 'wp_truncate_slug' ) ) {
+		return wp_truncate_slug( $slug, $length );
+	}
+
+	return _truncate_post_slug( $slug, $length );
+}

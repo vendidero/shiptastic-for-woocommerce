@@ -132,7 +132,7 @@ class Warehouse extends WC_Data_Store_WP implements WC_Object_Data_Store_Interfa
 		if ( $warehouse_name_check ) {
 			$suffix = 2;
 			do {
-				$alt_warehouse_name   = _truncate_post_slug( $slug, 200 - ( strlen( $suffix ) + 1 ) ) . "-$suffix";
+				$alt_warehouse_name   = wc_stc_truncate_slug( $slug, 200 - ( strlen( $suffix ) + 1 ) ) . "-$suffix";
 				$warehouse_name_check = $wpdb->get_var( $wpdb->prepare( $check_sql, $alt_warehouse_name, $warehouse->get_id() ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 				++$suffix;
 			} while ( $warehouse_name_check );
