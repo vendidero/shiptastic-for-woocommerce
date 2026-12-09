@@ -512,6 +512,7 @@ function wc_stc_get_shipment_statuses() {
 		'ready-for-shipping' => _x( 'Ready for shipping', 'shipments', 'shiptastic-for-woocommerce' ),
 		'shipped'            => _x( 'Shipped', 'shipments', 'shiptastic-for-woocommerce' ),
 		'delivered'          => _x( 'Delivered', 'shipments', 'shiptastic-for-woocommerce' ),
+		'checked'            => _x( 'Checked', 'shipments', 'shiptastic-for-woocommerce' ),
 		'requested'          => _x( 'Requested', 'shipments', 'shiptastic-for-woocommerce' ),
 		'rejected'           => _x( 'Rejected', 'shipments', 'shiptastic-for-woocommerce' ),
 		'deleted'            => _x( 'Deleted', 'shipments', 'shiptastic-for-woocommerce' ),
@@ -545,8 +546,9 @@ function wc_stc_get_shipment_selectable_statuses( $shipment ) {
 
 	unset( $shipment_statuses['deleted'] );
 
-	if ( 'inbound' === $shipment->get_type() && isset( $shipment_statuses['delivered'] ) ) {
-		$shipment_statuses['delivered'] = wc_stc_get_shipment_status_name( 'delivered', 'inbound' );
+	// Only incoming shipments (returns, inbound shipments) are checked by the shop.
+	if ( ! $shipment->is_incoming() && isset( $shipment_statuses['checked'] ) ) {
+		unset( $shipment_statuses['checked'] );
 	}
 
 	/**
@@ -1622,11 +1624,6 @@ function wc_stc_get_shipment_status_name( $status, $shipment_type = '' ) {
 		$status_name = $statuses[ $status ];
 	}
 
-	// Items sent in by customers (e.g. for repair) are received by the shop.
-	if ( 'inbound' === $shipment_type && 'delivered' === $status ) {
-		$status_name = _x( 'Received', 'shipments', 'shiptastic-for-woocommerce' );
-	}
-
 	/**
 	 * Filter to adjust the shipment status name or title.
 	 *
@@ -1651,6 +1648,7 @@ function wc_stc_get_shipment_sent_statuses() {
 		array(
 			'shipped',
 			'delivered',
+			'checked',
 		)
 	);
 }

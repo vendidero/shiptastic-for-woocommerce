@@ -530,7 +530,7 @@ class OrderShipmentsController extends \WC_REST_Controller {
 				}
 
 				if ( wc_string_to_bool( $request['received'] ) ) {
-					$shipment->update_status( 'delivered' );
+					$shipment->update_status( 'checked' );
 				}
 
 				return array();

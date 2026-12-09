@@ -38,11 +38,11 @@ class InboundTable extends ReturnTable {
 	protected function get_custom_actions( $shipment, $actions ) {
 		unset( $actions['shipped'] );
 
-		if ( ! $shipment->has_status( 'delivered' ) ) {
+		if ( ! $shipment->is_checked() ) {
 			$actions['received'] = array(
-				'url'    => wp_nonce_url( admin_url( 'admin-ajax.php?action=woocommerce_stc_update_shipment_status&status=delivered&shipment_id=' . $shipment->get_id() ), 'update-shipment-status' ),
-				'name'   => _x( 'Received', 'shipments', 'shiptastic-for-woocommerce' ),
-				'action' => 'delivered',
+				'url'    => wp_nonce_url( admin_url( 'admin-ajax.php?action=woocommerce_stc_update_shipment_status&status=checked&shipment_id=' . $shipment->get_id() ), 'update-shipment-status' ),
+				'name'   => _x( 'Checked', 'shipments', 'shiptastic-for-woocommerce' ),
+				'action' => 'checked',
 			);
 		}
 

@@ -16,7 +16,7 @@ if ( ! class_exists( 'WC_STC_Email_Customer_Inbound_Shipment', false ) ) {
 if ( ! class_exists( 'WC_STC_Email_Customer_Inbound_Shipment_Received', false ) ) :
 
 	/**
-	 * Informs the customer that the items sent in (e.g. a device for repair) were received.
+	 * Informs the customer that the items sent in (e.g. a device for repair) were received and checked by the shop.
 	 *
 	 * @class    WC_STC_Email_Customer_Inbound_Shipment_Received
 	 * @package  Vendidero/Shiptastic/Emails
@@ -27,18 +27,16 @@ if ( ! class_exists( 'WC_STC_Email_Customer_Inbound_Shipment_Received', false ) 
 		protected function setup_email() {
 			$this->id             = 'customer_inbound_shipment_received';
 			$this->title          = _x( 'Items received', 'shipments', 'shiptastic-for-woocommerce' );
-			$this->description    = _x( 'Informs customers that the items they sent in (e.g. a device for repair) were received.', 'shipments', 'shiptastic-for-woocommerce' );
+			$this->description    = _x( 'Informs customers that the items they sent in (e.g. a device for repair) were received and checked by the shop.', 'shipments', 'shiptastic-for-woocommerce' );
 			$this->template_html  = 'emails/customer-inbound-shipment-received.php';
 			$this->template_plain = 'emails/plain/customer-inbound-shipment-received.php';
 		}
 
 		/**
-		 * Items dropped off in person are created as received (draft to delivered): no confirmation needed.
+		 * Sent once the shop checked the items (not on the carrier's delivery), parcels dropped off in person included.
 		 */
 		protected function register_triggers() {
-			foreach ( array( 'processing', 'ready-for-shipping', 'shipped' ) as $from ) {
-				add_action( "woocommerce_shiptastic_inbound_shipment_status_{$from}_to_delivered_notification", array( $this, 'trigger' ), 10 );
-			}
+			add_action( 'woocommerce_shiptastic_inbound_shipment_status_delivered_to_checked_notification', array( $this, 'trigger' ), 10 );
 		}
 
 		public function get_default_subject() {

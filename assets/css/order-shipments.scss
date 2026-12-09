@@ -221,6 +221,7 @@
 	// Shipped, delivered or received: green like WooCommerce's processing.
 	&[data-status="shipped"],
 	&[data-status="delivered"],
+	&[data-status="checked"],
 	&[data-status="received"] {
 		background: #c6e1c6;
 		color: #5b841b;

@@ -1242,7 +1242,12 @@ class Table extends WP_List_Table {
 		$actions['mark_ready-for-shipping'] = _x( 'Change status to ready for shipping', 'shipments', 'shiptastic-for-woocommerce' );
 		$actions['mark_shipped']            = _x( 'Change status to shipped', 'shipments', 'shiptastic-for-woocommerce' );
 		$actions['mark_delivered']          = _x( 'Change status to delivered', 'shipments', 'shiptastic-for-woocommerce' );
-		$actions['labels']                  = _x( 'Generate and download labels', 'shipments', 'shiptastic-for-woocommerce' );
+
+		if ( wc_stc_shipment_is_incoming( $this->shipment_type ) ) {
+			$actions['mark_checked'] = _x( 'Change status to checked', 'shipments', 'shiptastic-for-woocommerce' );
+		}
+
+		$actions['labels'] = _x( 'Generate and download labels', 'shipments', 'shiptastic-for-woocommerce' );
 
 		foreach ( wc_stc_get_shipment_attachment_types( $this->shipment_type ) as $attachment_type => $type_data ) {
 			if ( wc_stc_shipment_attachment_type_supports( $type_data, 'bulk_create' ) ) {

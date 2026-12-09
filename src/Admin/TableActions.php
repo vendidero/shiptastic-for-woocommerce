@@ -87,9 +87,9 @@ class TableActions {
 			$actions['processing'] = _x( 'Processing', 'shipments', 'shiptastic-for-woocommerce' );
 
 			if ( 'inbound' === $shipment_type ) {
-				$actions['received'] = _x( 'Received', 'shipments', 'shiptastic-for-woocommerce' );
+				$actions['received'] = _x( 'Checked', 'shipments', 'shiptastic-for-woocommerce' );
 			} elseif ( 'return' === $shipment_type ) {
-				$actions['received']           = _x( 'Delivered', 'shipments', 'shiptastic-for-woocommerce' );
+				$actions['received']           = _x( 'Checked', 'shipments', 'shiptastic-for-woocommerce' );
 				$actions['confirm']            = _x( 'Confirm return request', 'shipments', 'shiptastic-for-woocommerce' );
 				$actions['email_notification'] = _x( 'Send notification to customer', 'shipments', 'shiptastic-for-woocommerce' );
 			} else {

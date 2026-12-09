@@ -404,7 +404,8 @@ class Order {
 			$all_shipments_shipped   = ! empty( $shipments );
 
 			foreach ( $shipments as $shipment ) {
-				if ( ! $shipment->has_status( 'delivered' ) ) {
+				// Received = checked by the shop (not the carrier's delivery).
+				if ( ! $shipment->is_checked() ) {
 					$all_shipments_delivered = false;
 				} else {
 					$status = 'partially-received';
@@ -1462,7 +1463,7 @@ class Order {
 						$return->set_refund_order_id( $refund_id );
 
 						if ( apply_filters( 'woocommerce_shiptastic_set_return_to_delivered_on_refund', true, $return, $refund_id ) ) {
-							$return->update_status( 'delivered' );
+							$return->update_status( 'checked' );
 						}
 					} else {
 						$return->set_refund_order_id( 0 );
@@ -1486,7 +1487,7 @@ class Order {
 						$return->set_refund_order_id( $refund_id );
 
 						if ( apply_filters( 'woocommerce_shiptastic_set_return_to_delivered_on_refund', true, $return, $refund_id ) ) {
-							$return->update_status( 'delivered' );
+							$return->update_status( 'checked' );
 						}
 
 						$return->save();
@@ -1953,7 +1954,7 @@ class Order {
 	}
 
 	/**
-	 * Returns the quantity of an order item received by the shop (inbound shipments delivered).
+	 * Returns the quantity of an order item received by the shop (inbound shipments checked).
 	 *
 	 * @param WC_Order_Item|int $order_item
 	 *
@@ -1964,7 +1965,7 @@ class Order {
 		$quantity      = 0;
 
 		foreach ( $this->get_inbound_shipments() as $shipment ) {
-			if ( $shipment->has_status( 'delivered' ) ) {
+			if ( $shipment->is_checked() ) {
 				$quantity += $shipment->get_order_item_quantity( $order_item_id );
 			}
 		}
@@ -1995,7 +1996,7 @@ class Order {
 		$quantity_left = array_key_exists( $order_item_id, $items ) ? $items[ $order_item_id ]['quantity'] : 0;
 
 		foreach ( $this->get_inbound_shipments() as $shipment ) {
-			if ( $args['received_only'] && ! $shipment->has_status( 'delivered' ) ) {
+			if ( $args['received_only'] && ! $shipment->is_checked() ) {
 				continue;
 			} elseif ( $args['shipped_only'] && ! $shipment->is_shipped() ) {
 				continue;

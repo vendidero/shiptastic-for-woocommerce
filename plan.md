@@ -267,6 +267,35 @@ e.g. supplier deliveries) instead of an inbound-only one.
 - Open decisions: partial receipt (recommended: split into received + still expected shipment, or note only),
   restocking returned items as part of receiving, whether unconfirmed return requests are listed as expected.
 
+#### Status "Checked" (decided and built 2026-12-09)
+
+Carrier status updates mark incoming shipments `delivered` although the shop has not processed them yet. New status
+`checked` (title "Checked"): the shop checked the parcel and its contents, a manual step.
+
+- Only for incoming shipments (`Shipment::supports_check()` = `is_incoming()`): not selectable for outgoing shipments,
+  `set_status( 'checked' )` maps to `delivered` there; excluded from the label automation and default status settings.
+- Treated as delivered: `has_status( 'delivered' )` (and arrays containing `delivered`) is true for checked
+  shipments, so existing checks of Shiptastic, Pro, Germanized and extensions keep working (needs refund, order
+  return status "returned", is shipped, emails). Part of `wc_stc_get_shipment_sent_statuses()`.
+- Always passes delivered: checking a shipment which was not delivered before (e.g. handed over in person) runs the
+  hooks of `{from}_to_delivered` first, then `delivered_to_checked` (one save), so delivered hooks (e.g. the
+  customer email "return delivered", Germanized's legacy hooks) run once for each delivered shipment.
+- Helpers: `is_checked()`, `needs_check()` (incoming, delivered, not checked = the receiving list).
+- Carriers never move a checked shipment back (`update_remote_status()`; the scheduled pull only queries
+  shipped/ready-for-shipping shipments anyway, DPD's push updates went through it).
+- Set by: the "Checked" row action of the returns/inbound tables (formerly "Delivered"/"Received", key `received`
+  kept for the screen options), the bulk action "Change status to checked", linking a refund to a return (formerly
+  delivered, filter `woocommerce_shiptastic_set_return_to_delivered_on_refund` kept), creating an inbound shipment as
+  received (order shipments app), later the receiving screen.
+- Inbound shipments: received = checked (order inbound status, received quantities, sending back, the email
+  "items received" on `delivered_to_checked`, also for parcels dropped off in person). The status title "Received"
+  for delivered inbound shipments was removed (delivered = the carrier's delivery).
+- Email notifications registered for `return/inbound delivered_to_checked` (no return email yet).
+- Compatibility: REST/webhooks/exports return the new status value `checked` (changelog note for external systems
+  expecting `delivered`); queries filtering by `status => delivered` do not include checked shipments (core: only the
+  review notice, simple shipments). Existing delivered returns are not migrated: they keep counting as processed.
+- Later: optional automatic refunds of checked returns (setting, existing `create_refund()`).
+
 ## 1. Goals (original brief)
 
 - **One loop**: a single, regularly synced, FIFO queue of orders that are ready to ship. All workflows work on this queue,

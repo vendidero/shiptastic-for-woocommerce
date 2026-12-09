@@ -155,11 +155,12 @@ class ReturnTable extends Table {
 			unset( $actions['shipped'] );
 		}
 
-		if ( ! $shipment->has_status( 'delivered' ) && ! $shipment->has_status( 'requested' ) ) {
+		// The shop checked the return (marked delivered before, if not yet delivered).
+		if ( ! $shipment->is_checked() && ! $shipment->has_status( array( 'requested', 'rejected' ) ) ) {
 			$actions['received'] = array(
-				'url'    => wp_nonce_url( admin_url( 'admin-ajax.php?action=woocommerce_stc_update_shipment_status&status=delivered&shipment_id=' . $shipment->get_id() ), 'update-shipment-status' ),
-				'name'   => _x( 'Delivered', 'shipments', 'shiptastic-for-woocommerce' ),
-				'action' => 'delivered',
+				'url'    => wp_nonce_url( admin_url( 'admin-ajax.php?action=woocommerce_stc_update_shipment_status&status=checked&shipment_id=' . $shipment->get_id() ), 'update-shipment-status' ),
+				'name'   => _x( 'Checked', 'shipments', 'shiptastic-for-woocommerce' ),
+				'action' => 'checked',
 			);
 		}
 

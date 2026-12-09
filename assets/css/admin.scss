@@ -839,7 +839,7 @@ tbody.packaging_list {
     color: #573b00;
   }
 
-  &.status-delivered, &.status-shipped, &.status-shipped, &.status-returned, &.status-no-shipping-needed {
+  &.status-delivered, &.status-checked, &.status-shipped, &.status-returned, &.status-no-shipping-needed {
     background: #c6e1c6;
     color: #2c4700;
   }
@@ -920,7 +920,7 @@ a.button.wc-stc-shipment-action-button {
     content: "\f147";
   }
 
-  &.delivered::after {
+  &.delivered::after, &.checked::after {
     content: "\f147";
   }
 

@@ -485,6 +485,14 @@ abstract class Shipment extends WC_Data {
 	 * @return boolean
 	 */
 	public function has_status( $status ) {
+		$current    = $this->get_status();
+		$has_status = ( is_array( $status ) && in_array( $current, $status, true ) ) || $current === $status;
+
+		// Checked shipments (by the shop) were delivered, e.g. has_status( 'delivered' ) is true for checked returns too.
+		if ( ! $has_status && 'checked' === $current ) {
+			$has_status = ( is_array( $status ) && in_array( 'delivered', $status, true ) ) || 'delivered' === $status;
+		}
+
 		/**
 		 * Filter to decide whether a Shipment has a certain status or not.
 		 *
@@ -494,7 +502,34 @@ abstract class Shipment extends WC_Data {
 		 *
 		 * @package Vendidero/Shiptastic
 		 */
-		return apply_filters( 'woocommerce_shiptastic_shipment_has_status', ( is_array( $status ) && in_array( $this->get_status(), $status, true ) ) || $this->get_status() === $status, $this, $status );
+		return apply_filters( 'woocommerce_shiptastic_shipment_has_status', $has_status, $this, $status );
+	}
+
+	/**
+	 * Whether the shipment may be checked by the shop (returns, inbound shipments).
+	 *
+	 * @return bool
+	 */
+	public function supports_check() {
+		return $this->is_incoming();
+	}
+
+	/**
+	 * Whether the shop has checked the shipment (contents verified after receiving it).
+	 *
+	 * @return bool
+	 */
+	public function is_checked() {
+		return 'checked' === $this->get_status();
+	}
+
+	/**
+	 * Whether the shipment was delivered (e.g. by the carrier's status update) but not yet checked by the shop.
+	 *
+	 * @return bool
+	 */
+	public function needs_check() {
+		return $this->supports_check() && 'delivered' === $this->get_status();
 	}
 
 	/**
@@ -1113,7 +1148,10 @@ abstract class Shipment extends WC_Data {
 			}
 		}
 
-		if ( $status->is_delivered() ) {
+		// Shipments checked by the shop keep their status (carriers report delivered/in transit only).
+		if ( $this->is_checked() ) {
+			Package::log( sprintf( 'Not updating #%s status as it was already checked (%s)', $this->get_id(), $status->get_status() ), 'info', 'tracking' );
+		} elseif ( $status->is_delivered() ) {
 			$this->set_status( 'delivered' );
 		} elseif ( $status->is_in_transit() ) {
 			$this->set_status( 'shipped' );
@@ -2482,6 +2520,12 @@ abstract class Shipment extends WC_Data {
 	 */
 	public function set_status( $new_status, $manual_update = false ) {
 		$old_status = $this->get_status();
+
+		// Outgoing shipments are not checked by the shop.
+		if ( 'checked' === $new_status && ! $this->supports_check() ) {
+			$new_status = 'delivered';
+		}
+
 		$new_status = apply_filters( "{$this->get_general_hook_prefix()}valid_status_slug", $new_status, $old_status, $this );
 
 		$this->set_prop( 'status', $new_status );
@@ -3299,6 +3343,28 @@ abstract class Shipment extends WC_Data {
 		// Reset status transition variable.
 		$this->status_transition = false;
 
+		if ( ! $status_transition ) {
+			return;
+		}
+
+		/**
+		 * Shipments checked without being delivered before (e.g. parcels handed over in person) pass the delivered
+		 * status so that hooks of delivered shipments (e.g. emails, extensions) run once for each delivered shipment.
+		 */
+		if ( 'checked' === $status_transition['to'] && ! empty( $status_transition['from'] ) && ! in_array( $status_transition['from'], array( 'delivered', 'checked' ), true ) ) {
+			$this->fire_status_transition( array_merge( $status_transition, array( 'to' => 'delivered' ) ) );
+			$this->fire_status_transition( array_merge( $status_transition, array( 'from' => 'delivered' ) ) );
+		} else {
+			$this->fire_status_transition( $status_transition );
+		}
+	}
+
+	/**
+	 * Runs the hooks of a status transition.
+	 *
+	 * @param array $status_transition
+	 */
+	protected function fire_status_transition( $status_transition ) {
 		if ( $status_transition ) {
 			try {
 				/**
@@ -3310,7 +3376,7 @@ abstract class Shipment extends WC_Data {
 				 *
 				 * @package Vendidero/Shiptastic
 				 */
-				do_action( 'woocommerce_shiptastic_shipment_before_status_change', $this->get_id(), $this, $this->status_transition );
+				do_action( 'woocommerce_shiptastic_shipment_before_status_change', $this->get_id(), $this, $status_transition );
 
 				$status_to          = $status_transition['to'];
 				$status_hook_prefix = 'woocommerce_shiptastic_' . ( 'simple' === $this->get_type() ? '' : $this->get_type() . '_' ) . 'shipment_status';

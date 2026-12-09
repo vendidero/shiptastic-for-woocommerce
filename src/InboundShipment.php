@@ -156,12 +156,12 @@ class InboundShipment extends ReturnShipment {
 	}
 
 	/**
-	 * Whether the items were received by the shop.
+	 * Whether the items were received by the shop, i.e. checked (not the carrier's delivery).
 	 *
 	 * @return bool
 	 */
 	public function is_received() {
-		return $this->has_status( 'delivered' );
+		return $this->is_checked();
 	}
 
 	public function get_shippable_item_count() {

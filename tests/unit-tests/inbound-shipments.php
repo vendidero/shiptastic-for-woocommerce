@@ -243,7 +243,7 @@ class InboundShipments extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCas
 		$inbound->update_status( 'shipped' );
 		$this->assertSame( 'partially-shipped', $this->get_order_shipment( $order )->get_current_inbound_status() );
 
-		$inbound->update_status( 'delivered' );
+		$inbound->update_status( 'checked' );
 
 		$os = $this->get_order_shipment( $order );
 		$this->assertSame( 1, $os->get_item_quantity_received( $item ) );
@@ -253,7 +253,7 @@ class InboundShipments extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCas
 		// Dropped off in person: self-arranged, received right away.
 		$inbound2 = $os->create_inbound_shipment( array(), array( 'is_self_arranged' => true ) );
 		$this->assertFalse( $inbound2->needs_label() );
-		$inbound2->update_status( 'delivered' );
+		$inbound2->update_status( 'checked' );
 
 		$os = $this->get_order_shipment( $order );
 		$this->assertFalse( $os->needs_inbound() );
@@ -271,7 +271,7 @@ class InboundShipments extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCas
 		$os     = $this->get_order_shipment( $order );
 
 		$inbound = $os->create_inbound_shipment();
-		$inbound->update_status( 'delivered' );
+		$inbound->update_status( 'checked' );
 
 		$os = $this->get_order_shipment( $order );
 
@@ -280,7 +280,7 @@ class InboundShipments extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCas
 		$this->assertFalse( $os->needs_return() );
 		$this->assertFalse( $inbound->needs_refund() );
 		$this->assertWPError( $inbound->create_refund() );
-		$this->assertSame( 'Received', wc_stc_get_shipment_status_name( 'delivered', 'inbound' ) );
+		$this->assertSame( 'Checked', wc_stc_get_shipment_status_name( 'checked', 'inbound' ) );
 
 		// Shipped back: returnable as usual.
 		foreach ( $os->get_simple_shipments() as $shipment ) {
@@ -325,7 +325,7 @@ class InboundShipments extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCas
 		$os     = $this->get_order_shipment( $order );
 
 		$inbound = $os->create_inbound_shipment();
-		$inbound->update_status( 'delivered' );
+		$inbound->update_status( 'checked' );
 
 		$os = $this->get_order_shipment( $order );
 
@@ -361,7 +361,7 @@ class InboundShipments extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCas
 		$os     = $this->get_order_shipment( $order );
 
 		$inbound = $os->create_inbound_shipment( array(), array( 'is_self_arranged' => true ) );
-		$inbound->update_status( 'delivered' );
+		$inbound->update_status( 'checked' );
 
 		$os = $this->get_order_shipment( $order );
 		$this->assertSame( 'received', $os->get_current_inbound_status() );
@@ -457,17 +457,22 @@ class InboundShipments extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCas
 		$this->assertStringContainsString( 'Pack your device carefully.', $mails[0]['message'] );
 		$this->assertStringContainsString( 'Please send your items to', $mails[0]['message'] );
 
+		// Delivered by the carrier: not yet received (checked by the shop).
 		$this->mails = array();
 		wc_stc_get_shipment( $inbound->get_id() )->update_status( 'delivered' );
+		$this->assertEmpty( $this->get_mails( 'received your items' ) );
+
+		wc_stc_get_shipment( $inbound->get_id() )->update_status( 'checked' );
 		$this->assertCount( 1, $this->get_mails( 'received your items' ) );
 
-		// Dropped off in person (draft to delivered): no emails.
+		// Dropped off in person and checked: confirmed once.
 		$order2      = $this->create_order( array( array( $repair, 1 ) ) );
 		$this->mails = array();
 		$inbound2    = $this->get_order_shipment( $order2 )->create_inbound_shipment( array(), array( 'is_self_arranged' => true ) );
-		$inbound2->update_status( 'delivered' );
+		$inbound2->update_status( 'checked' );
 
-		$this->assertEmpty( $this->get_mails( 'items' ) );
+		$this->assertCount( 1, $this->get_mails( 'received your items' ) );
+		$this->assertEmpty( $this->get_mails( 'send in your items' ) );
 	}
 
 	public function test_order_shipping_provider_ignores_inbound() {

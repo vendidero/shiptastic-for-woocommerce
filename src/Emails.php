@@ -172,12 +172,11 @@ class Emails {
 			'woocommerce_shiptastic_return_shipment_status_rejected_to_processing',
 			'woocommerce_shiptastic_return_shipment_status_requested_to_ready-for-shipping',
 			'woocommerce_shiptastic_return_shipment_status_requested_to_shipped',
+			'woocommerce_shiptastic_return_shipment_status_delivered_to_checked',
 			'woocommerce_shiptastic_inbound_shipment_status_draft_to_processing',
 			'woocommerce_shiptastic_inbound_shipment_status_draft_to_ready-for-shipping',
 			'woocommerce_shiptastic_inbound_shipment_status_processing_to_ready-for-shipping',
-			'woocommerce_shiptastic_inbound_shipment_status_processing_to_delivered',
-			'woocommerce_shiptastic_inbound_shipment_status_ready-for-shipping_to_delivered',
-			'woocommerce_shiptastic_inbound_shipment_status_shipped_to_delivered',
+			'woocommerce_shiptastic_inbound_shipment_status_delivered_to_checked',
 		);
 	}
 

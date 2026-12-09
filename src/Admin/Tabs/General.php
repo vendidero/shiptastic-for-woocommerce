@@ -341,7 +341,7 @@ class General extends Tab {
 	}
 
 	protected function get_automation_settings() {
-		$statuses = array_diff_key( wc_stc_get_shipment_statuses(), array_flip( array( 'requested' ) ) );
+		$statuses = array_diff_key( wc_stc_get_shipment_statuses(), array_flip( array( 'requested', 'checked' ) ) );
 
 		$settings = array(
 			array(
@@ -416,7 +416,7 @@ class General extends Tab {
 	 * @return array
 	 */
 	protected function get_inbound_settings() {
-		$statuses = array_diff_key( wc_stc_get_shipment_statuses(), array_flip( array( 'requested', 'rejected', 'deleted', 'shipped', 'delivered', 'ready-for-shipping' ) ) );
+		$statuses = array_diff_key( wc_stc_get_shipment_statuses(), array_flip( array( 'requested', 'rejected', 'deleted', 'shipped', 'delivered', 'checked', 'ready-for-shipping' ) ) );
 
 		return array(
 			array(
