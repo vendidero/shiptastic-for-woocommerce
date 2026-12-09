@@ -15,7 +15,8 @@ defined( 'ABSPATH' ) || exit;
  * preferred, other (activated) providers may check the address too in case they allow it (setting).
  *
  * Results are cached per address and stored with the shipment (see get_shipment_result()) to allow reusing them,
- * e.g. within lists or the fulfillment process.
+ * e.g. within lists or the fulfillment process. Failed checks (unverified, e.g. connection errors) are neither cached nor
+ * stored, the address is checked again next time.
  */
 class Helper {
 
@@ -192,7 +193,10 @@ class Helper {
 
 		$result = self::validate_address( $shipment->get_address(), array( 'validator' => $shipment->get_shipping_provider_instance() ) );
 
-		if ( $result ) {
+		/**
+		 * Do not store failed checks (e.g. connection errors) - otherwise the error would be shown until the address changes.
+		 */
+		if ( $result && $result->is_verified() ) {
 			self::set_shipment_result( $shipment, $result );
 		}
 
@@ -202,7 +206,8 @@ class Helper {
 	/**
 	 * @param Shipment $shipment
 	 *
-	 * @return Result|null The stored result in case the shipment's address did not change since the check.
+	 * @return Result|null The stored result in case the shipment's address did not change since the check. Failed checks
+	 *                     stored by previous versions are ignored.
 	 */
 	public static function get_shipment_result( $shipment ) {
 		$data = $shipment->get_meta( self::SHIPMENT_META_KEY );
@@ -211,7 +216,9 @@ class Helper {
 			return null;
 		}
 
-		return new Result( $data );
+		$result = new Result( $data );
+
+		return $result->is_verified() ? $result : null;
 	}
 
 	/**
