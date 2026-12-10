@@ -9,6 +9,8 @@
 import { store, getContext, getConfig, withSyncEvent } from '@wordpress/interactivity';
 import * as api from './api.js';
 import * as dialog from './dialog.js';
+import * as outbox from './outbox.js';
+import * as offline from './receiving-offline.js';
 import { plural } from './plural.js';
 
 const NAMESPACE = 'shiptastic/fulfillment';
@@ -60,6 +62,8 @@ const emptySheet = () => ( {
     refundLoading: false,
     refunded: null,
     requestKey: '',
+    // Request key of the check (retries, replays of checks made offline).
+    checkKey: '',
     create: {},
 } );
 
@@ -144,6 +148,35 @@ const refundText = ( total, deduction, priceFormat ) => {
 // Issue key of a damaged unit (shipment item, number of the unit).
 const unitKey = ( itemId, index ) => 'i' + itemId + 'x' + index;
 
+/*
+ * Offline (see receiving-offline.js): the shipments stored on the device (lists, details of arrived and expected
+ * shipments) and the photos taken offline (key => blob) until the check is stored within the outbox.
+ */
+let cache = null;
+const localPhotos = new Map();
+// Details stored on the device are refreshed at most every few minutes.
+const CACHE_TTL = 5 * 60 * 1000;
+const userId = () => getConfig( NAMESPACE ).userId || 0;
+const isNetworkError = ( error ) => ! error || ! error.status;
+
+const ensureCache = async () => {
+    if ( ! cache ) {
+        cache = await offline.loadCache( userId() );
+    }
+
+    return cache;
+};
+
+const discardLocalPhotos = ( photos ) => {
+    ( photos || [] ).filter( ( photo ) => photo.local ).forEach( ( photo ) => {
+        localPhotos.delete( photo.key );
+        window.URL.revokeObjectURL( photo.url );
+    } );
+};
+
+// Photos stored on the device: within the outbox (not uploaded yet) and taken within the sheet.
+const storedPhotoCount = () => outbox.all().filter( ( entry ) => 'receiving-photo' === entry.type ).length + localPhotos.size;
+
 /**
  * Shrinks a photo (max. 1600px, JPEG) before uploading: less data via mobile connections. The original is used in case
  * the browser cannot decode it.
@@ -223,6 +256,25 @@ const { state, actions } = store( NAMESPACE, {
         get receivingItems() {
             return ( state.receiving.lists || {} )[ state.receiving.list ] || [];
         },
+        // Checked on this device, waiting for the connection (stored within the outbox).
+        get isReceivingItemPending() {
+            return ( state.receiving.pending || [] ).includes( getContext().receiving_item.id );
+        },
+        get hasReceivingPending() {
+            return ( state.receiving.pending || [] ).length > 0;
+        },
+        get receivingPendingText() {
+            return format( i18n().pending, ( state.receiving.pending || [] ).length );
+        },
+        get receivingConflicts() {
+            return ( state.sync.conflicts || [] ).filter( ( conflict ) => conflict.receiving );
+        },
+        get hasReceivingConflicts() {
+            return state.receivingConflicts.length > 0;
+        },
+        get receivingFooterHint() {
+            return 'check' === state.receiving.sheet.mode ? i18n().offlineCheck : i18n().offlineOther;
+        },
         get showReceivingSkeleton() {
             return state.receiving.loading && 0 === state.receivingItems.length;
         },
@@ -252,7 +304,7 @@ const { state, actions } = store( NAMESPACE, {
             return !! state.receiving.order && state.receiving.order.items.length > 0;
         },
         get canReceivingSearch() {
-            return state.online && ! state.receiving.searching && '' !== state.receiving.code.trim();
+            return ! state.receiving.searching && '' !== state.receiving.code.trim();
         },
         get isReceivingLoading() {
             return 'loading' === state.receiving.sheet.mode;
@@ -860,7 +912,8 @@ const { state, actions } = store( NAMESPACE, {
         get canReceivingPrimary() {
             const sheet = state.receiving.sheet;
 
-            if ( ! state.online || sheet.saving ) {
+            // Checks are stored on the device while offline, anything else needs the connection.
+            if ( sheet.saving || ( ! state.online && 'check' !== sheet.mode ) ) {
                 return false;
             }
 
@@ -893,7 +946,21 @@ const { state, actions } = store( NAMESPACE, {
     actions: {
         receiving: {
             *load() {
-                if ( ! state.receiving.enabled || ! state.online ) {
+                if ( ! state.receiving.enabled ) {
+                    state.receiving.loading = false;
+                    return;
+                }
+
+                yield ensureCache();
+                actions.receiving.updatePending();
+
+                // Offline: the lists stored on the device.
+                if ( ! state.online ) {
+                    if ( cache.lists ) {
+                        state.receiving.lists = cache.lists;
+                        state.receiving.loaded = true;
+                    }
+
                     state.receiving.loading = false;
                     return;
                 }
@@ -903,11 +970,64 @@ const { state, actions } = store( NAMESPACE, {
                 try {
                     state.receiving.lists = yield api.request( 'receiving' );
                     state.receiving.loaded = true;
+                    cache.lists = state.receiving.lists;
+                    yield offline.saveCache( userId(), cache );
                 } catch ( error ) {
                     // Not critical for the overview.
                 } finally {
                     state.receiving.loading = false;
                 }
+
+                yield actions.receiving.refreshCache();
+            },
+            /**
+             * Stores the details of the arrived and expected shipments on the device (checking them offline).
+             *
+             * @param {boolean} force Refresh even if stored recently.
+             */
+            *refreshCache( force = false ) {
+                yield ensureCache();
+
+                if ( ! state.online || ( ! force && Date.now() - cache.time < CACHE_TTL ) ) {
+                    return;
+                }
+
+                try {
+                    const data = yield api.request( 'receiving/offline' );
+
+                    cache.shipments = Object.fromEntries( ( data.shipments || [] ).map( ( shipment ) => [ shipment.id, shipment ] ) );
+                    cache.time = Date.now();
+                    yield offline.saveCache( userId(), cache );
+                } catch ( error ) {
+                    // Checking offline uses the details stored before.
+                }
+            },
+            // Shipments checked on this device, waiting for the connection (outbox).
+            updatePending() {
+                const ids = outbox.all().filter( offline.isReceivingEntry ).map( ( entry ) => entry.shipmentId );
+
+                state.receiving.pending = Array.from( new Set( ids ) );
+            },
+            /**
+             * An outbox entry of receiving was synced (see actions.applySynced in app.js) or removed (conflict).
+             *
+             * @param {Object} entry
+             */
+            *synced( entry ) {
+                actions.receiving.updatePending();
+
+                if ( entry && ! outbox.hasItem( offline.itemKey( entry.shipmentId ) ) ) {
+                    yield ensureCache();
+                    delete cache.shipments[ entry.shipmentId ];
+                    yield offline.saveCache( userId(), cache );
+
+                    if ( state.online && state.isReceivingTab ) {
+                        yield actions.receiving.load();
+                    }
+                }
+            },
+            dismissConflicts() {
+                state.sync.conflicts = state.sync.conflicts.filter( ( conflict ) => ! conflict.receiving );
             },
             setList() {
                 state.receiving.list = getContext().receiving_list;
@@ -933,7 +1053,12 @@ const { state, actions } = store( NAMESPACE, {
             *search() {
                 const code = state.receiving.code.trim();
 
-                if ( '' === code || ! state.online ) {
+                if ( '' === code ) {
+                    return;
+                }
+
+                if ( ! state.online ) {
+                    yield actions.receiving.searchOffline( code );
                     return;
                 }
 
@@ -978,6 +1103,40 @@ const { state, actions } = store( NAMESPACE, {
                     state.receiving.searching = false;
                 }
             },
+            /**
+             * Offline: shipments stored on the device matching the code (tracking, shipment or order number).
+             *
+             * @param {string} code
+             */
+            *searchOffline( code ) {
+                yield ensureCache();
+
+                const pending = state.receiving.pending || [];
+                const matches = offline.matchShipments( Object.values( cache.shipments ), code );
+                const open = matches.filter( ( shipment ) => ! pending.includes( shipment.id ) );
+
+                state.receiving.code = '';
+                state.receiving.order = null;
+                state.receiving.error = false;
+                state.receiving.notice = '';
+
+                if ( 1 === open.length ) {
+                    state.receiving.results = [];
+                    yield actions.receiving.openShipment( open[ 0 ] );
+                    return;
+                }
+
+                if ( 0 === matches.length ) {
+                    state.receiving.results = [];
+                    state.receiving.notice = format( i18n().offlineNotFound, code );
+                    state.receiving.error = true;
+                    vibrate( [ 80, 60, 80 ] );
+                    focus( 'stc-receiving-code' );
+                    return;
+                }
+
+                state.receiving.results = matches;
+            },
             *open() {
                 yield actions.receiving.openShipment( getContext().receiving_item );
             },
@@ -987,7 +1146,30 @@ const { state, actions } = store( NAMESPACE, {
              * @param {Object} item Shipment (list data).
              */
             *openShipment( item ) {
+                // Checked on this device already (waiting for the connection): never checked twice.
+                if ( ( state.receiving.pending || [] ).includes( item.id ) ) {
+                    state.receiving.notice = i18n().pendingShipment;
+                    state.receiving.error = false;
+                    return;
+                }
+
                 if ( ! state.online ) {
+                    yield ensureCache();
+
+                    const stored = cache.shipments[ item.id ];
+
+                    if ( ! stored || stored.is_on_hold || stored.is_checked ) {
+                        // Deep link opened offline (sheet loading): back to the overview.
+                        if ( 'loading' === state.receiving.sheet.mode ) {
+                            state.receiving.sheet = emptySheet();
+                        }
+
+                        state.receiving.notice = i18n().offlineUnavailable;
+                        state.receiving.error = true;
+                        return;
+                    }
+
+                    actions.receiving.showShipment( JSON.parse( JSON.stringify( stored ) ) );
                     return;
                 }
 
@@ -1074,6 +1256,8 @@ const { state, actions } = store( NAMESPACE, {
 
                 const reload = state.receiving.sheet.result || state.receiving.sheet.refunded;
 
+                // Photos taken offline and not stored with a check are discarded.
+                discardLocalPhotos( sheet.photos );
                 state.receiving.sheet = emptySheet();
 
                 if ( reload ) {
@@ -1216,7 +1400,7 @@ const { state, actions } = store( NAMESPACE, {
 
                 input.value = '';
 
-                if ( 0 === files.length || ! state.online ) {
+                if ( 0 === files.length ) {
                     return;
                 }
 
@@ -1226,16 +1410,42 @@ const { state, actions } = store( NAMESPACE, {
                 try {
                     for ( const file of files ) {
                         const blob = yield shrinkImage( file );
-                        const body = new window.FormData();
-
-                        body.append( 'photo', blob, ( file.name || 'photo' ).replace( /\.[^.]+$/, '' ) + '.jpg' );
-
+                        const name = ( file.name || 'photo' ).replace( /\.[^.]+$/, '' );
                         // Photos of a damaged unit (issue) or of the whole parcel.
-                        if ( input.dataset.issue ) {
-                            body.append( 'issue', input.dataset.issue );
+                        const issue = input.dataset.issue || '';
+                        let photo = null;
+
+                        if ( state.online ) {
+                            const body = new window.FormData();
+
+                            body.append( 'photo', blob, name + '.jpg' );
+
+                            if ( issue ) {
+                                body.append( 'issue', issue );
+                            }
+
+                            try {
+                                photo = yield api.request( 'receiving/' + sheet.shipment.id + '/photos', { method: 'POST', body } );
+                            } catch ( error ) {
+                                // Connection lost: kept on the device instead.
+                                if ( ! isNetworkError( error ) ) {
+                                    throw error;
+                                }
+                            }
                         }
 
-                        const photo = yield api.request( 'receiving/' + sheet.shipment.id + '/photos', { method: 'POST', body } );
+                        // Offline: kept on the device, stored with the check and uploaded once online.
+                        if ( ! photo ) {
+                            if ( storedPhotoCount() >= offline.PHOTO_LIMIT ) {
+                                sheet.error = i18n().photoLimit;
+                                break;
+                            }
+
+                            const key = offline.randomKey();
+
+                            localPhotos.set( key, blob );
+                            photo = { key, issue, name, url: window.URL.createObjectURL( blob ), local: true };
+                        }
 
                         sheet.photos = [ ...sheet.photos, photo ];
                     }
@@ -1248,6 +1458,13 @@ const { state, actions } = store( NAMESPACE, {
             *removePhoto() {
                 const key = getContext().photo.key;
                 const sheet = state.receiving.sheet;
+                const local = sheet.photos.find( ( photo ) => photo.key === key && photo.local );
+
+                if ( local ) {
+                    discardLocalPhotos( [ local ] );
+                    sheet.photos = sheet.photos.filter( ( photo ) => photo.key !== key );
+                    return;
+                }
 
                 try {
                     yield api.request( 'receiving/' + sheet.shipment.id + '/photos/' + key, { method: 'DELETE' } );
@@ -1506,21 +1723,47 @@ const { state, actions } = store( NAMESPACE, {
                 sheet.saving = true;
                 sheet.error = '';
 
+                // The same key for retries: the server saves the check once (e.g. replayed after being offline).
+                sheet.checkKey = sheet.checkKey || offline.randomKey( 24 );
+
+                const body = JSON.parse( JSON.stringify( {
+                    items,
+                    unexpected: sheet.unexpected.map( ( entry ) => ( { key: entry.key, name: entry.name, quantity: entry.quantity } ) ),
+                    // Decisions made right away (admins/shop managers).
+                    decisions: state.receiving.canDecide ? sheet.decisions : {},
+                    note: sheet.note,
+                    received_with: sheet.received_with,
+                    hold_reason: state.isReceivingHold ? state.receivingHoldReason : '',
+                    restock: 'return' === sheet.shipment.type ? sheet.restock : false,
+                    issues,
+                    request_key: sheet.checkKey,
+                } ) );
+
+                if ( ! state.online ) {
+                    yield actions.receiving.queueCheck( body );
+                    return;
+                }
+
                 try {
-                    const result = yield api.request( 'receiving/' + sheet.shipment.id + '/check', {
-                        method: 'POST',
-                        body: {
-                            items,
-                            unexpected: sheet.unexpected.map( ( entry ) => ( { key: entry.key, name: entry.name, quantity: entry.quantity } ) ),
-                            // Decisions made right away (admins/shop managers).
-                            decisions: state.receiving.canDecide ? sheet.decisions : {},
-                            note: sheet.note,
-                            received_with: sheet.received_with,
-                            hold_reason: state.isReceivingHold ? state.receivingHoldReason : '',
-                            restock: 'return' === sheet.shipment.type ? sheet.restock : false,
-                            issues,
-                        },
-                    } );
+                    let result = null;
+
+                    try {
+                        result = yield api.request( 'receiving/' + sheet.shipment.id + '/check', { method: 'POST', body } );
+                    } catch ( error ) {
+                        // Connection lost while sending: stored on the device instead (the request key dedupes).
+                        if ( isNetworkError( error ) ) {
+                            yield actions.receiving.queueCheck( body );
+                            return;
+                        }
+
+                        throw error;
+                    }
+
+                    // Photos taken while offline (connection back meanwhile): uploaded via the outbox.
+                    if ( sheet.photos.some( ( photo ) => photo.local ) ) {
+                        yield actions.receiving.queuePhotos( sheet.shipment, sheet.photos );
+                        actions.sync();
+                    }
 
                     const restocked = Object.values( result.restocked || {} ).reduce( ( sum, quantity ) => sum + quantity, 0 );
 
@@ -1550,6 +1793,70 @@ const { state, actions } = store( NAMESPACE, {
                 } finally {
                     sheet.saving = false;
                 }
+            },
+            /**
+             * Offline: stores the check (and its photos) within the outbox, synced once online. The sheet closes, the
+             * next parcel may be checked.
+             *
+             * @param {Object} body
+             */
+            *queueCheck( body ) {
+                const sheet = state.receiving.sheet;
+                const shipment = sheet.shipment;
+
+                yield outbox.add( {
+                    id: body.request_key,
+                    itemId: offline.itemKey( shipment.id ),
+                    shipmentId: shipment.id,
+                    type: 'receiving-check',
+                    path: 'receiving/' + shipment.id + '/check',
+                    body,
+                    title: shipment.title,
+                } );
+
+                yield actions.receiving.queuePhotos( shipment, sheet.photos );
+
+                state.sync.pending = outbox.count();
+                actions.receiving.updatePending();
+                actions.notify( format( i18n().savedOffline, shipment.title ), 'info', 4000 );
+                vibrate( 30 );
+
+                sheet.saving = false;
+                state.receiving.sheet = emptySheet();
+                state.receiving.results = [];
+                focus( 'stc-receiving-code' );
+            },
+            /**
+             * Photos taken offline: stored on the device (blob) and within the outbox, after the check.
+             *
+             * @param {Object}   shipment
+             * @param {Object[]} photos
+             */
+            *queuePhotos( shipment, photos ) {
+                for ( const photo of photos.filter( ( candidate ) => candidate.local ) ) {
+                    const blob = localPhotos.get( photo.key );
+
+                    if ( ! blob ) {
+                        continue;
+                    }
+
+                    yield offline.storePhoto( photo.key, blob );
+                    yield outbox.add( {
+                        id: 'photo-' + photo.key,
+                        itemId: offline.itemKey( shipment.id ),
+                        shipmentId: shipment.id,
+                        type: 'receiving-photo',
+                        path: 'receiving/' + shipment.id + '/photos',
+                        body: { key: photo.key, issue: photo.issue || '', name: photo.name || 'photo' },
+                        photoKey: photo.key,
+                        title: shipment.title,
+                    } );
+
+                    localPhotos.delete( photo.key );
+                    window.URL.revokeObjectURL( photo.url );
+                }
+
+                state.sync.pending = outbox.count();
             },
             *submitCreate() {
                 const sheet = state.receiving.sheet;

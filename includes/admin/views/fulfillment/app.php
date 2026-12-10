@@ -271,7 +271,7 @@ $overview_tab_icons = array(
 			<?php /* Offline: orders which could not be synced (e.g. the reservation expired) and orders waiting for the connection. */ ?>
 			<div class="stc-sync-conflicts" role="alert" data-wp-bind--hidden="!state.hasSyncConflicts">
 				<ul>
-					<template data-wp-each--conflict="state.sync.conflicts" data-wp-each-key="context.conflict.id">
+					<template data-wp-each--conflict="state.runSyncConflicts" data-wp-each-key="context.conflict.id">
 						<li><strong>#<span data-wp-text="context.conflict.order_number"></span></strong> <span data-wp-text="context.conflict.message"></span></li>
 					</template>
 				</ul>

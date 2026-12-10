@@ -44,6 +44,18 @@ class ReceivingController extends \WC_REST_Controller {
 
 		register_rest_route(
 			$this->namespace,
+			'/' . $this->rest_base . '/offline',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_offline_items' ),
+					'permission_callback' => array( $this, 'can_read' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace,
 			'/' . $this->rest_base . '/find',
 			array(
 				array(
@@ -91,6 +103,8 @@ class ReceivingController extends \WC_REST_Controller {
 						'received_with' => array( 'type' => 'string' ),
 						'issues'        => array( 'type' => 'array' ),
 						'decisions'     => array( 'type' => 'object' ),
+						// Idempotency (e.g. checks made offline, replayed once online).
+						'request_key'   => array( 'type' => 'string' ),
 					),
 				),
 			)
@@ -276,6 +290,43 @@ class ReceivingController extends \WC_REST_Controller {
 		return rest_ensure_response( $lists );
 	}
 
+	/**
+	 * Shipments checked within the app while offline: the ones arrived and expected incl. their items (the details
+	 * needed to check them), stored on the device.
+	 *
+	 * @param WP_REST_Request $request
+	 *
+	 * @return \WP_REST_Response
+	 */
+	public function get_offline_items( $request ) {
+		/**
+		 * Filter the maximum number of shipments (arrived, expected) stored on devices for checking them offline.
+		 *
+		 * @param int $limit
+		 *
+		 * @package Vendidero/Shiptastic
+		 */
+		$limit     = (int) apply_filters( 'woocommerce_shiptastic_receiving_offline_limit', 200 );
+		$shipments = array();
+
+		foreach ( array( 'arrived', 'expected' ) as $list ) {
+			foreach ( Receiving::get_shipments( $list ) as $shipment ) {
+				if ( count( $shipments ) >= $limit ) {
+					break 2;
+				}
+
+				$shipments[ $shipment->get_id() ] = $this->prepare_shipment( $shipment, true );
+			}
+		}
+
+		return rest_ensure_response(
+			array(
+				'shipments' => array_values( $shipments ),
+				'time'      => time(),
+			)
+		);
+	}
+
 	public function get_item( $request ) {
 		$shipment = $this->get_shipment( $request );
 
@@ -343,6 +394,29 @@ class ReceivingController extends \WC_REST_Controller {
 			return $shipment;
 		}
 
+		$request_key = sanitize_key( (string) $request['request_key'] );
+
+		// Sent again (e.g. replayed after a lost response): the check was saved already.
+		if ( $request_key && $request_key === $shipment->get_meta( '_check_request_key', true ) ) {
+			return rest_ensure_response(
+				array(
+					'status'    => $shipment->get_status(),
+					'split'     => null,
+					'restocked' => array(),
+					'skipped'   => array(),
+					'shipment'  => $this->prepare_shipment( $shipment, true ),
+					'replayed'  => true,
+				)
+			);
+		}
+
+		// Items unknown to the shipment (e.g. changed after the device stored it for checking offline): a conflict.
+		foreach ( array_keys( (array) $request['items'] ) as $item_id ) {
+			if ( ! $shipment->get_item( absint( $item_id ) ) ) {
+				return new WP_Error( 'woocommerce_rest_receiving_conflict', _x( 'The items of this shipment changed in the meantime. Please check it again.', 'shipments', 'shiptastic-for-woocommerce' ), array( 'status' => 409 ) );
+			}
+		}
+
 		$args = array(
 			'items'         => $this->parse_items( $request['items'], array( 'ok', 'damaged', 'missing_decision' ) ),
 			'unexpected'    => is_array( $request['unexpected'] ) ? $request['unexpected'] : array(),
@@ -365,12 +439,21 @@ class ReceivingController extends \WC_REST_Controller {
 		$result = Receiving::check( $shipment, $args );
 
 		if ( is_wp_error( $result ) ) {
-			$result->add_data( array( 'status' => 400 ) );
+			$data = $result->get_error_data();
+
+			if ( ! is_array( $data ) || empty( $data['status'] ) ) {
+				$result->add_data( array( 'status' => 400 ) );
+			}
 
 			return $result;
 		}
 
 		$shipment = wc_stc_get_shipment( $shipment->get_id() );
+
+		if ( $request_key ) {
+			$shipment->update_meta_data( '_check_request_key', $request_key );
+			$shipment->save_meta_data();
+		}
 
 		return rest_ensure_response(
 			array_merge(
@@ -459,7 +542,7 @@ class ReceivingController extends \WC_REST_Controller {
 			return new WP_Error( 'woocommerce_rest_photo_missing', _x( 'The photo could not be uploaded.', 'shipments', 'shiptastic-for-woocommerce' ), array( 'status' => 400 ) );
 		}
 
-		$photo = Receiving::add_photo( $shipment, $files['photo'], sanitize_key( (string) $request['issue'] ) );
+		$photo = Receiving::add_photo( $shipment, $files['photo'], sanitize_key( (string) $request['issue'] ), sanitize_key( (string) $request['key'] ) );
 
 		if ( is_wp_error( $photo ) ) {
 			$photo->add_data( array( 'status' => 400 ) );
@@ -803,6 +886,8 @@ class ReceivingController extends \WC_REST_Controller {
 			'currency_symbol' => Receiving::get_currency_symbol( $shipment ),
 			'price_format'    => Receiving::get_price_format( $shipment ),
 			'edit_url'        => $order ? $order->get_edit_order_url() : '',
+			// Changes (e.g. of a shipment stored on the device for checking offline).
+			'version'         => $shipment->get_date_modified() ? $shipment->get_date_modified()->getTimestamp() : 0,
 		);
 	}
 }

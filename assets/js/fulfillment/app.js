@@ -35,6 +35,7 @@ import './shipments.js';
 import './report.js';
 import './handovers.js';
 import './receiving.js';
+import * as receivingOffline from './receiving-offline.js';
 import './order.js';
 import './settings.js';
 import { actionSheet } from './dialog.js';
@@ -684,8 +685,12 @@ const { state, actions, callbacks } = store( NAMESPACE, {
 
             return waiting.failed && waiting.message ? waiting.message : sprintf( config.i18n.readyStatus, waiting.step_title || '' );
         },
+        // Conflicts of the run (orders), the ones of receiving are listed within its tab.
+        get runSyncConflicts() {
+            return state.sync.conflicts.filter( ( conflict ) => ! conflict.receiving );
+        },
         get hasSyncConflicts() {
-            return state.sync.conflicts.length > 0;
+            return state.runSyncConflicts.length > 0;
         },
         get progressText() {
             return hooks.applyFilters( 'progressText', sprintf( config.i18n.orderProgress, state.run.done + 1, state.run.total ) );
@@ -1425,7 +1430,8 @@ const { state, actions, callbacks } = store( NAMESPACE, {
                     let data = null;
 
                     try {
-                        data = yield api.request( entry.path, { method: 'POST', body: entry.body } );
+                        // Receiving (checks, photos made offline): photos are uploaded from the device's storage.
+                        data = yield ( receivingOffline.isReceivingEntry( entry ) ? receivingOffline.replay( entry ) : api.request( entry.path, { method: 'POST', body: entry.body } ) );
                     } catch ( error ) {
                         if ( isNetworkError( error ) || error.status >= 500 ) {
                             break;
@@ -1508,6 +1514,11 @@ const { state, actions, callbacks } = store( NAMESPACE, {
         *applySynced( entry, data ) {
             const waiting = ( state.run.waiting || [] ).find( ( candidate ) => candidate.id === entry.itemId );
             const index = state.run.items.findIndex( ( candidate ) => candidate.id === entry.itemId );
+
+            if ( receivingOffline.isReceivingEntry( entry ) ) {
+                yield actions.receiving.synced( entry );
+                return;
+            }
 
             if ( 'step' !== entry.type && 'shipments' !== entry.type ) {
                 state.run.waiting = ( state.run.waiting || [] ).filter( ( candidate ) => candidate.id !== entry.itemId );
@@ -1603,14 +1614,27 @@ const { state, actions, callbacks } = store( NAMESPACE, {
          */
         *syncConflict( entry, error ) {
             const wasCurrent = state.currentItem && state.currentItem.id === entry.itemId;
-
-            yield outbox.removeItem( entry.itemId );
+            const isReceiving = receivingOffline.isReceivingEntry( entry );
+            const removed = yield outbox.removeItem( entry.itemId );
 
             state.sync.pending = outbox.count();
             state.sync.conflicts = [
                 ...state.sync.conflicts.filter( ( conflict ) => conflict.id !== entry.itemId ),
-                { id: entry.itemId, order_number: entry.orderNumber || entry.itemId, message: [ 403, 404, 409 ].includes( error.status ) ? config.i18n.syncConflict : error.message || config.i18n.error },
+                isReceiving ? {
+                    // Checks made offline (receiving tab): e.g. checked on another device meanwhile (server message).
+                    id: entry.itemId,
+                    receiving: true,
+                    title: entry.title || '',
+                    message: error.message || config.i18n.error,
+                } : { id: entry.itemId, order_number: entry.orderNumber || entry.itemId, message: [ 403, 404, 409 ].includes( error.status ) ? config.i18n.syncConflict : error.message || config.i18n.error },
             ];
+
+            if ( isReceiving ) {
+                yield receivingOffline.cleanup( removed );
+                yield actions.receiving.synced( entry );
+                return;
+            }
+
             state.run.waiting = ( state.run.waiting || [] ).filter( ( candidate ) => candidate.id !== entry.itemId );
             state.run.items = state.run.items.filter( ( candidate ) => candidate.id !== entry.itemId );
             // E.g. the "saved on this device" notice of the order is outdated (the conflict is listed instead).
@@ -1737,7 +1761,7 @@ const { state, actions, callbacks } = store( NAMESPACE, {
             }
         },
         dismissConflicts() {
-            state.sync.conflicts = [];
+            state.sync.conflicts = state.sync.conflicts.filter( ( conflict ) => conflict.receiving );
         },
         /**
          * Navigates back: reopens a done step (the clicked one or the previous one), its data prefills the form.
@@ -2116,11 +2140,14 @@ const { state, actions, callbacks } = store( NAMESPACE, {
          *                                    or a failed step, `always` to show it in any case.
          */
         *stopRun( showReport = true ) {
-            // Changes made offline are synced first, the run cannot end before (its orders would be released).
-            if ( outbox.count() > 0 ) {
+            // Changes made offline are synced first, the run cannot end before (its orders would be released). Checks
+            // of receiving stored offline do not belong to the run.
+            const runChanges = () => outbox.all().filter( ( entry ) => ! receivingOffline.isReceivingEntry( entry ) ).length;
+
+            if ( runChanges() > 0 ) {
                 yield actions.sync();
 
-                if ( outbox.count() > 0 ) {
+                if ( runChanges() > 0 ) {
                     actions.notify( config.i18n.stopPending, 'error' );
                     return;
                 }

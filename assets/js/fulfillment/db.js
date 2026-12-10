@@ -55,6 +55,17 @@ export function set( key, value ) {
     return run( 'readwrite', ( objectStore ) => objectStore.put( JSON.parse( JSON.stringify( value ) ), key ) );
 }
 
+/**
+ * Stores a value as is (structured clone), e.g. blobs (photos taken offline).
+ *
+ * @param {string} key
+ * @param {*}      value
+ * @return {Promise}
+ */
+export function setRaw( key, value ) {
+    return run( 'readwrite', ( objectStore ) => objectStore.put( value, key ) );
+}
+
 export function remove( key ) {
     return run( 'readwrite', ( objectStore ) => objectStore.delete( key ) );
 }

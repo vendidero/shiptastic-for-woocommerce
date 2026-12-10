@@ -311,8 +311,18 @@ class Receiving {
 	 *
 	 * @return array|WP_Error The photo (see get_photos()).
 	 */
-	public static function add_photo( $shipment, $file, $issue = '' ) {
+	public static function add_photo( $shipment, $file, $issue = '', $key = '' ) {
 		$max_size = (int) apply_filters( 'woocommerce_shiptastic_receiving_photo_max_size', 10 * MB_IN_BYTES );
+		// Keys chosen by the app (photos taken offline, uploaded once online): uploading again returns the photo.
+		$key = preg_match( '/^[a-z0-9]{8,32}$/', (string) $key ) ? (string) $key : '';
+
+		if ( $key ) {
+			foreach ( self::get_photos( $shipment ) as $photo ) {
+				if ( $photo['key'] === $key ) {
+					return $photo;
+				}
+			}
+		}
 
 		if ( empty( $file['tmp_name'] ) || ! is_uploaded_file( $file['tmp_name'] ) ) {
 			return new WP_Error( 'receiving_photo', _x( 'The photo could not be uploaded.', 'shipments', 'shiptastic-for-woocommerce' ) );
@@ -342,7 +352,7 @@ class Receiving {
 			return new WP_Error( 'receiving_photo', _x( 'Please upload a JPEG, PNG or WebP image.', 'shipments', 'shiptastic-for-woocommerce' ) );
 		}
 
-		$key      = strtolower( wp_generate_password( 12, false ) );
+		$key      = $key ? $key : strtolower( wp_generate_password( 12, false ) );
 		$filename = sprintf( 'check-%1$d-%2$s.%3$s', $shipment->get_id(), $key, $check['ext'] );
 		$bits     = file_get_contents( $file['tmp_name'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 		$path     = wc_shiptastic_upload_data( $filename, $bits, true, false );
@@ -1534,7 +1544,9 @@ class Receiving {
 		if ( ! in_array( $shipment->get_status(), self::get_checkable_statuses(), true ) ) {
 			return new WP_Error(
 				'receiving_checked',
-				$shipment->is_checked() ? self::get_checked_text( $shipment ) : _x( 'This shipment cannot be checked.', 'shipments', 'shiptastic-for-woocommerce' )
+				$shipment->is_checked() ? self::get_checked_text( $shipment ) : _x( 'This shipment cannot be checked.', 'shipments', 'shiptastic-for-woocommerce' ),
+				// E.g. checked on another device meanwhile (checks made offline): a conflict.
+				array( 'status' => 409 )
 			);
 		}
 

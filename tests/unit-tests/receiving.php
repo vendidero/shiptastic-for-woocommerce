@@ -1011,4 +1011,89 @@ class ReceivingTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 		$this->assertWPError( $result );
 		$this->assertEmpty( wc_stc_get_shipment( $return->get_id() )->get_refund_order_id() );
 	}
+
+	protected function check_request( $shipment, $params ) {
+		$request = new WP_REST_Request( 'POST', '/wc/v3/shiptastic/fulfillment/receiving/' . $shipment->get_id() . '/check' );
+		$request->set_param( 'id', $shipment->get_id() );
+
+		foreach ( $params as $key => $value ) {
+			$request->set_param( $key, $value );
+		}
+
+		return ( new \Vendidero\Shiptastic\Rest\ReceivingController() )->check( $request );
+	}
+
+	public function test_offline_check_is_saved_once() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		list( $order, $product_id ) = $this->create_order( 2 );
+		$return                     = $this->create_return( $order );
+		$item                       = current( $return->get_items() );
+		$params                     = array(
+			'items'       => array( $item->get_id() => array( 'ok' => 2 ) ),
+			'restock'     => true,
+			'request_key' => 'offlinecheck1234',
+		);
+
+		$first = $this->check_request( $return, $params );
+
+		$this->assertNotWPError( $first );
+		$this->assertSame( 'checked', $first->get_data()['status'] );
+		$this->assertSame( 10, $this->stock( $product_id ) );
+
+		// Replayed (e.g. the response got lost while syncing): not checked or restocked twice.
+		$second = $this->check_request( wc_stc_get_shipment( $return->get_id() ), $params );
+
+		$this->assertNotWPError( $second );
+		$this->assertTrue( $second->get_data()['replayed'] );
+		$this->assertSame( 10, $this->stock( $product_id ) );
+
+		// Another check of the same parcel (e.g. made offline on another device): a conflict.
+		$other = $this->check_request( wc_stc_get_shipment( $return->get_id() ), array_merge( $params, array( 'request_key' => 'otherdevice12345' ) ) );
+
+		$this->assertWPError( $other );
+		$this->assertSame( 409, $other->get_error_data()['status'] );
+	}
+
+	public function test_offline_check_of_changed_items_conflicts() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		list( $order ) = $this->create_order( 1 );
+		$return        = $this->create_return( $order );
+
+		$result = $this->check_request( $return, array( 'items' => array( 999999 => array( 'ok' => 1 ) ), 'request_key' => 'changeditems1234' ) );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 409, $result->get_error_data()['status'] );
+	}
+
+	public function test_offline_details_and_photo_keys() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		list( $order ) = $this->create_order( 1 );
+		$return        = $this->create_return( $order );
+
+		$data = ( new \Vendidero\Shiptastic\Rest\ReceivingController() )->get_offline_items( new WP_REST_Request( 'GET' ) )->get_data();
+		$ids  = wp_list_pluck( $data['shipments'], 'id' );
+
+		$this->assertContains( $return->get_id(), $ids );
+
+		$stored = $data['shipments'][ array_search( $return->get_id(), $ids, true ) ];
+
+		// Details needed to check offline: items, tracking/order numbers for finding it, a version.
+		$this->assertNotEmpty( $stored['items'] );
+		$this->assertArrayHasKey( 'tracking_id', $stored );
+		$this->assertArrayHasKey( 'version', $stored );
+
+		// A photo uploaded again with its key (replayed): the stored photo is returned.
+		$path = wc_shiptastic_upload_data( 'check-offline.jpg', 'fake', true, false );
+		$return->update_meta_data( '_check_photos', array( array( 'key' => 'offlinephoto1234', 'path' => $path, 'name' => 'check-offline.jpg', 'type' => 'image/jpeg', 'date' => time() ) ) );
+		$return->save();
+
+		$photo = Receiving::add_photo( wc_stc_get_shipment( $return->get_id() ), array( 'tmp_name' => '/nonexistent', 'name' => 'x.jpg' ), '', 'offlinephoto1234' );
+
+		$this->assertNotWPError( $photo );
+		$this->assertSame( 'offlinephoto1234', $photo['key'] );
+		$this->assertCount( 1, Receiving::get_photos( wc_stc_get_shipment( $return->get_id() ) ) );
+	}
 }

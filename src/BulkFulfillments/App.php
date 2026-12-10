@@ -750,6 +750,17 @@ JS;
 						/* translators: 1: unit, e.g. Unit 1 2: item name */
 						'unitOf'             => _x( '%1$s of %2$s', 'shipments-receiving', 'shiptastic-for-woocommerce' ),
 						'notPartOfReturn'    => _x( 'Not part of the return', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %d number of shipments */
+						'pending'            => array( _nx( '%d parcel checked on this device, waiting for the connection.', '%d parcels checked on this device, waiting for the connection.', 1, 'shipments', 'shiptastic-for-woocommerce' ), _nx( '%d parcel checked on this device, waiting for the connection.', '%d parcels checked on this device, waiting for the connection.', 2, 'shipments', 'shiptastic-for-woocommerce' ) ),
+						'pendingShipment'    => _x( 'This parcel was checked on this device and is synced once online.', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %s scanned code */
+						'offlineNotFound'    => _x( 'Not found on this device: %s. Check it once online.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'offlineUnavailable' => _x( 'This parcel is not stored on this device. Check it once online.', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %s shipment title */
+						'savedOffline'       => _x( '%s saved on this device. It is synced once online.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'photoLimit'         => _x( 'No more photos can be stored on this device. Please upload them once online.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'offlineCheck'       => _x( 'Offline: the check is saved on this device and synced once online.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'offlineOther'       => _x( 'Offline: this needs the connection.', 'shipments', 'shiptastic-for-woocommerce' ),
 						'notPartOfShipment'  => _x( 'Not part of the shipment', 'shipments', 'shiptastic-for-woocommerce' ),
 						'empty'              => array(
 							'arrived'  => _x( 'No parcels waiting to be checked. Parcels delivered by the carrier show up here.', 'shipments', 'shiptastic-for-woocommerce' ),
@@ -1129,6 +1140,8 @@ JS;
 					'loading'         => true,
 					// Counts of the lists are shown once loaded.
 					'loaded'          => false,
+					// Shipments checked on this device, waiting for the connection (outbox).
+					'pending'         => array(),
 					'list'            => 'arrived',
 					'lists'           => array(
 						'arrived'  => array(),

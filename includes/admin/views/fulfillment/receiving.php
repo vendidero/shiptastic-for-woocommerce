@@ -9,10 +9,26 @@ defined( 'ABSPATH' ) || exit;
 <div class="stc-receiving" data-wp-on-document--keydown="actions.receiving.onDocumentKeydown">
 	<div class="stc-scan stc-receiving-scan">
 		<label class="screen-reader-text" for="stc-receiving-code"><?php echo esc_html_x( 'Scan the label or enter a tracking, return or order number', 'shipments', 'shiptastic-for-woocommerce' ); ?></label>
-		<input id="stc-receiving-code" class="stc-input" type="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="<?php echo esc_attr_x( 'Scan the label or enter a tracking, return or order number', 'shipments', 'shiptastic-for-woocommerce' ); ?>" data-wp-bind--value="state.receiving.code" data-wp-on--input="actions.receiving.setCode" data-wp-on--keydown="actions.receiving.onScanKeydown" data-wp-bind--disabled="!state.online" />
+		<input id="stc-receiving-code" class="stc-input" type="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="<?php echo esc_attr_x( 'Scan the label or enter a tracking, return or order number', 'shipments', 'shiptastic-for-woocommerce' ); ?>" data-wp-bind--value="state.receiving.code" data-wp-on--input="actions.receiving.setCode" data-wp-on--keydown="actions.receiving.onScanKeydown" />
 		<button type="button" class="stc-button" data-wp-on--click="actions.receiving.search" data-wp-bind--disabled="!state.canReceivingSearch" data-wp-class--is-loading="state.receiving.searching"><?php echo esc_html_x( 'Find', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
 	</div>
 	<p class="stc-hint" role="status" data-wp-bind--hidden="!state.receiving.notice" data-wp-class--stc-error-text="state.receiving.error" data-wp-text="state.receiving.notice"></p>
+
+	<?php /* Checks made offline: waiting for the connection, the ones which could not be saved (e.g. checked on another device meanwhile). */ ?>
+	<div class="stc-sync-conflicts" role="alert" data-wp-bind--hidden="!state.hasReceivingConflicts">
+		<ul>
+			<template data-wp-each--conflict="state.receivingConflicts" data-wp-each-key="context.conflict.id">
+				<li><strong data-wp-text="context.conflict.title"></strong> <span data-wp-text="context.conflict.message"></span></li>
+			</template>
+		</ul>
+		<button type="button" class="stc-button is-small" data-wp-on--click="actions.receiving.dismissConflicts"><?php echo esc_html_x( 'Dismiss', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+	</div>
+	<div class="stc-sync-waiting" role="status" data-wp-bind--hidden="!state.hasReceivingPending">
+		<div class="stc-sync-waiting-header">
+			<span data-wp-text="state.receivingPendingText"></span>
+			<button type="button" class="stc-button is-small" data-wp-on--click="actions.sync" data-wp-bind--hidden="!state.online" data-wp-bind--disabled="state.sync.running"><?php echo esc_html_x( 'Sync now', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+		</div>
+	</div>
 
 	<?php /* Search results: several shipments (e.g. several returns of an order) or an order without a prepared return. */ ?>
 	<section class="stc-receiving-results" data-wp-bind--hidden="!state.hasReceivingResults">
@@ -27,7 +43,8 @@ defined( 'ABSPATH' ) || exit;
 						<strong class="stc-card-title" data-wp-text="context.receiving_item.title"></strong>
 						<span class="stc-card-meta" data-wp-text="state.receivingItemMeta"></span>
 					</button>
-					<span class="stc-badge stc-status-badge" data-wp-bind--data-status="context.receiving_item.status" data-wp-text="context.receiving_item.status_title"></span>
+					<span class="stc-badge stc-status-badge" data-wp-bind--hidden="state.isReceivingItemPending" data-wp-bind--data-status="context.receiving_item.status" data-wp-text="context.receiving_item.status_title"></span>
+				<span class="stc-badge is-warning" data-wp-bind--hidden="!state.isReceivingItemPending"><?php echo esc_html_x( 'Waiting for sync', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
 				</li>
 			</template>
 		</ul>
@@ -71,12 +88,13 @@ defined( 'ABSPATH' ) || exit;
 					<span class="stc-card-meta" data-wp-text="state.receivingItemMeta"></span>
 					<span class="stc-card-meta" data-wp-bind--hidden="!context.receiving_item.check.hold_title" data-wp-text="state.receivingHoldText"></span>
 				</button>
-				<span class="stc-badge stc-status-badge" data-wp-bind--data-status="context.receiving_item.status" data-wp-text="context.receiving_item.status_title"></span>
+				<span class="stc-badge stc-status-badge" data-wp-bind--hidden="state.isReceivingItemPending" data-wp-bind--data-status="context.receiving_item.status" data-wp-text="context.receiving_item.status_title"></span>
+				<span class="stc-badge is-warning" data-wp-bind--hidden="!state.isReceivingItemPending"><?php echo esc_html_x( 'Waiting for sync', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
 			</li>
 		</template>
 	</ul>
 	<p class="stc-empty" data-wp-bind--hidden="!state.showReceivingEmpty" data-wp-text="state.receivingEmptyText"></p>
-	<p class="stc-hint" data-wp-bind--hidden="state.online"><?php echo esc_html_x( 'Receiving needs the connection.', 'shipments', 'shiptastic-for-woocommerce' ); ?></p>
+	<p class="stc-hint" data-wp-bind--hidden="state.online"><?php echo esc_html_x( 'Offline: parcels stored on this device can be checked, they are synced once online.', 'shipments', 'shiptastic-for-woocommerce' ); ?></p>
 </div>
 
 <div class="stc-sheet stc-receiving-sheet" role="dialog" aria-modal="true" aria-labelledby="stc-receiving-title" data-wp-bind--hidden="!state.receiving.sheet.open">
@@ -177,7 +195,7 @@ defined( 'ABSPATH' ) || exit;
 											</template>
 											<li>
 												<label class="stc-button is-small stc-receiving-photo-add">
-													<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" multiple class="screen-reader-text" data-wp-bind--data-issue="context.unit.key" data-wp-on--change="actions.receiving.addPhotos" data-wp-bind--disabled="!state.online" />
+													<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" multiple class="screen-reader-text" data-wp-bind--data-issue="context.unit.key" data-wp-on--change="actions.receiving.addPhotos" />
 													<span><?php echo esc_html_x( 'Photo', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
 												</label>
 											</li>
@@ -233,7 +251,7 @@ defined( 'ABSPATH' ) || exit;
 						</template>
 						<li>
 							<label class="stc-button stc-receiving-photo-add" data-wp-class--is-loading="state.receiving.sheet.uploading">
-								<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" multiple class="screen-reader-text" data-wp-on--change="actions.receiving.addPhotos" data-wp-bind--disabled="!state.online" />
+								<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" multiple class="screen-reader-text" data-wp-on--change="actions.receiving.addPhotos" />
 								<span><?php echo esc_html_x( 'Add photo', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
 							</label>
 						</li>
@@ -360,7 +378,7 @@ defined( 'ABSPATH' ) || exit;
 		</div>
 
 		<footer class="stc-sheet-footer">
-			<p class="stc-hint stc-receiving-offline" data-wp-bind--hidden="state.online"><?php echo esc_html_x( 'Offline: checking needs the connection.', 'shipments', 'shiptastic-for-woocommerce' ); ?></p>
+			<p class="stc-hint stc-receiving-offline" data-wp-bind--hidden="state.online" data-wp-text="state.receivingFooterHint"></p>
 			<button type="button" class="stc-button stc-sheet-cancel" data-wp-on--click="actions.receiving.closeSheet" data-wp-text="state.receivingCancelText"></button>
 			<?php /* Deciding (shipments on hold): accept all next to saving the decision, like within the order. */ ?>
 			<button type="button" class="stc-button is-large" data-wp-bind--hidden="!state.showReceivingAcceptAll" data-wp-on--click="actions.receiving.acceptAll" data-wp-bind--disabled="!state.canReceivingPrimary"><?php echo esc_html_x( 'Accept all and lift the hold', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
