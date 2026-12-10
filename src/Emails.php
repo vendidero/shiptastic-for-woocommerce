@@ -38,6 +38,10 @@ class Emails {
 					} elseif ( strstr( $classname, '_return' ) ) {
 						$email_instance->shipment = new \Vendidero\Shiptastic\Admin\Preview\ReturnShipment();
 
+						if ( is_a( $email_instance, 'WC_STC_Email_Customer_Return_Shipment_Checked' ) ) {
+							$email_instance->shipment->set_status( 'checked' );
+						}
+
 						if ( is_a( $email_instance, 'WC_STC_Email_Customer_Return_Shipment_Rejected' ) ) {
 							$email_instance->shipment->set_status( 'rejected' );
 							$email_instance->shipment->set_request_rejection_reason( _x( 'A custom rejection reason.', 'shipments-email-preview-rejection-reason', 'shiptastic-for-woocommerce' ) );
@@ -119,6 +123,8 @@ class Emails {
 			'WC_STC_Email_Customer_Return_Shipment'    => 'customer_return_shipment',
 			'WC_STC_Email_Customer_Return_Shipment_Rejected' => 'customer_return_shipment_rejected',
 			'WC_STC_Email_Customer_Return_Shipment_Delivered' => 'customer_return_shipment_delivered',
+			'WC_STC_Email_Customer_Return_Shipment_Checked' => 'customer_return_shipment_checked',
+			'WC_STC_Email_Customer_Return_Shipment_Reminder' => 'customer_return_shipment_reminder',
 			'WC_STC_Email_Customer_Guest_Return_Shipment_Request' => 'customer_guest_return_shipment_request',
 			'WC_STC_Email_New_Return_Shipment_Request' => 'new_return_shipment_request',
 			'WC_STC_Email_Customer_Inbound_Shipment'   => 'customer_inbound_shipment',
@@ -173,10 +179,26 @@ class Emails {
 			'woocommerce_shiptastic_return_shipment_status_requested_to_ready-for-shipping',
 			'woocommerce_shiptastic_return_shipment_status_requested_to_shipped',
 			'woocommerce_shiptastic_return_shipment_status_delivered_to_checked',
+			'woocommerce_shiptastic_return_shipment_status_on-hold_to_checked',
+			// Decided on as a whole: rejected or not returned (receiving), see WC_STC_Email_Customer_Return_Shipment_Checked.
+			'woocommerce_shiptastic_return_shipment_status_draft_to_rejected',
+			'woocommerce_shiptastic_return_shipment_status_processing_to_rejected',
+			'woocommerce_shiptastic_return_shipment_status_ready-for-shipping_to_rejected',
+			'woocommerce_shiptastic_return_shipment_status_shipped_to_rejected',
+			'woocommerce_shiptastic_return_shipment_status_delivered_to_rejected',
+			'woocommerce_shiptastic_return_shipment_status_on-hold_to_rejected',
 			'woocommerce_shiptastic_inbound_shipment_status_draft_to_processing',
 			'woocommerce_shiptastic_inbound_shipment_status_draft_to_ready-for-shipping',
 			'woocommerce_shiptastic_inbound_shipment_status_processing_to_ready-for-shipping',
 			'woocommerce_shiptastic_inbound_shipment_status_delivered_to_checked',
+			'woocommerce_shiptastic_inbound_shipment_status_on-hold_to_checked',
+			// Decided on as a whole: rejected or not sent in (receiving), see WC_STC_Email_Customer_Inbound_Shipment_Received.
+			'woocommerce_shiptastic_inbound_shipment_status_draft_to_rejected',
+			'woocommerce_shiptastic_inbound_shipment_status_processing_to_rejected',
+			'woocommerce_shiptastic_inbound_shipment_status_ready-for-shipping_to_rejected',
+			'woocommerce_shiptastic_inbound_shipment_status_shipped_to_rejected',
+			'woocommerce_shiptastic_inbound_shipment_status_delivered_to_rejected',
+			'woocommerce_shiptastic_inbound_shipment_status_on-hold_to_rejected',
 		);
 	}
 

@@ -4076,3 +4076,537 @@ html:has(> body.stc-fulfillment) {
     }
   }
 }
+
+// Receiving (receiving.php): incoming shipments, the scan field and the sheet checking a shipment.
+.stc-receiving-scan {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+
+  .stc-input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.stc-receiving-lists {
+  margin-top: 12px;
+}
+
+.stc-receiving-results {
+  margin-bottom: 16px;
+}
+
+.stc-card-button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.stc-receiving-order {
+  flex-wrap: wrap;
+}
+
+// Shipment statuses, same meaning as the badges of the order shipments box (wp-admin): open (yellow), ready (blue),
+// shipped/delivered/checked (green), rejected (red). On hold is yellow like WooCommerce's on-hold. Theme tokens (dark mode).
+.stc-status-badge {
+  &[data-status="draft"],
+  &[data-status="processing"],
+  &[data-status="requested"],
+  &[data-status="on-hold"] {
+    background: var(--stc-color-warning-soft);
+    box-shadow: inset 0 0 0 1px var(--stc-color-warning);
+  }
+
+  &[data-status="ready-for-shipping"] {
+    background: var(--stc-color-primary-tint);
+  }
+
+  &[data-status="shipped"],
+  &[data-status="delivered"],
+  &[data-status="checked"] {
+    background: var(--stc-color-success-tint);
+  }
+
+  &[data-status="rejected"] {
+    background: var(--stc-color-error-tint);
+  }
+}
+
+// Opening a shipment (loading its details): dimmed with a spinner.
+.stc-receiving-card.is-loading {
+  position: relative;
+  opacity: .6;
+  pointer-events: none;
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    width: 18px;
+    height: 18px;
+    margin-top: -9px;
+    box-sizing: border-box;
+    border: 2px solid var(--stc-color-border);
+    border-top-color: var(--stc-color-primary);
+    border-radius: 50%;
+    animation: stc-spin .8s linear infinite;
+  }
+
+  .stc-status-badge {
+    visibility: hidden;
+  }
+}
+
+.stc-receiving-problem {
+  margin: 8px 0 12px;
+
+  summary {
+    cursor: pointer;
+    color: var(--stc-color-primary);
+  }
+
+  .stc-field {
+    margin-top: 8px;
+  }
+}
+
+.stc-receiving-line .stc-item-body strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.stc-receiving-sheet .stc-sheet-footer {
+  flex-wrap: wrap;
+
+  .is-primary {
+    flex: 1;
+  }
+}
+
+.stc-receiving-offline {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.stc-receiving-check .stc-scan {
+  display: flex;
+  gap: 8px;
+
+  .stc-input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.stc-receiving-line {
+  flex-wrap: wrap;
+
+  // Damaged units: not "complete" (green) but needing a decision.
+  &.is-damaged {
+    background: var(--stc-color-error-soft);
+    box-shadow: inset 3px 0 0 var(--stc-color-error);
+
+    .stc-stepper-value {
+      color: inherit;
+    }
+  }
+}
+
+.stc-receiving-counts {
+  display: flex;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.stc-receiving-count {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+
+  .stc-label {
+    font-size: 12px;
+  }
+
+  &.is-damaged .stc-label {
+    color: var(--stc-color-error);
+  }
+}
+
+.stc-receiving-unexpected {
+  margin-top: 12px;
+}
+
+.stc-receiving-add-unexpected {
+  // Field with its button, like the scan fields (button sized by its label).
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+
+  .stc-field {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.stc-receiving-result-list {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+
+.stc-receiving-refund-table {
+  width: 100%;
+  margin: 12px 0;
+  border-collapse: collapse;
+
+  td, th {
+    padding: 6px 0;
+    border-bottom: 1px solid var(--stc-color-divider);
+    text-align: left;
+  }
+
+  .is-amount {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  tfoot th {
+    border-bottom: 0;
+    font-size: 16px;
+  }
+}
+
+.stc-receiving-refunded {
+  color: var(--stc-color-success);
+  font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .stc-receiving-counts {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .stc-receiving-count {
+    flex-direction: row;
+    gap: 8px;
+  }
+}
+
+.stc-receiving-photos {
+  margin: 12px 0;
+}
+
+.stc-receiving-photo-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stc-receiving-photo {
+  position: relative;
+
+  img {
+    display: block;
+    width: 72px;
+    height: 72px;
+    border-radius: var(--stc-radius);
+    object-fit: cover;
+  }
+
+  .stc-icon-button {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    min-width: 24px;
+    min-height: 24px;
+    border-radius: 50%;
+    background: var(--stc-color-surface);
+  }
+}
+
+.stc-receiving-photo-list {
+  align-items: center;
+}
+
+// A regular button next to the thumbnails (not as high as a thumbnail).
+.stc-receiving-photo-add {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+// "All OK" toggle (pressed: all units counted).
+.stc-receiving-all-ok.is-pressed {
+  border-color: var(--stc-color-primary);
+  background: var(--stc-color-primary);
+  color: var(--stc-color-on-inverse);
+}
+
+// Details per damaged unit (check) and the decision per issue (on hold).
+.stc-receiving-units {
+  flex-basis: 100%;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stc-receiving-unit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--stc-color-divider);
+
+  > .stc-label {
+    flex-basis: 100%;
+    color: var(--stc-color-error);
+    font-size: 12px;
+  }
+
+  > .stc-input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .stc-receiving-photo-list {
+    margin: 0;
+  }
+
+  .stc-receiving-photo img {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.stc-receiving-issues {
+  margin: 12px 0;
+}
+
+.stc-receiving-issue {
+  align-items: flex-start;
+
+  .stc-card-body {
+    gap: 8px;
+  }
+
+  .stc-badge {
+    &[data-type="damaged"] {
+      background: var(--stc-color-error-tint);
+    }
+
+    &[data-type="missing"] {
+      background: var(--stc-color-warning-soft);
+      box-shadow: inset 0 0 0 1px var(--stc-color-warning);
+    }
+  }
+}
+
+.stc-receiving-decision {
+  flex-wrap: wrap;
+  align-self: flex-start;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.stc-receiving-deduction {
+  max-width: 200px;
+}
+
+.stc-receiving-refund-table .is-deduction {
+  padding-left: 16px;
+  color: var(--stc-color-muted);
+}
+
+.stc-receiving-decision-item {
+  display: block;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--stc-color-divider);
+
+  // Aligned with the item (no extra indent).
+  > .stc-receiving-issues {
+    margin: 8px 0 0;
+  }
+}
+
+.stc-receiving-unexpected-issues {
+  margin-top: 12px;
+}
+
+.stc-receiving-decision-items {
+  border: 0;
+  background: none;
+
+  .stc-receiving-decision-item {
+    padding: 10px 0;
+  }
+}
+
+// Decision of an issue: a select and one detail field (deduction, other order), the field's space is kept (no jumps).
+.stc-receiving-issue-row {
+  display: grid;
+  // Decision | deduction (label, amount, currency).
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  flex-basis: 100%;
+  width: 100%;
+
+  .stc-receiving-money .stc-input {
+    width: 96px;
+  }
+
+  // Phones: the deduction below the decision.
+  @media (max-width: 480px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .is-unused {
+    visibility: hidden;
+  }
+}
+
+.stc-receiving-unexpected-item {
+  flex-wrap: wrap;
+}
+
+.stc-receiving-issue .stc-card-body {
+  width: 100%;
+}
+
+// Issues on hold: compact rows like the order screen (colored edge per type, no card).
+.stc-receiving-details .stc-receiving-issue {
+  margin: 0;
+  padding: 8px 0 8px 10px;
+  border: 0;
+  border-left: 3px solid var(--stc-color-error);
+  border-radius: 0;
+  background: none;
+
+  & + .stc-receiving-issue {
+    border-top: 1px solid var(--stc-color-divider);
+  }
+
+  &:has(.stc-badge[data-type="unexpected"]) {
+    border-left-color: var(--stc-color-primary);
+  }
+
+  .stc-card-body {
+    gap: 6px;
+  }
+
+  .stc-receiving-photo img {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+// Amount fields (deductions): text input in the shop's number format with the currency.
+.stc-receiving-money {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+
+  &.is-unused {
+    visibility: hidden;
+  }
+
+  .stc-input {
+    min-width: 0;
+  }
+}
+
+// Visible label of the deduction field (no column titles within the app).
+.stc-receiving-money-label {
+  color: var(--stc-color-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.stc-receiving-currency {
+  color: var(--stc-color-muted);
+}
+
+.stc-receiving-unit-refund {
+  flex-basis: 100%;
+  margin: 0;
+
+  // Reserved while the decision has no refund: rows do not jump when switching decisions.
+  &.is-unused {
+    visibility: hidden;
+  }
+}
+
+.stc-receiving-count.is-missing .stc-label {
+  color: var(--stc-color-warning-text, #8a6d00);
+}
+
+.stc-receiving-missing-row {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 8px;
+}
+
+// Check, decision and creating returns: blocks stacked with the spacing of the sheet body (12px), section labels
+// (photos, items not part of the return) styled like the labels of fields (4px to their content).
+.stc-receiving-check,
+.stc-receiving-details,
+.stc-receiving-create {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  &[hidden] {
+    display: none;
+  }
+
+  > * {
+    margin-top: 0;
+    margin-bottom: 0;
+  }
+
+  > [hidden] {
+    display: none;
+  }
+
+  > .stc-toggle-field,
+  > .stc-button {
+    align-self: flex-start;
+  }
+
+  > section > .stc-label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+  }
+}
+
+.stc-receiving-photos .stc-receiving-photo-list {
+  margin-top: 0;
+}
+
+.stc-receiving-sheet .stc-step-error {
+  margin-bottom: 0;
+
+  p:last-child {
+    margin-bottom: 0;
+  }
+}

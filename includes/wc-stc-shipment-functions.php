@@ -513,6 +513,7 @@ function wc_stc_get_shipment_statuses() {
 		'shipped'            => _x( 'Shipped', 'shipments', 'shiptastic-for-woocommerce' ),
 		'delivered'          => _x( 'Delivered', 'shipments', 'shiptastic-for-woocommerce' ),
 		'checked'            => _x( 'Checked', 'shipments', 'shiptastic-for-woocommerce' ),
+		'on-hold'            => _x( 'On hold', 'shipments', 'shiptastic-for-woocommerce' ),
 		'requested'          => _x( 'Requested', 'shipments', 'shiptastic-for-woocommerce' ),
 		'rejected'           => _x( 'Rejected', 'shipments', 'shiptastic-for-woocommerce' ),
 		'deleted'            => _x( 'Deleted', 'shipments', 'shiptastic-for-woocommerce' ),
@@ -546,9 +547,9 @@ function wc_stc_get_shipment_selectable_statuses( $shipment ) {
 
 	unset( $shipment_statuses['deleted'] );
 
-	// Only incoming shipments (returns, inbound shipments) are checked by the shop.
-	if ( ! $shipment->is_incoming() && isset( $shipment_statuses['checked'] ) ) {
-		unset( $shipment_statuses['checked'] );
+	// Only incoming shipments (returns, inbound shipments) are checked (or put on hold) by the shop.
+	if ( ! $shipment->is_incoming() ) {
+		unset( $shipment_statuses['checked'], $shipment_statuses['on-hold'] );
 	}
 
 	/**
@@ -1649,6 +1650,7 @@ function wc_stc_get_shipment_sent_statuses() {
 			'shipped',
 			'delivered',
 			'checked',
+			'on-hold',
 		)
 	);
 }

@@ -296,6 +296,34 @@ class Order {
 		return false;
 	}
 
+	/**
+	 * Whether an incoming shipment is finished from the order's point of view: returns delivered (incl. checked),
+	 * inbound shipments checked (received) and units rejected after checking (they are with the shop).
+	 *
+	 * @param Shipment $shipment
+	 *
+	 * @return bool
+	 */
+	public function is_incoming_shipment_finished( $shipment ) {
+		if ( 'rejected' === $shipment->get_meta( '_resolution', true ) && $shipment->has_status( 'rejected' ) ) {
+			return true;
+		}
+
+		return 'inbound' === $shipment->get_type() ? $shipment->is_checked() : $shipment->has_status( 'delivered' );
+	}
+
+	/**
+	 * Incoming shipments decided as "not returned" (the customer kept the items) do not count: the items are returnable
+	 * (or need to be sent in) again.
+	 *
+	 * @param Shipment $shipment
+	 *
+	 * @return bool
+	 */
+	public function is_incoming_shipment_void( $shipment ) {
+		return 'not_returned' === $shipment->get_meta( '_resolution', true ) && $shipment->has_status( 'rejected' );
+	}
+
 	public function get_current_return_status() {
 		$status                  = 'not-returned';
 		$shipments               = $this->get_return_shipments();
@@ -309,13 +337,17 @@ class Order {
 			$all_shipments_requested = true;
 
 			foreach ( $shipments as $shipment ) {
-				if ( ! $shipment->has_status( 'delivered' ) ) {
+				if ( $this->is_incoming_shipment_void( $shipment ) ) {
+					continue;
+				}
+
+				if ( ! $this->is_incoming_shipment_finished( $shipment ) ) {
 					$all_shipments_delivered = false;
 				} else {
 					$status = 'partially-returned';
 				}
 
-				if ( ! $shipment->is_shipped() ) {
+				if ( ! $shipment->is_shipped() && ! $this->is_incoming_shipment_finished( $shipment ) ) {
 					$all_shipments_shipped = false;
 				} elseif ( ! in_array( $status, array( 'partially-returned' ), true ) ) {
 					$status = 'partially-shipped';
@@ -404,8 +436,12 @@ class Order {
 			$all_shipments_shipped   = ! empty( $shipments );
 
 			foreach ( $shipments as $shipment ) {
-				// Received = checked by the shop (not the carrier's delivery).
-				if ( ! $shipment->is_checked() ) {
+				if ( $this->is_incoming_shipment_void( $shipment ) ) {
+					continue;
+				}
+
+				// Received = checked by the shop (not the carrier's delivery), rejected units are with the shop too.
+				if ( ! $this->is_incoming_shipment_finished( $shipment ) ) {
 					$all_shipments_delivered = false;
 				} else {
 					$status = 'partially-received';
@@ -1372,129 +1408,144 @@ class Order {
 		return $shipments_created;
 	}
 
+	/**
+	 * Links returns to the refunds of the order (one refund per return).
+	 *
+	 * Refunds created for a return (`_shiptastic_return_id`, e.g. by ReturnShipment::create_refund()) belong to that
+	 * return only. Other refunds (e.g. created within WooCommerce) are matched by items (quantities) or totals.
+	 * Returns on hold are linked only: their status is decided by the shop.
+	 */
 	public function sync_returns_with_refunds() {
-		$refunded_items     = $this->get_refunds_map();
-		$non_linked_returns = array();
+		$refunds              = $this->get_refunds_map();
+		$returns              = $this->get_return_shipments();
+		$pending              = array();
+		$dedicated_return_ids = array();
 
-		foreach ( $this->get_return_shipments() as $return ) {
-			if ( array_key_exists( $return->get_refund_order_id(), $refunded_items ) ) {
-				$refund_items          = $refunded_items[ $return->get_refund_order_id() ]['items'];
-				$refund_total          = $refunded_items[ $return->get_refund_order_id() ]['total'];
-				$return_items          = $return->get_items();
-				$is_linkable_to_refund = ! empty( $refund_items ) && ! empty( $return_items );
+		// Refunds created for a certain return.
+		foreach ( $refunds as $refund_id => $refund ) {
+			if ( ! empty( $refund['return_id'] ) ) {
+				$dedicated_return_ids[ $refund['return_id'] ] = $refund_id;
 
-				if ( empty( $refund_items ) ) {
-					if ( $return->get_total() <= $refund_total ) {
-						$refunded_items[ $return->get_refund_order_id() ]['total'] -= $return->get_total();
-						$is_linkable_to_refund                                      = true;
-					} else {
-						$is_linkable_to_refund = false;
-					}
-				} else {
-					foreach ( $return_items as $item ) {
-						if ( ! array_key_exists( $item->get_order_item_id(), $refund_items ) ) {
-							$is_linkable_to_refund = false;
-							break;
-						} else {
-							$refunded_quantity = absint( $refund_items[ $item->get_order_item_id() ] );
-
-							if ( $item->get_quantity() > $refunded_quantity ) {
-								$is_linkable_to_refund = false;
-								break;
-							} else {
-								$refunded_items[ $return->get_refund_order_id() ]['items'][ $item->get_order_item_id() ] -= $item->get_quantity();
-
-								if ( $refunded_items[ $return->get_refund_order_id() ]['items'][ $item->get_order_item_id() ] <= 0 ) {
-									unset( $refunded_items[ $return->get_refund_order_id() ]['items'][ $item->get_order_item_id() ] );
-
-									if ( empty( $refunded_items[ $return->get_refund_order_id() ]['items'] ) ) {
-										unset( $refunded_items[ $return->get_refund_order_id() ] );
-									}
-								}
-							}
-						}
+				foreach ( $returns as $return ) {
+					if ( (int) $return->get_id() === (int) $refund['return_id'] && (int) $return->get_refund_order_id() !== (int) $refund_id ) {
+						$this->link_return_to_refund( $return, $refund_id );
 					}
 				}
 
-				if ( ! $is_linkable_to_refund ) {
-					$return->set_refund_order_id( 0 );
-					$return->save();
-				}
-			} else {
+				unset( $refunds[ $refund_id ] );
+			}
+		}
+
+		// Existing links: kept as long as the refund still covers the return (consumed from the refund).
+		foreach ( $returns as $return ) {
+			if ( isset( $dedicated_return_ids[ $return->get_id() ] ) ) {
+				continue;
+			}
+
+			$refund_id = $return->get_refund_order_id();
+
+			if ( $refund_id && array_key_exists( $refund_id, $refunds ) && $this->consume_refund_for_return( $refunds[ $refund_id ], $return ) ) {
+				continue;
+			}
+
+			if ( $refund_id ) {
 				$return->set_refund_order_id( 0 );
 				$return->save();
 			}
 
-			if ( ! array_key_exists( $return->get_refund_order_id(), $refunded_items ) ) {
-				foreach ( $refunded_items as $refund_id => $refund_details ) {
-					if ( ! array_key_exists( $refund_id, $refunded_items ) ) {
+			// Rejected returns and returns without refund (waived) are not matched with refunds of WooCommerce.
+			if ( $return->has_status( 'rejected' ) || $return->is_refund_waived() ) {
+				continue;
+			}
+
+			$pending[ $return->get_id() ] = $return;
+		}
+
+		// Returns without a refund: matched by items first, totals of refunds without items afterwards.
+		foreach ( array( 'items', 'total' ) as $match_by ) {
+			foreach ( $pending as $return_id => $return ) {
+				foreach ( $refunds as $refund_id => $refund ) {
+					if ( 'items' === $match_by && empty( $refund['items'] ) ) {
+						continue;
+					} elseif ( 'total' === $match_by && ! empty( $refund['items'] ) ) {
 						continue;
 					}
 
-					$refund_items          = $refunded_items[ $refund_id ]['items'];
-					$return_items          = $return->get_items();
-					$is_linkable_to_refund = ! empty( $refund_items ) && ! empty( $return_items );
-
-					foreach ( $return_items as $item ) {
-						if ( ! array_key_exists( $item->get_order_item_id(), $refund_items ) ) {
-							$is_linkable_to_refund = false;
-							break;
-						} else {
-							$refunded_quantity = absint( $refund_items[ $item->get_order_item_id() ] );
-
-							if ( $item->get_quantity() > $refunded_quantity ) {
-								$is_linkable_to_refund = false;
-								break;
-							} else {
-								$refunded_items[ $refund_id ]['items'][ $item->get_order_item_id() ] -= $item->get_quantity();
-
-								if ( $refunded_items[ $refund_id ]['items'][ $item->get_order_item_id() ] <= 0 ) {
-									unset( $refunded_items[ $refund_id ]['items'][ $item->get_order_item_id() ] );
-
-									if ( empty( $refunded_items[ $refund_id ]['items'] ) ) {
-										unset( $refunded_items[ $refund_id ] );
-									}
-								}
-							}
-						}
-					}
-
-					if ( $is_linkable_to_refund ) {
-						$return->set_refund_order_id( $refund_id );
-
-						if ( apply_filters( 'woocommerce_shiptastic_set_return_to_delivered_on_refund', true, $return, $refund_id ) ) {
-							$return->update_status( 'checked' );
-						}
-					} else {
-						$return->set_refund_order_id( 0 );
-
-						$non_linked_returns[ $return->get_id() ] = $return;
-					}
-
-					$return->save();
-				}
-			}
-		}
-
-		if ( ! empty( $non_linked_returns ) && ! empty( $refunded_items ) ) {
-			foreach ( $refunded_items as $refund_id => $refund_details ) {
-				$refund_total = $refund_details['total'];
-
-				foreach ( $non_linked_returns as $return ) {
-					if ( $return->get_total() <= $refund_total ) {
-						$refund_total -= $return->get_total();
-
-						$return->set_refund_order_id( $refund_id );
-
-						if ( apply_filters( 'woocommerce_shiptastic_set_return_to_delivered_on_refund', true, $return, $refund_id ) ) {
-							$return->update_status( 'checked' );
-						}
-
-						$return->save();
+					if ( $this->consume_refund_for_return( $refunds[ $refund_id ], $return ) ) {
+						$this->link_return_to_refund( $return, $refund_id );
+						unset( $pending[ $return_id ] );
+						break;
 					}
 				}
 			}
 		}
+	}
+
+	/**
+	 * Whether a refund (see get_refunds_map()) covers the return. Subtracts the return's items (or total) from the
+	 * refund in case it does.
+	 *
+	 * @param array          $refund
+	 * @param ReturnShipment $return_shipment
+	 *
+	 * @return bool
+	 */
+	protected function consume_refund_for_return( &$refund, $return_shipment ) {
+		$return_shipment_items = $return_shipment->get_items();
+
+		if ( empty( $return_shipment_items ) ) {
+			return false;
+		}
+
+		if ( empty( $refund['items'] ) ) {
+			if ( $refund['total'] > 0 && $return_shipment->get_total() <= $refund['total'] ) {
+				$refund['total'] -= $return_shipment->get_total();
+
+				return true;
+			}
+
+			return false;
+		}
+
+		foreach ( $return_shipment_items as $item ) {
+			$order_item_id = $item->get_order_item_id();
+
+			if ( ! array_key_exists( $order_item_id, $refund['items'] ) || $item->get_quantity() > $refund['items'][ $order_item_id ] ) {
+				return false;
+			}
+		}
+
+		foreach ( $return_shipment_items as $item ) {
+			$refund['items'][ $item->get_order_item_id() ] -= $item->get_quantity();
+		}
+
+		$refund['items'] = array_filter(
+			$refund['items'],
+			function ( $quantity ) {
+				return $quantity > 0;
+			}
+		);
+
+		// Fully consumed: do not match it again by its total.
+		if ( empty( $refund['items'] ) ) {
+			$refund['total'] = 0;
+		}
+
+		return true;
+	}
+
+	/**
+	 * @param ReturnShipment $return
+	 * @param int            $refund_id
+	 */
+	protected function link_return_to_refund( $return_shipment, $refund_id ) {
+		$return_shipment->set_refund_order_id( $refund_id );
+
+		if ( ! $return_shipment->is_on_hold() && ! $return_shipment->is_checked() && apply_filters( 'woocommerce_shiptastic_set_return_to_delivered_on_refund', true, $return_shipment, $refund_id ) ) {
+			$return_shipment->set_status( 'checked' );
+		}
+
+		$return_shipment->save();
 	}
 
 	public function validate_shipments( $args = array() ) {
@@ -1965,7 +2016,7 @@ class Order {
 		$quantity      = 0;
 
 		foreach ( $this->get_inbound_shipments() as $shipment ) {
-			if ( $shipment->is_checked() ) {
+			if ( $this->is_incoming_shipment_finished( $shipment ) && ! $this->is_incoming_shipment_void( $shipment ) ) {
 				$quantity += $shipment->get_order_item_quantity( $order_item_id );
 			}
 		}
@@ -1996,9 +2047,11 @@ class Order {
 		$quantity_left = array_key_exists( $order_item_id, $items ) ? $items[ $order_item_id ]['quantity'] : 0;
 
 		foreach ( $this->get_inbound_shipments() as $shipment ) {
-			if ( $args['received_only'] && ! $shipment->is_checked() ) {
+			if ( $this->is_incoming_shipment_void( $shipment ) ) {
 				continue;
-			} elseif ( $args['shipped_only'] && ! $shipment->is_shipped() ) {
+			} elseif ( $args['received_only'] && ! $this->is_incoming_shipment_finished( $shipment ) ) {
+				continue;
+			} elseif ( $args['shipped_only'] && ! $shipment->is_shipped() && ! $this->is_incoming_shipment_finished( $shipment ) ) {
 				continue;
 			}
 
@@ -2353,9 +2406,11 @@ class Order {
 		}
 
 		foreach ( $this->get_return_shipments() as $shipment ) {
-			if ( $args['delivered_only'] && ! $shipment->has_status( 'delivered' ) ) {
+			if ( $this->is_incoming_shipment_void( $shipment ) ) {
 				continue;
-			} elseif ( $args['shipped_only'] && ! $shipment->is_shipped() ) {
+			} elseif ( $args['delivered_only'] && ! $this->is_incoming_shipment_finished( $shipment ) ) {
+				continue;
+			} elseif ( $args['shipped_only'] && ! $shipment->is_shipped() && ! $this->is_incoming_shipment_finished( $shipment ) ) {
 				continue;
 			}
 
@@ -2796,8 +2851,9 @@ class Order {
 
 		foreach ( $refunds as $refund ) {
 			$items[ $refund->get_id() ] = array(
-				'total' => (float) $refund->get_total() * -1,
-				'items' => array(),
+				'total'     => (float) $refund->get_total() * -1,
+				'items'     => array(),
+				'return_id' => absint( $refund->get_meta( '_shiptastic_return_id', true ) ),
 			);
 
 			$refund_items = $refund->get_items( 'line_item' );
@@ -2807,7 +2863,8 @@ class Order {
 				$parent_id = $refund_item->get_meta( '_refunded_item_id', true );
 
 				if ( ! empty( $parent_id ) ) {
-					$items[ $refund->get_id() ]['items'][ $parent_id ] = $refund_item->get_quantity();
+					// Refund items have negative quantities.
+					$items[ $refund->get_id() ]['items'][ $parent_id ] = absint( $refund_item->get_quantity() );
 				}
 			}
 		}

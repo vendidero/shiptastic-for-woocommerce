@@ -12,6 +12,10 @@
  *
  * @package Shiptastic/Templates/Emails
  * @version 6.0.0
+ *
+ * @var string   $outcome received|rejected|not_returned
+ * @var string[] $item_lines
+ * @var array[]  $decision_lists Decisions the customer is informed about (title, lines).
  */
 defined( 'ABSPATH' ) || exit;
 
@@ -23,7 +27,25 @@ do_action( 'woocommerce_email_header', $email_heading, $email ); ?>
 <?php /* translators: %s: Customer first name */ ?>
 	<p><?php printf( esc_html_x( 'Hi %s,', 'shipments', 'shiptastic-for-woocommerce' ), esc_html( $order->get_billing_first_name() ) ); ?></p>
 
+<?php if ( isset( $outcome ) && in_array( $outcome, array( 'rejected', 'not_returned' ), true ) ) : ?>
+	<p><?php echo esc_html( 'rejected' === $outcome ? _x( 'We received the items you sent in and checked them. Unfortunately, we could not accept the following items. We will contact you about them:', 'shipments', 'shiptastic-for-woocommerce' ) : _x( 'The following items have not arrived:', 'shipments', 'shiptastic-for-woocommerce' ) ); ?></p>
+	<ul>
+		<?php foreach ( $item_lines as $line ) : ?>
+			<li><?php echo esc_html( $line ); ?></li>
+		<?php endforeach; ?>
+	</ul>
+<?php else : ?>
 	<p><?php echo esc_html_x( 'We have received the items you sent in. We will keep you updated about the next steps.', 'shipments', 'shiptastic-for-woocommerce' ); ?></p>
+
+	<?php foreach ( ( isset( $decision_lists ) ? $decision_lists : array() ) as $decision_list ) : ?>
+		<p><?php echo esc_html( $decision_list['title'] ); ?></p>
+		<ul>
+			<?php foreach ( $decision_list['lines'] as $line ) : ?>
+				<li><?php echo esc_html( $line ); ?></li>
+			<?php endforeach; ?>
+		</ul>
+	<?php endforeach; ?>
+<?php endif; ?>
 <?php
 
 /*

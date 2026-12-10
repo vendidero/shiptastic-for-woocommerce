@@ -742,6 +742,108 @@ JS;
 						/* translators: %d number of other handovers */
 						'sharedMany' => _x( 'Cancel the booked pickup? It is shared with %d other handovers and is cancelled for them as well.', 'shipments', 'shiptastic-for-woocommerce' ),
 					),
+					'receiving'         => array(
+						/* translators: %s unit or item, e.g. Unit 1 of Running Shoe */
+						'decisionFor'        => _x( 'Decision for %s', 'shipments-receiving', 'shiptastic-for-woocommerce' ),
+						/* translators: %s unit or item, e.g. Unit 1 of Running Shoe */
+						'deductionFor'       => _x( 'Deduction for %s', 'shipments-receiving', 'shiptastic-for-woocommerce' ),
+						/* translators: 1: unit, e.g. Unit 1 2: item name */
+						'unitOf'             => _x( '%1$s of %2$s', 'shipments-receiving', 'shiptastic-for-woocommerce' ),
+						'notPartOfReturn'    => _x( 'Not part of the return', 'shipments', 'shiptastic-for-woocommerce' ),
+						'notPartOfShipment'  => _x( 'Not part of the shipment', 'shipments', 'shiptastic-for-woocommerce' ),
+						'empty'              => array(
+							'arrived'  => _x( 'No parcels waiting to be checked. Parcels delivered by the carrier show up here.', 'shipments', 'shiptastic-for-woocommerce' ),
+							'expected' => _x( 'No returns or inbound shipments expected.', 'shipments', 'shiptastic-for-woocommerce' ),
+							'on_hold'  => _x( 'No shipments on hold.', 'shipments', 'shiptastic-for-woocommerce' ),
+						),
+						/* translators: %s order number */
+						'order'              => _x( 'Order #%s', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %s scanned code */
+						'notFound'           => _x( 'No return or order found for "%s". Try the order number or the customer\'s name.', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %s reason, e.g. Damaged items */
+						'holdReason'         => _x( 'On hold: %s', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %d number of units */
+						'expected'           => array( _nx( '%d expected', '%d expected', 1, 'shipments-receiving', 'shiptastic-for-woocommerce' ), _nx( '%d expected', '%d expected', 2, 'shipments-receiving', 'shiptastic-for-woocommerce' ) ),
+						/* translators: %d number of units */
+						'ok'                 => array( _nx( '%d OK', '%d OK', 1, 'shipments-receiving', 'shiptastic-for-woocommerce' ), _nx( '%d OK', '%d OK', 2, 'shipments-receiving', 'shiptastic-for-woocommerce' ) ),
+						/* translators: %d number of units */
+						'damaged'            => array( _nx( '%d damaged', '%d damaged', 1, 'shipments-receiving', 'shiptastic-for-woocommerce' ), _nx( '%d damaged', '%d damaged', 2, 'shipments-receiving', 'shiptastic-for-woocommerce' ) ),
+						/* translators: %d number of units */
+						'missing'            => array( _nx( '%d missing', '%d missing', 1, 'shipments-receiving', 'shiptastic-for-woocommerce' ), _nx( '%d missing', '%d missing', 2, 'shipments-receiving', 'shiptastic-for-woocommerce' ) ),
+						'missingHint'        => _x( 'missing units stay open as a new expected return', 'shipments', 'shiptastic-for-woocommerce' ),
+						'holdHint'           => _x( 'on hold, customer service decides', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %s item name or scanned code */
+						'unexpectedScan'     => _x( '%s is not part of this shipment: added as an unexpected item.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'checked'            => _x( 'Checked', 'shipments-receiving-action', 'shiptastic-for-woocommerce' ),
+						/* translators: 1: number of units checked 2: number of units missing */
+						'checkedRest'        => _x( 'Check %1$d, keep %2$d open', 'shipments-receiving-action', 'shiptastic-for-woocommerce' ),
+						'noRefund'           => _x( 'No refund due', 'shipments', 'shiptastic-for-woocommerce' ),
+						'autoRefund'         => _x( 'The refund is processed automatically in the background.', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: 1: number of the unit 2: item name */
+						'damagedUnit'        => _x( 'Damaged unit %1$d of %2$s', 'shipments', 'shiptastic-for-woocommerce' ),
+						'saveDecision'       => _x( 'Save decision', 'shipments-receiving-action', 'shiptastic-for-woocommerce' ),
+						'notReturned'        => _x( 'Mark these items as not returned? They are not refunded and returnable again.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'notReturnedYes'     => _x( 'Not returned', 'shipments-receiving-action', 'shiptastic-for-woocommerce' ),
+						'notReturnedDone'    => _x( 'Marked as not returned.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'loading'            => _x( 'Loading…', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %s item name */
+						'missingMore'        => _x( 'One more missing unit of %s', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %s item name */
+						'missingLess'        => _x( 'One missing unit less of %s', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %s item name */
+						'missingDecision'    => _x( 'Missing units of %s', 'shipments', 'shiptastic-for-woocommerce' ),
+						'nothingArrived'     => _x( 'nothing arrived, the return stays expected', 'shipments', 'shiptastic-for-woocommerce' ),
+						'nothingNotReturned' => _x( 'the return is closed as not returned', 'shipments', 'shiptastic-for-woocommerce' ),
+						'notReturnedHint'    => _x( 'missing units are not returned (no refund)', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %s amount */
+						'unitRefund'         => _x( 'Refund for this unit: %s', 'shipments', 'shiptastic-for-woocommerce' ),
+						// Placeholder of amount fields in the shop's format (e.g. 0,00).
+						'zeroPrice'          => wc_format_localized_price( wc_format_decimal( 0, wc_get_price_decimals() ) ),
+						/* translators: %d number of the unit */
+						'unit'               => _x( 'Unit %d', 'shipments-receiving', 'shiptastic-for-woocommerce' ),
+						'decisionMissing'    => _x( 'Please decide on every damaged unit and unexpected item (incl. the number of the other order) or accept all.', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %s shipment title */
+						'decisionRejected'   => _x( 'Rejected units: %s', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %s shipment title */
+						'decisionExpected'   => _x( 'Still expected: %s', 'shipments', 'shiptastic-for-woocommerce' ),
+						'discard'            => _x( 'Discard the counted items of this parcel?', 'shipments', 'shiptastic-for-woocommerce' ),
+						'discardConfirm'     => _x( 'Discard', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: 1: shipment title 2: summary, e.g. 2 units restocked */
+						'checkedToast'       => _x( '%1$s checked. %2$s', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %s item name */
+						'okMore'             => _x( 'One more OK unit of %s', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %s item name */
+						'okLess'             => _x( 'One OK unit less of %s', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %s item name */
+						'damagedMore'        => _x( 'One more damaged unit of %s', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %s item name */
+						'damagedLess'        => _x( 'One damaged unit less of %s', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %s item name */
+						'alreadyComplete'    => _x( '%s is complete already: added as an unexpected item. Remove it below in case it was scanned twice.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'putOnHold'          => _x( 'Put on hold', 'shipments-receiving-action', 'shiptastic-for-woocommerce' ),
+						'createReturn'       => _x( 'Create return', 'shipments-receiving-action', 'shiptastic-for-woocommerce' ),
+						'refundNow'          => _x( 'Refund now', 'shipments-receiving-action', 'shiptastic-for-woocommerce' ),
+						/* translators: %s amount */
+						'refundAmount'       => _x( 'Refund %s', 'shipments-receiving-action', 'shiptastic-for-woocommerce' ),
+						/* translators: %s payment method */
+						'refundGateway'      => _x( 'Refunded automatically via %s.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'refundManual'       => _x( 'The payment method does not support automatic refunds: the refund is recorded, please pay it back manually.', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %s amount */
+						'refunded'           => _x( '%s refunded (recorded).', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %s amount */
+						'refundedGateway'    => _x( '%s refunded to the customer.', 'shipments', 'shiptastic-for-woocommerce' ),
+						/* translators: %d number of units */
+						'restocked'          => array( _nx( '%d unit restocked', '%d units restocked', 1, 'shipments', 'shiptastic-for-woocommerce' ), _nx( '%d unit restocked', '%d units restocked', 2, 'shipments', 'shiptastic-for-woocommerce' ) ),
+						/* translators: %d number of items */
+						'notRestocked'       => array( _nx( '%d item not restocked (stock not managed or not reduced by the order)', '%d items not restocked (stock not managed or not reduced by the order)', 1, 'shipments', 'shiptastic-for-woocommerce' ), _nx( '%d item not restocked (stock not managed or not reduced by the order)', '%d items not restocked (stock not managed or not reduced by the order)', 2, 'shipments', 'shiptastic-for-woocommerce' ) ),
+						/* translators: %s shipment title */
+						'split'              => _x( 'Missing units stay expected: %s', 'shipments', 'shiptastic-for-woocommerce' ),
+						'onHold'             => _x( 'On hold: shop managers decide, within the app or the order.', 'shipments', 'shiptastic-for-woocommerce' ),
+						'done'               => _x( 'Done', 'shipments', 'shiptastic-for-woocommerce' ),
+						'later'              => _x( 'Later', 'shipments', 'shiptastic-for-woocommerce' ),
+						'cancel'             => _x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ),
+						'error'              => _x( 'Something went wrong. Please try again.', 'shipments', 'shiptastic-for-woocommerce' ),
+					),
 					'runs'              => array(
 						'listTitle'         => _x( 'History', 'shipments-runs', 'shiptastic-for-woocommerce' ),
 						/* translators: %d shipment id */
@@ -846,7 +948,7 @@ JS;
 	 * @return string[]
 	 */
 	public static function get_overview_tabs() {
-		$tabs = array( 'workflows', 'queue', 'runs' );
+		$tabs = array( 'workflows', 'queue', 'receiving', 'runs' );
 
 		if ( ! empty( \Vendidero\Shiptastic\Handovers\Helper::get_providers() ) ) {
 			$tabs[] = 'handovers';
@@ -1019,6 +1121,73 @@ JS;
 							'instructions' => '',
 							'manifest'     => true,
 						),
+					),
+				),
+				// Receiving of the overview (receiving.js): incoming shipments, the search and the sheet checking a shipment.
+				'receiving'         => array(
+					'enabled'         => in_array( 'receiving', $tabs, true ),
+					'loading'         => true,
+					// Counts of the lists are shown once loaded.
+					'loaded'          => false,
+					'list'            => 'arrived',
+					'lists'           => array(
+						'arrived'  => array(),
+						'expected' => array(),
+						'on_hold'  => array(),
+					),
+					'code'            => '',
+					'searching'       => false,
+					'notice'          => '',
+					'error'           => false,
+					'results'         => array(),
+					'order'           => null,
+					'canRefund'       => \Vendidero\Shiptastic\Receiving::current_user_can_refund(),
+					'canDecide'       => \Vendidero\Shiptastic\Receiving::current_user_can_decide(),
+					'restockDefault'  => \Vendidero\Shiptastic\Receiving::restock_by_default(),
+					// Missing units are split off within the app (still expected), not put on hold.
+					'holdReasons'     => array_map(
+						function ( $value, $label ) {
+							return array(
+								'value' => $value,
+								'label' => $label,
+							);
+						},
+						array_keys( array_diff_key( \Vendidero\Shiptastic\Receiving::get_hold_reasons(), array( 'missing' => '' ) ) ),
+						array_values( array_diff_key( \Vendidero\Shiptastic\Receiving::get_hold_reasons(), array( 'missing' => '' ) ) )
+					),
+					'opening'         => 0,
+					// Decisions while checking (admins/shop managers): per damaged unit and unexpected item.
+					'decisionOptions' => array_map(
+						function ( $type ) {
+							$options = array();
+
+							foreach ( \Vendidero\Shiptastic\Receiving::get_decision_options( $type ) as $value => $label ) {
+								$options[] = array(
+									'value' => $value,
+									'label' => $label,
+								);
+							}
+
+							return $options;
+						},
+						array(
+							'damaged'    => 'damaged',
+							'unexpected' => 'unexpected',
+						)
+					),
+					// Deep links (&shipment=): rendered open (loading) so that a reload does not show the overview first.
+					'sheet'           => array(
+						'open'       => '' !== self::get_route_param( 'shipment' ),
+						'mode'       => '' !== self::get_route_param( 'shipment' ) ? 'loading' : '',
+						'shipment'   => array(
+							'id'    => absint( self::get_route_param( 'shipment' ) ),
+							'items' => array(),
+							'check' => array( 'issues' => array() ),
+						),
+						'counts'     => new \stdClass(),
+						'create'     => new \stdClass(),
+						'unexpected' => array(),
+						'photos'     => array(),
 					),
 				),
 				'report'            => array(

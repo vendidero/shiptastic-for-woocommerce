@@ -17,6 +17,7 @@ $queue_tabs = array(
 $overview_tab_titles = array(
 	'workflows' => _x( 'Workflows', 'shipments', 'shiptastic-for-woocommerce' ),
 	'queue'     => _x( 'Queue', 'shipments', 'shiptastic-for-woocommerce' ),
+	'receiving' => _x( 'Receiving', 'shipments', 'shiptastic-for-woocommerce' ),
 	'runs'      => _x( 'History', 'shipments-runs', 'shiptastic-for-woocommerce' ),
 	'handovers' => _x( 'Handovers', 'shipments', 'shiptastic-for-woocommerce' ),
 );
@@ -26,6 +27,7 @@ $overview_tabs       = array_intersect_key( $overview_tab_titles, array_flip( \V
 $overview_tab_icons = array(
 	'workflows' => '<path d="M5 4h4v4H5zM15 10h4v4h-4zM5 16h4v4H5zM9 6h3a2 2 0 0 1 2 2v2m1 2h-3a2 2 0 0 0-2 2v4"/>',
 	'queue'     => '<path d="M4 13l2.5-7h11L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 13h5l1 2h4l1-2h5"/>',
+	'receiving' => '<path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8M9 3.5l8 4"/>',
 	'runs'      => '<path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v3h3M12 8v4l3 2"/>',
 	'handovers' => '<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7M7.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM17.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z"/>',
 );
@@ -201,6 +203,10 @@ $overview_tab_icons = array(
 					<span class="stc-pagination-text" data-wp-text="state.queueRangeText"></span>
 					<button type="button" class="stc-button" data-wp-on--click="actions.nextPage" data-wp-bind--disabled="state.isNextPageDisabled" aria-label="<?php echo esc_attr_x( 'Next page', 'shipments', 'shiptastic-for-woocommerce' ); ?>">&rarr;</button>
 				</nav>
+			</div>
+
+			<div class="stc-overview-panel" role="tabpanel" id="stc-panel-receiving" aria-labelledby="stc-tab-receiving" data-wp-bind--hidden="!state.isReceivingTab">
+				<?php echo \Vendidero\Shiptastic\BulkFulfillments\App::render_view( 'receiving' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 			</div>
 
 			<div class="stc-overview-panel" role="tabpanel" id="stc-panel-handovers" aria-labelledby="stc-tab-handovers" data-wp-bind--hidden="!state.isHandoversTab">

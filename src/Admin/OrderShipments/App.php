@@ -553,7 +553,271 @@ class App {
 			'labelUrl'             => $label ? $label->get_download_url() : '',
 			'editUrl'              => $shipment->get_edit_shipment_url(),
 			'slots'                => $slots,
+			'receiving'            => self::get_receiving_data( $shipment ),
 		) + $documents;
+	}
+
+	/**
+	 * Check results of incoming shipments (units per item, note, reason for putting it on hold) and the decision form
+	 * of shipments on hold (units rejected, still expected or not returned per item, the rest is accepted).
+	 *
+	 * @param \Vendidero\Shiptastic\Shipment $shipment
+	 *
+	 * @return array
+	 */
+	/**
+	 * @param array $check Check data (Receiving::get_check_data()).
+	 *
+	 * @return string State of the automatic refund (in progress, failed).
+	 */
+	protected static function get_receiving_refund_text( $check ) {
+		if ( $check['auto_refund'] ) {
+			return _x( 'The refund is processed automatically in the background.', 'shipments', 'shiptastic-for-woocommerce' );
+		} elseif ( $check['refund_error'] ) {
+			/* translators: %s error message */
+			return sprintf( _x( 'The automatic refund failed: %s', 'shipments', 'shiptastic-for-woocommerce' ), $check['refund_error'] );
+		}
+
+		return '';
+	}
+
+	/**
+	 * Issues of a check (damaged/missing units, unexpected items) with their details and the decision per issue.
+	 *
+	 * @param \Vendidero\Shiptastic\Shipment $shipment
+	 * @param array                         $check
+	 *
+	 * @return array
+	 */
+	protected static function with_field_labels( $issue, $name ) {
+		/* translators: %s unit, e.g. Unit 1 of Running Shoe */
+		$issue['ariaDecision'] = sprintf( _x( 'Decision for %s', 'shipments-receiving', 'shiptastic-for-woocommerce' ), $name );
+		/* translators: %s unit, e.g. Unit 1 of Running Shoe */
+		$issue['ariaDeduction'] = sprintf( _x( 'Deduction for %s', 'shipments-receiving', 'shiptastic-for-woocommerce' ), $name );
+
+		return $issue;
+	}
+
+	protected static function get_receiving_issues( $shipment, $check ) {
+		$issues = array();
+
+		foreach ( $check['issues'] as $issue ) {
+			$decision = $issue['decision'];
+
+			// Missing units stay expected by default, damaged units and unexpected items need an explicit decision.
+			if ( '' === $decision && 'missing' === $issue['type'] ) {
+				$decision = \Vendidero\Shiptastic\Receiving::get_default_decision( $issue['type'] );
+			}
+
+			$choices = array();
+
+			foreach ( $issue['options'] as $value => $title ) {
+				$choices[] = array(
+					'value' => $value,
+					'title' => self::to_text( $title ),
+				);
+			}
+
+			$titles = array(
+				'damaged'    => _x( 'Damaged', 'shipments-receiving-issue', 'shiptastic-for-woocommerce' ),
+				'missing'    => _x( 'Missing', 'shipments-receiving-issue', 'shiptastic-for-woocommerce' ),
+				'unexpected' => _x( 'Unexpected', 'shipments-receiving-issue', 'shiptastic-for-woocommerce' ),
+			);
+
+			$other_order = ! empty( $issue['other_order'] ) ? wc_get_order( $issue['other_order'] ) : false;
+
+			$issues[] = array(
+				'label'          => '',
+				// Labels of the fields naming the unit (screen readers), e.g. "Decision for Unit 1 of Running Shoe".
+				'ariaDecision'   => '',
+				'ariaDeduction'  => '',
+				'isIncomplete'   => false,
+				'unitTotal'      => isset( $issue['unit_total_formatted'] ) ? $issue['unit_total_formatted'] : '',
+				'unitTotalValue' => isset( $issue['unit_total'] ) ? (float) $issue['unit_total'] : 0,
+				'key'            => $issue['key'],
+				'type'           => $issue['type'],
+				'typeTitle'      => isset( $titles[ $issue['type'] ] ) ? $titles[ $issue['type'] ] : $issue['type'],
+				'name'           => $issue['quantity'] > 1 ? sprintf( '%1$d × %2$s', $issue['quantity'], self::to_text( $issue['name'] ) ) : self::to_text( $issue['name'] ),
+				'note'           => self::to_text( $issue['note'] ),
+				'photos'         => $issue['photos'],
+				'hasPhotos'      => ! empty( $issue['photos'] ),
+				'choices'        => $choices,
+				'decision'       => $decision,
+				'decisionText'   => isset( $issue['options'][ $issue['decision'] ] ) ? self::to_text( $issue['options'][ $issue['decision'] ] ) : '',
+				'deduction'      => ! empty( $issue['deduction'] ) ? wc_format_localized_price( $issue['deduction'] ) : '',
+				'hasDeduction'   => 'return' === $shipment->get_type() && in_array( $decision, array( 'accept', 'accept_restock' ), true ),
+				'itemId'         => absint( $issue['item_id'] ),
+				// Unexpected items belonging to another order: its number.
+				'otherOrder'     => $other_order ? $other_order->get_order_number() : '',
+				'hasOtherOrder'  => 'other_order' === $decision,
+			);
+		}
+
+		return $issues;
+	}
+
+	protected static function get_receiving_data( $shipment ) {
+		$empty = array(
+			'hasCheck'            => false,
+			'canMarkNotReturned'  => false,
+			'unexpectedIssues'    => array(),
+			'hasUnexpectedIssues' => false,
+			'canDecide'           => false,
+			'isInbound'           => false,
+			'photos'              => array(),
+			'hasPhotos'           => false,
+			'refundText'          => '',
+			'isOnHold'            => false,
+			'isDeciding'          => false,
+			// Shown after saving an incomplete decision (validation on submit).
+			'showDecisionError'   => false,
+			'items'               => array(),
+			'note'                => '',
+			'summary'             => '',
+			'holdTitle'           => '',
+			'resolveNote'         => '',
+		);
+
+		if ( ! $shipment->is_incoming() ) {
+			return $empty;
+		}
+
+		// Still expected (e.g. missing units of a checked return): may be marked as not returned.
+		$empty['canMarkNotReturned'] = \Vendidero\Shiptastic\Receiving::current_user_can_decide() && in_array( $shipment->get_status(), \Vendidero\Shiptastic\Receiving::get_expected_statuses(), true );
+
+		$check         = \Vendidero\Shiptastic\Receiving::get_check_data( $shipment );
+		$parcel_photos = array_values(
+			array_filter(
+				$check['photos'],
+				function ( $photo ) {
+					return empty( $photo['issue'] );
+				}
+			)
+		);
+
+		if ( empty( $check['items'] ) ) {
+			return $empty;
+		}
+
+		$items = array();
+
+		foreach ( $shipment->get_items() as $item ) {
+			$result = isset( $check['items'][ $item->get_id() ] ) ? $check['items'][ $item->get_id() ] : array(
+				'ok'        => 0,
+				'damaged'   => 0,
+				'missing'   => 0,
+				'restocked' => 0,
+			);
+			$parts  = array(
+				/* translators: %d number of units */
+				sprintf( _nx( '%d OK', '%d OK', $result['ok'], 'shipments-receiving', 'shiptastic-for-woocommerce' ), $result['ok'] ),
+			);
+
+			if ( $result['damaged'] > 0 ) {
+				/* translators: %d number of units */
+				$parts[] = sprintf( _nx( '%d damaged', '%d damaged', $result['damaged'], 'shipments-receiving', 'shiptastic-for-woocommerce' ), $result['damaged'] );
+			}
+
+			if ( $result['missing'] > 0 ) {
+				/* translators: %d number of units */
+				$parts[] = sprintf( _nx( '%d missing', '%d missing', $result['missing'], 'shipments-receiving', 'shiptastic-for-woocommerce' ), $result['missing'] );
+			}
+
+			if ( $result['restocked'] > 0 ) {
+				/* translators: %d number of units */
+				$parts[] = sprintf( _nx( '%d restocked', '%d restocked', $result['restocked'], 'shipments-receiving', 'shiptastic-for-woocommerce' ), $result['restocked'] );
+			}
+
+			$items[] = array(
+				'id'          => $item->get_id(),
+				'name'        => self::to_text( $item->get_name() ),
+				'quantity'    => $item->get_quantity(),
+				'resultText'  => implode( ' · ', $parts ),
+				'hasIssue'    => $result['damaged'] > 0 || $result['missing'] > 0,
+				// Decision (on hold): units rejected, still expected or not returned, the rest is accepted. Missing units stay expected by default, nothing is rejected without choosing it.
+				'reject'      => '0',
+				'expected'    => (string) min( $result['missing'], $item->get_quantity() ),
+				'notReturned' => '0',
+				'damaged'     => (int) $result['damaged'],
+				// Issues (units) of this item, decided on beneath it.
+				'issues'      => array(),
+			);
+		}
+
+		$issues            = self::get_receiving_issues( $shipment, $check );
+		$unexpected_issues = array();
+
+		foreach ( $issues as $issue ) {
+			$found = false;
+
+			foreach ( $items as $index => $item ) {
+				if ( $issue['itemId'] === $item['id'] ) {
+					/* translators: %d number of the unit */
+					$issue['label'] = sprintf( _x( 'Unit %d', 'shipments-receiving', 'shiptastic-for-woocommerce' ), count( $items[ $index ]['issues'] ) + 1 );
+					/* translators: 1: unit, e.g. Unit 1 2: item name */
+					$issue                       = self::with_field_labels( $issue, sprintf( _x( '%1$s of %2$s', 'shipments-receiving', 'shiptastic-for-woocommerce' ), $issue['label'], $item['name'] ) );
+					$items[ $index ]['issues'][] = $issue;
+					$found                       = true;
+				}
+			}
+
+			// Issues of items moved to another part (e.g. rejected units) belong to that part, not to the unexpected items.
+			if ( ! $found && ! $issue['itemId'] ) {
+				$unexpected_issues[] = self::with_field_labels( $issue, $issue['name'] );
+			}
+		}
+
+		$summary = array();
+
+		if ( $check['date_checked'] ) {
+			/* translators: 1: date 2: user name */
+			$summary[] = $check['checked_by'] ? sprintf( _x( 'Checked on %1$s by %2$s', 'shipments', 'shiptastic-for-woocommerce' ), $check['date_checked'], $check['checked_by'] ) : $check['date_checked'];
+		}
+
+		$resolution = (string) $shipment->get_meta( '_resolution', true );
+
+		if ( 'rejected' === $resolution ) {
+			$summary[] = _x( 'Decision: items rejected', 'shipments', 'shiptastic-for-woocommerce' );
+		} elseif ( 'not_returned' === $resolution ) {
+			$summary[] = _x( 'Decision: items not returned', 'shipments', 'shiptastic-for-woocommerce' );
+		} elseif ( $shipment->get_meta( '_resolved_by', true ) ) {
+			$summary[] = _x( 'Decision: accepted', 'shipments', 'shiptastic-for-woocommerce' );
+		}
+
+		if ( $resolve_note = (string) $shipment->get_meta( '_resolve_note', true ) ) {
+			/* translators: %s internal note */
+			$summary[] = sprintf( _x( 'Decision note: %s', 'shipments', 'shiptastic-for-woocommerce' ), $resolve_note );
+		}
+
+		if ( $check['received_with'] ) {
+			/* translators: %s accessories, e.g. charger */
+			$summary[] = sprintf( _x( 'Received with: %s', 'shipments', 'shiptastic-for-woocommerce' ), $check['received_with'] );
+		}
+
+		return array(
+			'hasCheck'            => true,
+			'canMarkNotReturned'  => $empty['canMarkNotReturned'],
+			'unexpectedIssues'    => $unexpected_issues,
+			'currencySymbol'      => \Vendidero\Shiptastic\Receiving::get_currency_symbol( $shipment ),
+			'priceFormat'         => \Vendidero\Shiptastic\Receiving::get_price_format( $shipment ),
+			'hasUnexpectedIssues' => ! empty( $unexpected_issues ),
+			'canDecide'           => \Vendidero\Shiptastic\Receiving::current_user_can_decide(),
+			'isInbound'           => 'inbound' === $shipment->get_type(),
+			// Photos of the whole parcel (photos of issues are shown with the issue).
+			'photos'              => $parcel_photos,
+			'hasPhotos'           => ! empty( $parcel_photos ),
+			'refundText'          => self::get_receiving_refund_text( $check ),
+			'isOnHold'            => $shipment->is_on_hold(),
+			'isDeciding'          => false,
+			// Shown after saving an incomplete decision (validation on submit).
+			'showDecisionError'   => false,
+			'items'               => $items,
+			'note'                => $check['note'],
+			'summary'             => implode( ' · ', $summary ),
+			/* translators: %s reason, e.g. Damaged items */
+			'holdTitle'           => $check['hold_title'] ? sprintf( _x( 'On hold: %s', 'shipments', 'shiptastic-for-woocommerce' ), $check['hold_title'] ) : '',
+			'resolveNote'         => '',
+		);
 	}
 
 	/**

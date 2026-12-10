@@ -22,9 +22,17 @@ echo "\n=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=\n\n";
 /* translators: %s: Customer first name */
 echo sprintf( esc_html_x( 'Hi %s,', 'shipments', 'shiptastic-for-woocommerce' ), esc_html( $order->get_billing_first_name() ) ) . "\n\n";
 
-echo esc_html_x( 'We have received the items you sent in. We will keep you updated about the next steps.', 'shipments', 'shiptastic-for-woocommerce' );
+if ( isset( $outcome ) && in_array( $outcome, array( 'rejected', 'not_returned' ), true ) ) {
+	echo esc_html( 'rejected' === $outcome ? _x( 'We received the items you sent in and checked them. Unfortunately, we could not accept the following items. We will contact you about them:', 'shipments', 'shiptastic-for-woocommerce' ) : _x( 'The following items have not arrived:', 'shipments', 'shiptastic-for-woocommerce' ) ) . "\n";
+	echo ! empty( $item_lines ) ? '- ' . esc_html( implode( "\n- ", $item_lines ) ) . "\n\n" : "\n";
+} else {
+	echo esc_html_x( 'We have received the items you sent in. We will keep you updated about the next steps.', 'shipments', 'shiptastic-for-woocommerce' ) . "\n\n";
 
-echo "\n\n";
+	foreach ( ( isset( $decision_lists ) ? $decision_lists : array() ) as $decision_list ) {
+		echo esc_html( $decision_list['title'] ) . "\n";
+		echo '- ' . esc_html( implode( "\n- ", $decision_list['lines'] ) ) . "\n\n";
+	}
+}
 
 /* This hook is documented in templates/emails/customer-inbound-shipment.php */
 do_action( 'woocommerce_shiptastic_email_shipment_details', $shipment, $sent_to_admin, $plain_text, $email );

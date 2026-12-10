@@ -51,6 +51,7 @@ class Bootstrap {
 		$this->container->get( Backorders::class )::init();
 		Warehouse\Orders::init();
 		Inbound::init();
+		Receiving::init();
 		Warehouse\Handoff::init();
 		Warehouse\ShipmentReport::init();
 		Warehouse\Returns::init();

@@ -1328,6 +1328,7 @@ class Ajax {
 			wp_send_json( $response_error );
 		}
 
+		// Checked returns: only units checked as OK and not restocked yet are restocked (see ReturnShipment::create_refund()).
 		$refund = $return->create_refund(
 			array(
 				'restock_items' => $restock_items,

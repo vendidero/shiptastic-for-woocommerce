@@ -207,6 +207,7 @@
 	&[data-status="requested"],
 	&[data-status="not-shipped"],
 	&[data-status="not-received"],
+	&[data-status="on-hold"],
 	&[data-status^="partially-"] {
 		background: #f8dda7;
 		color: #94660c;
@@ -231,6 +232,22 @@
 	&[data-status="rejected"] {
 		background: #eba3a3;
 		color: #761919;
+	}
+
+	// Issues of a check (receiving), same colors as the fulfillment app: damaged red, missing yellow, unexpected blue.
+	&[data-type="damaged"] {
+		background: #eba3a3;
+		color: #761919;
+	}
+
+	&[data-type="missing"] {
+		background: #f8dda7;
+		color: #94660c;
+	}
+
+	&[data-type="unexpected"] {
+		background: #c8d7e1;
+		color: #2e4453;
 	}
 }
 
@@ -352,8 +369,16 @@
 	white-space: nowrap;
 }
 
-.stc-os-item-reason select {
+// Compact reason select: fits the row (28px controls, 4px padding) instead of WordPress' field height.
+.stc-os .stc-os-item-reason select {
 	max-width: 180px;
+	min-height: 28px;
+	height: 28px;
+	padding: 0 24px 0 8px;
+	font-size: 13px;
+	line-height: 26px;
+	background-size: 14px 14px;
+	background-position: right 6px top 55%;
 }
 
 // Stepper buttons (steppers, + of the pool): icons (SVG) centered, no font metrics involved.
@@ -1453,3 +1478,283 @@ span.stc-os-slot:not([hidden]) {
 	}
 }
 
+
+// Receiving: check results and the decision on shipments on hold.
+.stc-os-receiving-results {
+	margin: 0 0 8px;
+
+	li {
+		margin: 0 0 4px;
+	}
+
+	small {
+		color: #757575;
+	}
+
+	.has-issue small {
+		color: #b32d2e;
+	}
+}
+
+// Decision actions: part of the check section, not a card of their own.
+.stc-os-decision {
+	margin-top: 8px;
+}
+
+.stc-os-decision-table {
+	width: 100%;
+	border-collapse: collapse;
+
+	th,
+	td {
+		padding: 4px 8px 4px 0;
+		text-align: left;
+		vertical-align: middle;
+	}
+
+	.stc-os-quantity {
+		width: 64px;
+	}
+}
+
+.stc-os-decision-note {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin: 8px 0;
+
+	textarea {
+		width: 100%;
+	}
+}
+
+.stc-os-decision-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 12px;
+	align-items: center;
+}
+
+.stc-os-decision-table {
+	th small {
+		display: block;
+		color: #757575;
+		font-weight: 400;
+	}
+
+	.stc-os-decision-accept {
+		font-weight: 600;
+
+		&.is-invalid {
+			color: #b32d2e;
+		}
+	}
+}
+
+.stc-os-receiving-photos {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 0 0 8px;
+
+	img {
+		display: block;
+		width: 64px;
+		height: 64px;
+		border-radius: 2px;
+		object-fit: cover;
+	}
+}
+
+// Issues (units) beneath their item: compact rows of the same layout (details, decision, detail of the decision).
+.stc-os-issues {
+	margin: 4px 0 8px;
+	padding: 0;
+}
+
+.stc-os-issue {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 200px 110px;
+	gap: 8px;
+	align-items: center;
+	margin: 0;
+	padding: 6px 0 6px 10px;
+	border-left: 3px solid #d63638;
+
+	&[data-type="missing"] {
+		border-left-color: #dba617;
+	}
+
+	&[data-type="unexpected"] {
+		border-left-color: #72aee6;
+	}
+
+	& + .stc-os-issue {
+		border-top: 1px solid #f0f0f0;
+	}
+
+	.stc-os-pill {
+		margin-right: 4px;
+	}
+}
+
+.stc-os-issue-main {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 8px;
+	align-items: center;
+	min-width: 0;
+}
+
+.stc-os-issue-note {
+	color: #50575e;
+}
+
+.stc-os-issue-photos {
+	display: inline-flex;
+	gap: 4px;
+
+	img {
+		display: block;
+		width: 32px;
+		height: 32px;
+		border-radius: 2px;
+		object-fit: cover;
+	}
+}
+
+.stc-os-issue-decision-text {
+	grid-column: 2 / 4;
+	color: #50575e;
+}
+
+.stc-os-issue-select,
+.stc-os-issue-input {
+	width: 100%;
+	min-width: 0;
+}
+
+.stc-os-issue-input.is-unused {
+	visibility: hidden;
+}
+
+// Saved without a decision (validation on submit).
+.stc-os-issue.is-incomplete {
+	.stc-os-issue-select,
+	.stc-os-issue-input:not([hidden]) {
+		border-color: #d63638;
+		box-shadow: 0 0 0 1px #d63638;
+	}
+}
+
+// Label of the deduction field, visible on small screens only (no column titles there).
+.stc-os-issue-field-label {
+	display: none;
+	color: #50575e;
+	font-size: 12px;
+}
+
+.stc-os-unexpected {
+	margin: 8px 0;
+
+	.stc-os-unexpected-title {
+		display: block;
+		margin-bottom: 4px;
+		font-weight: 600;
+	}
+}
+
+.stc-os-receiving-results > li > .stc-os-issues {
+	margin-left: 0;
+}
+
+.stc-os-not-returned {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+
+@media (max-width: 782px) {
+	.stc-os-issue {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+
+		.stc-os-issue-main {
+			grid-column: 1 / 3;
+		}
+
+		.stc-os-issue-decision-text {
+			grid-column: 1 / 3;
+		}
+	}
+}
+
+// Cancel/abort links are red throughout the shipments box.
+.stc-os .button-link.stc-os-cancel-link {
+	color: #b32d2e;
+
+	&:hover,
+	&:focus {
+		color: #8a2424;
+	}
+}
+
+
+
+// Receiving: hold notice with the decide button, amounts of units, price field with the currency.
+.stc-os-receiving-head {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	margin-bottom: 8px;
+
+	.stc-os-notice {
+		flex: 1;
+		margin: 0;
+	}
+}
+
+.stc-os-issue-amount {
+	color: #50575e;
+	font-variant-numeric: tabular-nums;
+}
+
+.stc-os-issue-money {
+	display: flex;
+	gap: 4px;
+	align-items: center;
+
+	&.is-unused {
+		visibility: hidden;
+	}
+
+	.stc-os-issue-input {
+		flex: 1;
+	}
+}
+
+.stc-os-issue-currency {
+	color: #50575e;
+}
+
+// Column titles of the issue rows (deciding).
+.stc-os-issue.stc-os-issue-columns {
+	padding-top: 0;
+	padding-bottom: 4px;
+	border-left-color: transparent;
+	color: #757575;
+	font-size: 11px;
+	font-weight: 500;
+	text-transform: uppercase;
+}
+
+@media (max-width: 782px) {
+	// Rows wrap on small screens: the column titles are hidden, the deduction field carries its own label.
+	.stc-os-issue.stc-os-issue-columns {
+		display: none;
+	}
+
+	.stc-os-issue-field-label {
+		display: inline;
+	}
+}

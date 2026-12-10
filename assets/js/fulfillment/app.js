@@ -34,6 +34,7 @@ import './checklist.js';
 import './shipments.js';
 import './report.js';
 import './handovers.js';
+import './receiving.js';
 import './order.js';
 import './settings.js';
 import { actionSheet } from './dialog.js';
@@ -279,6 +280,10 @@ const { state, actions, callbacks } = store( NAMESPACE, {
                 return 'handover';
             }
 
+            if ( state.receiving && state.receiving.sheet && state.receiving.sheet.open ) {
+                return 'receiving';
+            }
+
             if ( state.settingsSheet && state.settingsSheet.open ) {
                 return 'settings';
             }
@@ -334,6 +339,9 @@ const { state, actions, callbacks } = store( NAMESPACE, {
         get isHandoversTab() {
             return 'handovers' === state.overviewTab;
         },
+        get isReceivingTab() {
+            return 'receiving' === state.overviewTab;
+        },
         get isRunsTab() {
             return 'runs' === state.overviewTab;
         },
@@ -353,6 +361,9 @@ const { state, actions, callbacks } = store( NAMESPACE, {
                 count = state.counts.pending || 0;
             } else if ( 'handovers' === tab ) {
                 count = ( state.handovers.items || [] ).filter( ( handover ) => 'open' === handover.status ).length;
+            } else if ( 'receiving' === tab ) {
+                // Parcels waiting to be checked.
+                count = ( ( state.receiving.lists || {} ).arrived || [] ).length;
             }
 
             return count > 0 ? String( count ) : '';
@@ -1763,6 +1774,8 @@ const { state, actions, callbacks } = store( NAMESPACE, {
 
             if ( 'handovers' === tab ) {
                 actions.handovers.load();
+            } else if ( 'receiving' === tab ) {
+                actions.receiving.load();
             } else if ( 'runs' === tab ) {
                 actions.report.loadRuns();
             } else if ( 'queue' === tab && state.online ) {
@@ -1792,6 +1805,8 @@ const { state, actions, callbacks } = store( NAMESPACE, {
                 actions.workflowEditor.close();
             } else if ( 'handover' === sheet ) {
                 actions.handovers.closeSheet();
+            } else if ( 'receiving' === sheet ) {
+                actions.receiving.closeSheet();
             } else if ( 'settings' === sheet ) {
                 actions.settings.close();
             }
@@ -2151,6 +2166,7 @@ const { state, actions, callbacks } = store( NAMESPACE, {
 
             actions.report.loadRuns();
             actions.handovers.load();
+            actions.receiving.load();
             yield actions.loadQueue();
         },
         *heartbeat() {
@@ -2340,6 +2356,7 @@ const { state, actions, callbacks } = store( NAMESPACE, {
 
             actions.report.loadRuns();
             actions.handovers.load();
+            actions.receiving.load();
 
             /*
              * Download links (run files, manifests) carry nonces which expire after 12-24 hours: the lists holding them
@@ -2376,9 +2393,9 @@ const { state, actions, callbacks } = store( NAMESPACE, {
                 return;
             }
 
-            // Deep links: runs (incl. order/step), workflow editor. A run left without ending it (e.g. the browser
-            // was closed) is continued via its workflow ("Continue") or its URL.
-            if ( route.run || route.workflow ) {
+            // Deep links: runs (incl. order/step), workflow editor, incoming shipments (receiving). A run left without
+            // ending it (e.g. the browser was closed) is continued via its workflow ("Continue") or its URL.
+            if ( route.run || route.workflow || route.shipment ) {
                 yield actions.applyRoute();
             } else {
                 yield actions.loadQueue();

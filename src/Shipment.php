@@ -524,6 +524,16 @@ abstract class Shipment extends WC_Data {
 	}
 
 	/**
+	 * Whether the shop put the shipment on hold after receiving it, e.g. damaged or missing items need a decision.
+	 * On hold shipments are not treated as delivered (no refunds until a decision was made).
+	 *
+	 * @return bool
+	 */
+	public function is_on_hold() {
+		return 'on-hold' === $this->get_status();
+	}
+
+	/**
 	 * Whether the shipment was delivered (e.g. by the carrier's status update) but not yet checked by the shop.
 	 *
 	 * @return bool
@@ -1148,8 +1158,8 @@ abstract class Shipment extends WC_Data {
 			}
 		}
 
-		// Shipments checked by the shop keep their status (carriers report delivered/in transit only).
-		if ( $this->is_checked() ) {
+		// Shipments checked (or put on hold) by the shop keep their status (carriers report delivered/in transit only).
+		if ( $this->is_checked() || $this->is_on_hold() ) {
 			Package::log( sprintf( 'Not updating #%s status as it was already checked (%s)', $this->get_id(), $status->get_status() ), 'info', 'tracking' );
 		} elseif ( $status->is_delivered() ) {
 			$this->set_status( 'delivered' );
@@ -2521,9 +2531,13 @@ abstract class Shipment extends WC_Data {
 	public function set_status( $new_status, $manual_update = false ) {
 		$old_status = $this->get_status();
 
-		// Outgoing shipments are not checked by the shop.
-		if ( 'checked' === $new_status && ! $this->supports_check() ) {
-			$new_status = 'delivered';
+		// Outgoing shipments are not checked (or put on hold) by the shop.
+		if ( ! $this->supports_check() ) {
+			if ( 'checked' === $new_status ) {
+				$new_status = 'delivered';
+			} elseif ( 'on-hold' === $new_status ) {
+				$new_status = $old_status;
+			}
 		}
 
 		$new_status = apply_filters( "{$this->get_general_hook_prefix()}valid_status_slug", $new_status, $old_status, $this );
@@ -3348,14 +3362,49 @@ abstract class Shipment extends WC_Data {
 		}
 
 		/**
-		 * Shipments checked without being delivered before (e.g. parcels handed over in person) pass the delivered
-		 * status so that hooks of delivered shipments (e.g. emails, extensions) run once for each delivered shipment.
+		 * Shipments checked (or put on hold) without being delivered before (e.g. parcels handed over in person) pass the
+		 * delivered status so that hooks of delivered shipments (e.g. emails, extensions) run once for each delivered shipment.
 		 */
-		if ( 'checked' === $status_transition['to'] && ! empty( $status_transition['from'] ) && ! in_array( $status_transition['from'], array( 'delivered', 'checked' ), true ) ) {
+		$passes_delivered = in_array( $status_transition['to'], array( 'checked', 'on-hold' ), true ) && ! empty( $status_transition['from'] ) && ! in_array( $status_transition['from'], array( 'delivered', 'checked', 'on-hold' ), true );
+
+		// Once only, e.g. not again for a shipment kept expected after being on hold and checked later.
+		if ( $passes_delivered && ! $this->get_meta( '_delivered_hooks_fired', true ) ) {
+			$this->mark_delivered_hooks_fired();
 			$this->fire_status_transition( array_merge( $status_transition, array( 'to' => 'delivered' ) ) );
 			$this->fire_status_transition( array_merge( $status_transition, array( 'from' => 'delivered' ) ) );
 		} else {
+			if ( 'delivered' === $status_transition['to'] && $this->is_incoming() ) {
+				$this->mark_delivered_hooks_fired();
+			}
+
 			$this->fire_status_transition( $status_transition );
+		}
+	}
+
+	/**
+	 * Saves meta data only, e.g. while handling status transitions. Clears the cached shipment (and order) afterwards.
+	 */
+	public function save_meta_data() {
+		parent::save_meta_data();
+
+		if ( $this->get_id() ) {
+			if ( $cache = \Vendidero\Shiptastic\Caches\Helper::get_cache_object( 'shipments' ) ) {
+				$cache->remove( $this->get_id() );
+			}
+
+			if ( $cache = \Vendidero\Shiptastic\Caches\Helper::get_cache_object( 'shipment-orders' ) ) {
+				$cache->remove( $this->get_order_id() );
+			}
+		}
+	}
+
+	/**
+	 * Incoming shipments: the hooks of delivered shipments ran (see status_transition()).
+	 */
+	protected function mark_delivered_hooks_fired() {
+		if ( $this->get_id() && ! $this->get_meta( '_delivered_hooks_fired', true ) ) {
+			$this->update_meta_data( '_delivered_hooks_fired', 'yes' );
+			$this->save_meta_data();
 		}
 	}
 
@@ -4136,6 +4185,9 @@ abstract class Shipment extends WC_Data {
 	public function delete( $force_delete = false ) {
 		$this->set_status( 'deleted' );
 		$this->delete_label( $force_delete );
+
+		// Photos taken while checking the shipment (receiving) are stored as files.
+		Receiving::delete_photo_files( $this );
 
 		return parent::delete( $force_delete );
 	}

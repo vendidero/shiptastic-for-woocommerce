@@ -3,6 +3,7 @@
  *
  * - overview:                     ?page=wc-shiptastic-fulfillment (tab other than workflows: &tab={queue|handovers|runs})
  * - workflow editor:              &workflow={id|new}
+ * - incoming shipment (receiving): &tab=receiving&shipment={id}
  * - run (interactive run or report screen): &run={id}
  * - order + step within a run:    &run={id}&item={queue id}&step={step key, e.g. pack:123}
  *
@@ -14,7 +15,7 @@ import { store } from '@wordpress/interactivity';
 import * as hooks from './hooks.js';
 
 const NAMESPACE = 'shiptastic/fulfillment';
-const PARAMS = [ 'run', 'item', 'step', 'workflow', 'tab' ];
+const PARAMS = [ 'run', 'item', 'step', 'workflow', 'tab', 'shipment' ];
 const DEFAULT_TAB = 'workflows';
 
 /**
@@ -52,14 +53,18 @@ function buildUrl( route ) {
  * @return {string}
  */
 function screenKey( route ) {
-    return route.run ? 'run:' + route.run : 'workflow:' + route.workflow;
+    if ( route.run ) {
+        return 'run:' + route.run;
+    }
+
+    return route.shipment ? 'shipment:' + route.shipment : 'workflow:' + route.workflow;
 }
 
 /**
  * @return {Object|null} The route of the current state, null while it is in transition (e.g. a run starting).
  */
 function routeFromState() {
-    const empty = { run: '', item: '', step: '', workflow: '', tab: '' };
+    const empty = { run: '', item: '', step: '', workflow: '', tab: '', shipment: '' };
 
     if ( 'run' === state.screen ) {
         // E.g. fixing an order a run of an extension failed on: the URL refers to that run.
@@ -81,7 +86,15 @@ function routeFromState() {
 
     const editor = state.workflowEditor;
 
-    return { ...empty, workflow: editor.open ? String( editor.form.id || 'new' ) : '', tab: DEFAULT_TAB !== state.overviewTab ? state.overviewTab : '' };
+    // An incoming shipment opened within receiving (check, decision).
+    const receiving = state.receiving && state.receiving.sheet && state.receiving.sheet.open && state.receiving.sheet.shipment ? state.receiving.sheet.shipment.id : 0;
+
+    return {
+        ...empty,
+        workflow: editor.open ? String( editor.form.id || 'new' ) : '',
+        tab: DEFAULT_TAB !== state.overviewTab ? state.overviewTab : '',
+        shipment: receiving ? String( receiving ) : '',
+    };
 }
 
 /**
@@ -158,6 +171,24 @@ const { state, actions } = store( NAMESPACE, {
                 } else if ( state.workflowEditor.open ) {
                     // Unsaved changes: stay within the editor (restore its history entry).
                     if ( ! ( yield actions.workflowEditor.close() ) ) {
+                        window.history.pushState( null, '', buildUrl( routeFromState() ) );
+                    }
+                }
+
+                // Receiving: the incoming shipment of the URL (deep link, back/forward).
+                if ( route.shipment && state.receiving ) {
+                    const id = parseInt( route.shipment, 10 );
+                    const sheet = state.receiving.sheet;
+
+                    // Rendered open (loading) for deep links: loaded here.
+                    if ( ! sheet.open || 'loading' === sheet.mode || ! sheet.shipment || sheet.shipment.id !== id ) {
+                        yield actions.receiving.openShipment( { id } );
+                    }
+                } else if ( state.receiving && state.receiving.sheet.open ) {
+                    yield actions.receiving.closeSheet();
+
+                    // Counted items not discarded: stay within the sheet (restore its history entry).
+                    if ( state.receiving.sheet.open ) {
                         window.history.pushState( null, '', buildUrl( routeFromState() ) );
                     }
                 }

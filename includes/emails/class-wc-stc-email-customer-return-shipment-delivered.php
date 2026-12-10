@@ -110,7 +110,18 @@ if ( ! class_exists( 'WC_STC_Email_Customer_Return_Shipment_Delivered', false ) 
 
 			if ( $this->shipment = wc_stc_get_shipment( $shipment_id ) ) {
 				if ( 'return' !== $this->shipment->get_type() ) {
+					$this->restore_locale();
 					return;
+				}
+
+				// Checked right away within receiving (e.g. handed over in person): the "return checked" email follows instead.
+				if ( $this->shipment->is_checked() && ( $mailer = WC()->mailer() ) ) {
+					$emails = $mailer->get_emails();
+
+					if ( isset( $emails['WC_STC_Email_Customer_Return_Shipment_Checked'] ) && $emails['WC_STC_Email_Customer_Return_Shipment_Checked']->is_enabled() && WC_STC_Email_Customer_Return_Shipment_Checked::is_receiving_outcome( $this->shipment ) ) {
+						$this->restore_locale();
+						return;
+					}
 				}
 
 				$this->placeholders['{shipment_number}'] = $this->shipment->get_shipment_number();

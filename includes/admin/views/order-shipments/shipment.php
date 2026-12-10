@@ -25,11 +25,13 @@ defined( 'ABSPATH' ) || exit;
 			<div class="stc-field-row">
 				<label class="stc-field">
 					<span class="stc-label"><?php echo esc_html_x( 'Status', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
-					<select class="stc-input" data-field="status" data-wp-on--change="actions.setField">
+					<?php /* On hold: the status follows the decision (Decide), changing it would skip the decision. */ ?>
+					<select class="stc-input" data-field="status" data-wp-on--change="actions.setField" data-wp-bind--disabled="context.shipment.receiving.isOnHold" data-wp-bind--aria-describedby="state.statusLockedHintId">
 						<template data-wp-each--option="context.shipment.statuses" data-wp-each-key="context.option.value">
 							<option data-wp-bind--value="context.option.value" data-wp-bind--selected="context.option.selected" data-wp-text="context.option.title"></option>
 						</template>
 					</select>
+					<span class="description" data-wp-bind--id="state.statusLockedHintId" data-wp-bind--hidden="!context.shipment.receiving.isOnHold"><?php echo esc_html_x( 'Changes with the decision (Check).', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
 				</label>
 
 				<label class="stc-field" data-wp-bind--hidden="!context.shipment.hasShippingMethods">
@@ -154,7 +156,76 @@ defined( 'ABSPATH' ) || exit;
 				</select>
 				<input type="number" class="stc-os-quantity" min="1" step="1" data-wp-bind--value="context.shipment.addItemQuantity" data-wp-on--input="actions.setAddItemQuantity" aria-label="<?php echo esc_attr_x( 'Quantity', 'shipments', 'shiptastic-for-woocommerce' ); ?>" />
 				<button type="button" class="button button-primary" data-wp-on--click="actions.addItem" data-wp-bind--disabled="state.isBusy" data-wp-class--is-loading="state.isLoading.addItem"><?php echo esc_html_x( 'Add', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
-				<button type="button" class="button-link stc-os-has-icon" data-wp-on--click="actions.toggleAddItem"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+				<button type="button" class="button-link stc-os-has-icon stc-os-cancel-link" data-wp-on--click="actions.toggleAddItem"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+			</div>
+		</section>
+
+		<?php /* Receiving: still expected (e.g. missing units of a checked return), may be marked as not returned. */ ?>
+		<p class="stc-os-not-returned" data-wp-bind--hidden="!context.shipment.receiving.canMarkNotReturned">
+			<span class="description"><?php echo esc_html_x( 'Still expected. In case the customer keeps the items:', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
+			<button type="button" class="button" data-wp-on--click="actions.markNotReturned" data-wp-bind--hidden="context.shipment.receiving.isConfirmingNotReturned" data-wp-bind--disabled="state.isBusy"><?php echo esc_html_x( 'Mark as not returned', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+			<span data-wp-bind--hidden="!context.shipment.receiving.isConfirmingNotReturned">
+				<button type="button" class="button-link stc-os-cancel-link" data-wp-on--click="actions.cancelNotReturned"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+				<button type="button" class="button stc-os-delete-confirm" data-wp-on--click="actions.markNotReturned" data-wp-bind--disabled="state.isBusy"><?php echo esc_html_x( 'Yes, not returned (no refund)', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+			</span>
+		</p>
+
+		<?php /* Receiving: check results of incoming shipments and the decision on shipments on hold. */ ?>
+		<section class="stc-os-section stc-os-section-receiving" data-wp-bind--hidden="!context.shipment.receiving.hasCheck">
+			<h4 class="stc-section-title"><?php echo esc_html_x( 'Check', 'shipments-receiving', 'shiptastic-for-woocommerce' ); ?></h4>
+			<div class="stc-os-receiving-head" data-wp-bind--hidden="!context.shipment.receiving.isOnHold">
+				<p class="stc-os-notice" data-type="warning"><span data-wp-text="context.shipment.receiving.holdTitle"></span></p>
+				<button type="button" class="button" data-wp-on--click="actions.toggleDecision" data-wp-bind--hidden="!state.canStartDecision" data-wp-bind--disabled="state.isBusy"><?php echo esc_html_x( 'Decide', 'shipments-receiving', 'shiptastic-for-woocommerce' ); ?></button>
+			</div>
+			<p class="description" data-wp-bind--hidden="!context.shipment.receiving.isDeciding"><?php echo esc_html_x( 'Decide per unit. A deduction (incl. tax) is subtracted from the refund of an accepted unit, its note is shown to the customer as the reason.', 'shipments', 'shiptastic-for-woocommerce' ); ?></p>
+			<?php /* Column titles of the issue rows while deciding (same columns as .stc-os-issue). */ ?>
+			<div class="stc-os-issue stc-os-issue-columns" aria-hidden="true" data-wp-bind--hidden="!context.shipment.receiving.isDeciding">
+				<span><?php echo esc_html_x( 'Unit', 'shipments-receiving-column', 'shiptastic-for-woocommerce' ); ?></span>
+				<span><?php echo esc_html_x( 'Decision', 'shipments-receiving-column', 'shiptastic-for-woocommerce' ); ?></span>
+				<span><?php echo esc_html_x( 'Deduction', 'shipments-receiving-column', 'shiptastic-for-woocommerce' ); ?></span>
+			</div>
+			<?php /* Items with their check results, the issues (units) of an item and their decisions beneath it. */ ?>
+			<ul class="stc-os-receiving-results">
+				<template data-wp-each--result="context.shipment.receiving.items" data-wp-each-key="context.result.id">
+					<li data-wp-class--has-issue="context.result.hasIssue">
+						<span data-wp-text="context.result.name"></span> <small data-wp-text="context.result.resultText"></small>
+						<ul class="stc-os-issues" data-wp-bind--hidden="!context.result.issues.length">
+							<template data-wp-each--issue="context.result.issues" data-wp-each-key="context.issue.key">
+								<?php require __DIR__ . '/receiving-issue.php'; ?>
+							</template>
+						</ul>
+					</li>
+				</template>
+			</ul>
+			<div class="stc-os-unexpected" data-wp-bind--hidden="!context.shipment.receiving.hasUnexpectedIssues">
+				<span class="stc-os-unexpected-title"><?php echo esc_html_x( 'Not part of the return', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
+				<ul class="stc-os-issues">
+					<template data-wp-each--issue="context.shipment.receiving.unexpectedIssues" data-wp-each-key="context.issue.key">
+								<?php require __DIR__ . '/receiving-issue.php'; ?>
+					</template>
+				</ul>
+			</div>
+			<p class="description" data-wp-bind--hidden="!context.shipment.receiving.summary" data-wp-text="context.shipment.receiving.summary"></p>
+			<p class="description" data-wp-bind--hidden="!context.shipment.receiving.note" data-wp-text="context.shipment.receiving.note"></p>
+			<ul class="stc-os-receiving-photos" data-wp-bind--hidden="!context.shipment.receiving.hasPhotos">
+				<template data-wp-each--photo="context.shipment.receiving.photos" data-wp-each-key="context.photo.key">
+					<li><a target="_blank" data-wp-bind--href="context.photo.url" data-wp-bind--title="context.photo.date"><img alt="<?php echo esc_attr_x( 'Photo of the check', 'shipments', 'shiptastic-for-woocommerce' ); ?>" loading="lazy" data-wp-bind--src="context.photo.url" /></a></li>
+				</template>
+			</ul>
+			<p class="stc-os-notice" data-type="warning" data-wp-bind--hidden="!context.shipment.receiving.refundText" data-wp-text="context.shipment.receiving.refundText"></p>
+			<p class="description" data-wp-bind--hidden="!state.isDecisionForbidden"><?php echo esc_html_x( 'Shop managers decide on shipments on hold.', 'shipments', 'shiptastic-for-woocommerce' ); ?></p>
+
+			<div class="stc-os-decision" data-wp-bind--hidden="!context.shipment.receiving.isDeciding">
+				<label class="stc-os-decision-note">
+					<span><?php echo esc_html_x( 'Note (internal)', 'shipments', 'shiptastic-for-woocommerce' ); ?></span>
+					<textarea rows="2" data-wp-bind--value="context.shipment.receiving.resolveNote" data-wp-on--input="actions.setDecisionNote"></textarea>
+				</label>
+				<p class="stc-os-notice" data-type="error" role="alert" data-wp-bind--hidden="!state.showDecisionError"><?php echo esc_html_x( 'Please decide on every damaged unit and unexpected item (incl. the number of the other order) or accept all.', 'shipments', 'shiptastic-for-woocommerce' ); ?></p>
+				<div class="stc-os-decision-actions">
+					<button type="button" class="button-link stc-os-cancel-link" data-wp-on--click="actions.toggleDecision"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+					<button type="button" class="button" data-wp-on--click="actions.acceptAll" data-wp-bind--disabled="state.isBusy"><?php echo esc_html_x( 'Accept all and lift the hold', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+					<button type="button" class="button button-primary" data-wp-on--click="actions.resolve" data-wp-bind--disabled="state.isBusy" data-wp-class--is-loading="state.isLoading.resolve"><?php echo esc_html_x( 'Save decision', 'shipments-receiving', 'shiptastic-for-woocommerce' ); ?></button>
+				</div>
 			</div>
 		</section>
 
@@ -176,7 +247,7 @@ defined( 'ABSPATH' ) || exit;
 					</span>
 					<span class="stc-os-confirm" data-wp-bind--hidden="!context.shipment.label.isConfirmingDelete">
 						<button type="button" class="button button-small stc-os-delete-confirm" data-wp-on--click="actions.deleteLabel" data-wp-bind--disabled="state.isBusy"><?php echo esc_html_x( 'Delete', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
-						<button type="button" class="button-link" data-wp-on--click="actions.confirmDeleteLabel"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+						<button type="button" class="button-link stc-os-cancel-link" data-wp-on--click="actions.confirmDeleteLabel"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
 					</span>
 				</div>
 
@@ -196,7 +267,7 @@ defined( 'ABSPATH' ) || exit;
 						</span>
 						<span class="stc-os-confirm" data-wp-bind--hidden="!context.attachment.isConfirmingDelete">
 							<button type="button" class="button button-small stc-os-delete-confirm" data-wp-on--click="actions.deleteAttachment" data-wp-bind--disabled="state.isBusy"><?php echo esc_html_x( 'Delete', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
-							<button type="button" class="button-link" data-wp-on--click="actions.confirmDeleteAttachment"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+							<button type="button" class="button-link stc-os-cancel-link" data-wp-on--click="actions.confirmDeleteAttachment"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
 						</span>
 					</div>
 				</template>
@@ -211,7 +282,7 @@ defined( 'ABSPATH' ) || exit;
 				<span class="stc-os-confirm" data-wp-bind--hidden="!context.shipment.isConfirmingDelete">
 					<?php echo esc_html_x( 'Do you really want to delete the shipment?', 'shipments', 'shiptastic-for-woocommerce' ); ?>
 					<button type="button" class="button button-small stc-os-delete-confirm" data-wp-on--click="actions.deleteShipment" data-wp-bind--disabled="state.isBusy"><?php echo esc_html_x( 'Delete', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
-					<button type="button" class="button-link" data-wp-on--click="actions.confirmDelete"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+					<button type="button" class="button-link stc-os-cancel-link" data-wp-on--click="actions.confirmDelete"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
 				</span>
 			</span>
 		</footer>

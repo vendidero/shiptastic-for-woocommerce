@@ -475,6 +475,29 @@ class InboundShipments extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCas
 		$this->assertEmpty( $this->get_mails( 'send in your items' ) );
 	}
 
+	public function test_receiving_split_adds_inbound_shipment_once() {
+		$repair = $this->create_product( 'send_back', true );
+		$order  = $this->create_order( array( array( $repair, 2 ) ) );
+		$os     = $this->get_order_shipment( $order );
+
+		$inbound = $os->create_inbound_shipment();
+		$item    = current( $inbound->get_items() );
+		$result  = \Vendidero\Shiptastic\Receiving::check( $inbound, array( 'items' => array( $item->get_id() => array( 'ok' => 1 ) ) ) );
+
+		$this->assertGreaterThan( 0, $result['split'] );
+
+		$ids = array_map(
+			function ( $shipment ) {
+				return $shipment->get_id();
+			},
+			$os->get_inbound_shipments()
+		);
+
+		$this->assertSame( array_values( array_unique( $ids ) ), array_values( $ids ) );
+		$this->assertCount( 2, $ids );
+		$this->assertSame( 'partially-received', $os->get_current_inbound_status() );
+	}
+
 	public function test_order_shipping_provider_ignores_inbound() {
 		$repair = $this->create_product( 'send_back', true );
 		$order  = $this->create_order( array( array( $repair, 1 ) ) );

@@ -109,7 +109,7 @@ class ReturnShipment extends Shipment {
 	}
 
 	public function needs_refund() {
-		if ( $this->has_status( 'delivered' ) && ! $this->get_refund_order() ) {
+		if ( $this->has_status( 'delivered' ) && ! $this->get_refund_order() && ! $this->is_refund_waived() ) {
 			return true;
 		}
 
@@ -117,144 +117,447 @@ class ReturnShipment extends Shipment {
 	}
 
 	/**
+	 * Whether the shop decided not to refund the return (e.g. nothing left to refund after return costs/deductions).
+	 *
+	 * @return bool
+	 */
+	public function is_refund_waived() {
+		return '' !== (string) $this->get_meta( '_refund_waived', true );
+	}
+
+	/**
+	 * @param string $note
+	 */
+	public function set_refund_waived( $note = '' ) {
+		if ( false === $note ) {
+			$this->delete_meta_data( '_refund_waived' );
+		} else {
+			$this->update_meta_data( '_refund_waived', '' === $note ? 'yes' : wp_strip_all_tags( $note ) );
+		}
+	}
+
+	/**
+	 * Refund amounts of the return's items: per item quantity (default: the item's quantity) and an optional deduction
+	 * (gross amount, e.g. for damages), split into net and taxes by the item's tax ratio. The last units of an order item
+	 * refund what is left of the line (no rounding drift).
+	 *
+	 * @param array $items shipment item id => array( 'quantity' => int, 'deduction' => float ) (default: all items)
+	 *
+	 * @return array|\WP_Error lines (order item id => qty, refund_total, refund_tax, deduction), items_total, return_costs, total
+	 */
+	public function get_refund_preview( $items = array() ) {
+		$order = $this->get_order();
+
+		if ( ! $order ) {
+			return new \WP_Error( 'refund_order_error', _x( 'There was an error creating a refund for this return.', 'shipments', 'shiptastic-for-woocommerce' ) );
+		}
+
+		$order_taxes       = $order->get_taxes();
+		$lines             = array();
+		$stored_deductions = Receiving::get_item_deductions( $this );
+		$items_total       = 0.0;
+		$precision         = wc_get_rounding_precision();
+
+		foreach ( $this->get_items() as $item ) {
+			$order_item = $order->get_item( $item->get_order_item_id() );
+
+			if ( ! $order_item ) {
+				continue;
+			}
+
+			$quantity = $item->get_quantity();
+			// Deductions decided on (accepted damaged units), see Receiving::resolve_issues().
+			$deduction = empty( $items ) && isset( $stored_deductions[ $item->get_id() ] ) ? (float) $stored_deductions[ $item->get_id() ] : 0.0;
+
+			if ( ! empty( $items ) ) {
+				if ( ! isset( $items[ $item->get_id() ] ) ) {
+					continue;
+				}
+
+				$args      = is_array( $items[ $item->get_id() ] ) ? $items[ $item->get_id() ] : array( 'quantity' => $items[ $item->get_id() ] );
+				$quantity  = min( $quantity, absint( isset( $args['quantity'] ) ? $args['quantity'] : $quantity ) );
+				$deduction = max( 0.0, (float) wc_format_decimal( isset( $args['deduction'] ) ? $args['deduction'] : 0 ) );
+			}
+
+			$quantity_left = $order_item->get_quantity() - absint( $order->get_qty_refunded_for_item( $order_item->get_id() ) );
+			$quantity      = min( $quantity, max( 0, $quantity_left ) );
+
+			if ( $quantity <= 0 ) {
+				continue;
+			}
+
+			$is_rest    = $quantity === $quantity_left;
+			$line_total = (float) $order_item->get_total();
+			$tax_data   = $order_item->get_taxes();
+
+			if ( $is_rest ) {
+				$net = $line_total - (float) $order->get_total_refunded_for_item( $order_item->get_id() );
+			} else {
+				$net = (float) $order->get_item_total( $order_item, false, false ) * $quantity;
+			}
+
+			$net   = NumberUtil::round( max( 0.0, $net ), $precision );
+			$taxes = array();
+
+			foreach ( $order_taxes as $tax_item ) {
+				$rate_id = $tax_item->get_rate_id();
+
+				if ( ! isset( $tax_data['total'][ $rate_id ] ) || '' === $tax_data['total'][ $rate_id ] ) {
+					continue;
+				}
+
+				if ( $is_rest ) {
+					$tax = (float) $tax_data['total'][ $rate_id ] - (float) $order->get_tax_refunded_for_item( $order_item->get_id(), $rate_id );
+				} else {
+					$tax = (float) $tax_data['total'][ $rate_id ] / $order_item->get_quantity() * $quantity;
+				}
+
+				$taxes[ $rate_id ] = NumberUtil::round( max( 0.0, $tax ), $precision );
+			}
+
+			$gross     = $net + array_sum( $taxes );
+			$deduction = min( $deduction, $gross );
+
+			// Deductions are gross amounts: reduce net and taxes by the same ratio.
+			if ( $deduction > 0 && $gross > 0 ) {
+				$ratio = ( $gross - $deduction ) / $gross;
+				$net   = NumberUtil::round( $net * $ratio, $precision );
+
+				foreach ( $taxes as $rate_id => $tax ) {
+					$taxes[ $rate_id ] = NumberUtil::round( $tax * $ratio, $precision );
+				}
+			}
+
+			$lines[ $order_item->get_id() ] = array(
+				'qty'          => $quantity,
+				'refund_total' => $net,
+				'refund_tax'   => $taxes,
+				'deduction'    => $deduction,
+				'name'         => $item->get_name(),
+				'item_id'      => $item->get_id(),
+			);
+
+			$items_total += $net + array_sum( $taxes );
+		}
+
+		$return_costs = (float) $this->get_return_costs();
+		$total        = (float) wc_format_decimal( $items_total - $return_costs, wc_get_price_decimals() );
+		$total        = min( $total, (float) $order->get_remaining_refund_amount() );
+
+		return array(
+			'lines'        => $lines,
+			'items_total'  => (float) wc_format_decimal( $items_total, wc_get_price_decimals() ),
+			'return_costs' => $return_costs,
+			'total'        => $total,
+		);
+	}
+
+	/**
+	 * Creates a refund for the return, linked to it (`_shiptastic_return_id`). Supports per item quantities and
+	 * deductions (`items`, see get_refund_preview()) and a request key (`request_key`) making retries safe: an existing
+	 * refund created with the same key is returned instead of a second one.
+	 *
+	 * @param array $refund_args WooCommerce refund args plus `items` and `request_key`.
+	 *
 	 * @return \WC_Order_Refund|\WP_Error
 	 */
 	public function create_refund( $refund_args = array() ) {
+		$request_key = isset( $refund_args['request_key'] ) ? sanitize_key( $refund_args['request_key'] ) : '';
+		$items       = isset( $refund_args['items'] ) ? (array) $refund_args['items'] : array();
+
+		unset( $refund_args['request_key'], $refund_args['items'] );
+
+		if ( $request_key && ( $existing = $this->get_refund_by_request_key( $request_key ) ) ) {
+			if ( (int) $this->get_refund_order_id() !== (int) $existing->get_id() ) {
+				$this->set_refund_order_id( $existing->get_id() );
+				$this->save();
+			}
+
+			return $existing;
+		}
+
 		if ( $this->get_refund_order() ) {
 			return new \WP_Error( 'refund_order_exists', _x( 'This return is already linked to a refund.', 'shipments', 'shiptastic-for-woocommerce' ) );
 		}
 
-		$items    = $this->get_items();
-		$item_map = array();
+		if ( $this->is_on_hold() ) {
+			return new \WP_Error( 'refund_on_hold', _x( 'This return is on hold. Please decide on it before refunding.', 'shipments', 'shiptastic-for-woocommerce' ) );
+		}
 
-		if ( $order = $this->get_order() ) {
-			$shipment_order = $this->get_order_shipment();
-			$order_taxes    = $order->get_taxes();
-			$refund_total   = 0.0;
-			$return_costs   = $this->get_return_costs();
+		if ( ! $this->has_status( 'delivered' ) || $this->is_refund_waived() ) {
+			return new \WP_Error( 'refund_not_due', _x( 'This return does not need a refund (not arrived yet, rejected or refund waived).', 'shipments', 'shiptastic-for-woocommerce' ) );
+		}
 
-			foreach ( $items as $item ) {
-				if ( $order_item = $order->get_item( $item->get_order_item_id() ) ) {
-					$item_total = (float) $order->get_item_total( $order_item, false, false );
-					$line_total = NumberUtil::round( $item_total * $item->get_quantity(), wc_get_rounding_precision() );
-					$tax_data   = $order_item->get_taxes();
-					$line_taxes = array();
+		$order = $this->get_order();
 
-					$refund_total += $line_total;
+		if ( ! $order ) {
+			return new \WP_Error( 'refund_order_error', _x( 'There was an error creating a refund for this return.', 'shipments', 'shiptastic-for-woocommerce' ) );
+		}
 
-					foreach ( $order_taxes as $tax_id => $tax_item ) {
-						$tax_item_id = $tax_item->get_rate_id();
+		$preview = $this->get_refund_preview( $items );
 
-						if ( isset( $tax_data['total'][ $tax_item_id ] ) ) {
-							$item_total_tax = (float) $tax_data['total'][ $tax_item_id ] / $order_item->get_quantity();
-							$line_total_tax = NumberUtil::round( $item_total_tax * $item->get_quantity(), wc_get_rounding_precision() );
+		if ( is_wp_error( $preview ) ) {
+			return $preview;
+		}
 
-							$line_taxes[ $tax_item_id ] = $line_total_tax;
+		if ( $preview['total'] <= 0 || empty( $preview['lines'] ) ) {
+			return new \WP_Error( 'refund_order_empty', _x( 'There is nothing left to refund for this return.', 'shipments', 'shiptastic-for-woocommerce' ) );
+		}
 
-							$refund_total += $line_total_tax;
-						}
-					}
+		// One refund at a time per return (e.g. retries of the fulfillment app).
+		$lock = "woocommerce_shiptastic_refund_lock_{$this->get_id()}";
 
-					$item_map[ $item->get_order_item_id() ] = array(
-						'qty'          => $item->get_quantity(),
-						'refund_total' => $line_total,
-						'refund_tax'   => $line_taxes,
-					);
-				}
+		if ( ! add_option( $lock, time(), '', false ) ) {
+			// Locks of requests which died (e.g. timeouts) expire, after the longest gateway request possible.
+			if ( (int) get_option( $lock ) > time() - 10 * MINUTE_IN_SECONDS ) {
+				return new \WP_Error( 'refund_in_progress', _x( 'A refund for this return is already in progress.', 'shipments', 'shiptastic-for-woocommerce' ) );
 			}
 
-			$refund_total = $refund_total - $return_costs;
-			$refund_total = wc_format_decimal( $refund_total, wc_get_price_decimals() );
+			update_option( $lock, time(), false );
+		}
 
-			if ( $refund_total > 0 ) {
-				$refund_reason = sprintf( _x( 'Refund to your return #%1$s.', 'shipments', 'shiptastic-for-woocommerce' ), $this->get_shipment_number() );
+		// Another request may have refunded the return while waiting for the lock.
+		$fresh = wc_stc_get_shipment( $this->get_id() );
 
-				$refund_args = wp_parse_args(
-					$refund_args,
-					array(
-						'reason'         => apply_filters( "{$this->get_general_hook_prefix()}refund_reason", $refund_reason, $this ),
-						'refund_payment' => false,
-						'restock_items'  => true,
-					)
-				);
+		if ( ( $fresh && $fresh->get_refund_order_id() && $fresh->get_refund_order() ) || ( $request_key && $this->get_refund_by_request_key( $request_key ) ) || $this->get_own_refund() ) {
+			delete_option( $lock );
 
-				$refund_args = array_replace_recursive(
-					$refund_args,
-					array(
-						'amount'     => $refund_total,
-						'order_id'   => $this->get_order_id(),
-						'line_items' => $item_map,
-					)
-				);
+			return new \WP_Error( 'refund_order_exists', _x( 'This return is already linked to a refund.', 'shipments', 'shiptastic-for-woocommerce' ) );
+		}
 
-				if ( $payment_gateway = wc_get_payment_gateway_by_order( $order ) ) {
-					if ( $payment_gateway->can_refund_order( $order ) ) {
-						$refund_args['refund_payment'] = true;
-					}
-				}
+		$shipment_order = $this->get_order_shipment();
+		$return_costs   = $preview['return_costs'];
+		$return_id      = $this->get_id();
+		$refund_reason  = sprintf( _x( 'Refund to your return #%1$s.', 'shipments', 'shiptastic-for-woocommerce' ), $this->get_shipment_number() );
 
-				try {
-					if ( $return_costs > 0 ) {
-						add_action(
-							'woocommerce_create_refund',
-							function ( $refund, $args ) use ( $return_costs, $shipment_order ) {
-								if ( $args['order_id'] === $shipment_order->get_id() ) {
-									$refund_costs_tax_rates  = $shipment_order->get_return_costs_tax_rates();
-									$refund_costs_incl_taxes = $shipment_order->return_costs_include_taxes();
+		// Deductions decided on (stored ones, see Receiving::resolve_issues()) with their reason.
+		if ( empty( $items ) && ( $deductions = Receiving::get_deduction_lines( $this ) ) ) {
+			/* translators: %s list of deductions */
+			$refund_reason .= ' ' . sprintf( _x( 'Deductions: %s.', 'shipments', 'shiptastic-for-woocommerce' ), implode( '; ', $deductions ) );
+		}
+		$line_items = array();
 
-									$refund_fee = new \WC_Order_Item_Fee();
-									$refund_fee->set_name( _x( 'Return costs', 'shipments', 'shiptastic-for-woocommerce' ) );
-									$refund_fee->update_meta_data( '_is_refund_return_costs_fee', 'yes' );
+		foreach ( $preview['lines'] as $order_item_id => $line ) {
+			$line_items[ $order_item_id ] = array(
+				'qty'          => $line['qty'],
+				'refund_total' => $line['refund_total'],
+				'refund_tax'   => $line['refund_tax'],
+			);
+		}
 
-									if ( ! empty( $refund_costs_tax_rates ) ) {
-										$taxes     = \WC_Tax::calc_tax( $return_costs, $refund_costs_tax_rates, $refund_costs_incl_taxes );
-										$tax_total = array_sum( $taxes );
+		$refund_args = wp_parse_args(
+			$refund_args,
+			array(
+				'reason'         => apply_filters( "{$this->get_general_hook_prefix()}refund_reason", $refund_reason, $this ),
+				'refund_payment' => null,
+				'restock_items'  => true,
+			)
+		);
 
-										if ( $refund_costs_incl_taxes ) {
-											$return_costs = NumberUtil::round( $return_costs - $tax_total, wc_get_rounding_precision() );
-										}
+		/*
+		 * Restocking is done by the return (restock_items()): units restocked when checking are not restocked twice,
+		 * only units checked as OK are restocked.
+		 */
+		$restock                      = (bool) $refund_args['restock_items'];
+		$refund_args['restock_items'] = false;
 
-										$refund_fee->set_tax_class( array_values( $refund_costs_tax_rates )[0]['tax_class'] );
-										$refund_fee->set_tax_status( 'taxable' );
-										$refund_fee->set_taxes( array( 'total' => $taxes ) );
-									}
+		$refund_args = array_replace(
+			$refund_args,
+			array(
+				'amount'     => $preview['total'],
+				'order_id'   => $this->get_order_id(),
+				'line_items' => $line_items,
+			)
+		);
 
-									$refund_fee->set_total( $return_costs );
+		if ( null === $refund_args['refund_payment'] ) {
+			$refund_args['refund_payment'] = false;
 
-									do_action( "{$this->get_general_hook_prefix()}before_create_refund_fee", $refund_fee, $refund, $shipment_order->get_order(), $this );
-
-									$refund->add_item( $refund_fee );
-
-									do_action( "{$this->get_general_hook_prefix()}after_create_refund_fee", $refund, $shipment_order->get_order(), $this );
-
-									$refund->update_taxes();
-									$refund->calculate_totals( false );
-								}
-							},
-							9999,
-							2
-						);
-					}
-
-					$refund = wc_create_refund( apply_filters( "{$this->get_general_hook_prefix()}refund_args", $refund_args, $this ) );
-
-					remove_all_actions( 'woocommerce_create_refund', 9999 );
-
-					if ( is_wp_error( $refund ) ) {
-						return $refund;
-					}
-
-					$this->set_refund_order_id( $refund->get_id() );
-					$this->save();
-
-					return $refund;
-				} catch ( \Exception $e ) {
-					return new \WP_Error( $e->getCode(), $e->getMessage() );
+			if ( $payment_gateway = wc_get_payment_gateway_by_order( $order ) ) {
+				if ( $payment_gateway->can_refund_order( $order ) ) {
+					$refund_args['refund_payment'] = true;
 				}
 			}
 		}
 
-		return new \WP_Error( 'refund_order_error', _x( 'There was an error creating a refund for this return.', 'shipments', 'shiptastic-for-woocommerce' ) );
+		$on_create_refund = function ( $refund, $args ) use ( $return_costs, $shipment_order, $return_id, $request_key ) {
+			if ( (int) $args['order_id'] !== (int) $shipment_order->get_id() ) {
+				return;
+			}
+
+			// Belongs to this return only (see Order::sync_returns_with_refunds()).
+			$refund->update_meta_data( '_shiptastic_return_id', $return_id );
+
+			if ( $request_key ) {
+				$refund->update_meta_data( '_stc_refund_request_key', $request_key );
+			}
+
+			if ( $return_costs > 0 ) {
+				$refund_costs_tax_rates  = $shipment_order->get_return_costs_tax_rates();
+				$refund_costs_incl_taxes = $shipment_order->return_costs_include_taxes();
+
+				$refund_fee = new \WC_Order_Item_Fee();
+				$refund_fee->set_name( _x( 'Return costs', 'shipments', 'shiptastic-for-woocommerce' ) );
+				$refund_fee->update_meta_data( '_is_refund_return_costs_fee', 'yes' );
+
+				if ( ! empty( $refund_costs_tax_rates ) ) {
+					$taxes     = \WC_Tax::calc_tax( $return_costs, $refund_costs_tax_rates, $refund_costs_incl_taxes );
+					$tax_total = array_sum( $taxes );
+
+					if ( $refund_costs_incl_taxes ) {
+						$return_costs = NumberUtil::round( $return_costs - $tax_total, wc_get_rounding_precision() );
+					}
+
+					$refund_fee->set_tax_class( array_values( $refund_costs_tax_rates )[0]['tax_class'] );
+					$refund_fee->set_tax_status( 'taxable' );
+					$refund_fee->set_taxes( array( 'total' => $taxes ) );
+				}
+
+				$refund_fee->set_total( $return_costs );
+
+				do_action( "{$this->get_general_hook_prefix()}before_create_refund_fee", $refund_fee, $refund, $shipment_order->get_order(), $this );
+
+				$refund->add_item( $refund_fee );
+
+				do_action( "{$this->get_general_hook_prefix()}after_create_refund_fee", $refund, $shipment_order->get_order(), $this );
+
+				$refund->update_taxes();
+				$refund->calculate_totals( false );
+			}
+		};
+
+		add_action( 'woocommerce_create_refund', $on_create_refund, 9999, 2 );
+
+		try {
+			$refund = wc_create_refund( apply_filters( "{$this->get_general_hook_prefix()}refund_args", $refund_args, $this ) );
+		} catch ( \Exception $e ) {
+			$refund = new \WP_Error( $e->getCode(), $e->getMessage() );
+		}
+
+		remove_action( 'woocommerce_create_refund', $on_create_refund, 9999 );
+
+		if ( is_wp_error( $refund ) ) {
+			delete_option( $lock );
+
+			return $refund;
+		}
+
+		$this->set_refund_order_id( $refund->get_id() );
+		$this->save();
+
+		// Released once the refund is linked: requests waiting for the lock see it.
+		delete_option( $lock );
+
+		// Units restocked before (when checking) are covered by this refund now.
+		Receiving::consume_restocked_units( $this->get_order_id(), wp_list_pluck( $preview['lines'], 'qty' ) );
+
+		if ( $restock ) {
+			$check      = Receiving::get_check_data( $this );
+			$quantities = array();
+
+			foreach ( $preview['lines'] as $line ) {
+				$quantities[ $line['item_id'] ] = isset( $check['items'][ $line['item_id'] ] ) ? min( $line['qty'], $check['items'][ $line['item_id'] ]['ok'] ) : $line['qty'];
+			}
+
+			$this->restock_items( $quantities, false );
+		}
+
+		return $refund;
+	}
+
+	/**
+	 * A refund of the order created for this return (`_shiptastic_return_id`, saved before the payment gateway is
+	 * requested), even if not linked to the return yet, e.g. while the gateway request of another request is pending.
+	 *
+	 * @return \WC_Order_Refund|false
+	 */
+	protected function get_own_refund() {
+		if ( $order = wc_get_order( $this->get_order_id() ) ) {
+			foreach ( $order->get_refunds() as $refund ) {
+				if ( (int) $refund->get_meta( '_shiptastic_return_id', true ) === $this->get_id() ) {
+					return $refund;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * @param string $request_key
+	 *
+	 * @return \WC_Order_Refund|false
+	 */
+	protected function get_refund_by_request_key( $request_key ) {
+		if ( $order = wc_get_order( $this->get_order_id() ) ) {
+			foreach ( $order->get_refunds() as $refund ) {
+				// Keys belong to the return they were used for.
+				if ( $request_key === $refund->get_meta( '_stc_refund_request_key', true ) && (int) $refund->get_meta( '_shiptastic_return_id', true ) === $this->get_id() ) {
+					return $refund;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Restocks units of the return (e.g. the ones checked as OK). Quantities are capped by the units of the order item
+	 * which reduced stock and the ones of the return item not yet restocked (`_restocked_qty`), safe to retry.
+	 *
+	 * @param array $quantities shipment item id => quantity
+	 * @param bool  $before_refund Whether the units are restocked before being refunded (e.g. when checking): a refund
+	 *                             of WooCommerce restocking items does not restock these units again.
+	 *
+	 * @return array restocked (shipment item id => quantity), skipped (shipment item id => reason: not_managed, not_reduced, restocked)
+	 */
+	public function restock_items( $quantities, $before_refund = true ) {
+		$result = array(
+			'restocked' => array(),
+			'skipped'   => array(),
+		);
+
+		$order = wc_get_order( $this->get_order_id() );
+
+		if ( ! $order ) {
+			return $result;
+		}
+
+		foreach ( $quantities as $item_id => $quantity ) {
+			$item     = $this->get_item( $item_id );
+			$quantity = absint( $quantity );
+
+			if ( ! $item || $quantity <= 0 ) {
+				continue;
+			}
+
+			$order_item = $order->get_item( $item->get_order_item_id() );
+			$product    = $order_item ? $order_item->get_product() : false;
+			$restocked  = absint( $item->get_meta( '_restocked_qty', true ) );
+			$reduced    = $order_item ? absint( $order_item->get_meta( '_reduced_stock', true ) ) : 0;
+
+			if ( ! $product || ! $product->managing_stock() ) {
+				$result['skipped'][ $item_id ] = 'not_managed';
+				continue;
+			}
+
+			$quantity = min( $quantity, $item->get_quantity() - $restocked, $reduced );
+
+			if ( $quantity <= 0 ) {
+				$result['skipped'][ $item_id ] = $reduced <= 0 ? 'not_reduced' : 'restocked';
+				continue;
+			}
+
+			Receiving::restock_order_item( $order, $order_item, $quantity, $before_refund );
+
+			$item->update_meta_data( '_restocked_qty', $restocked + $quantity );
+			$item->save();
+
+			// WooCommerce adds a note to the order (stock increased).
+			$result['restocked'][ $item_id ] = $quantity;
+		}
+
+		return $result;
 	}
 
 	public function confirm_customer_request() {

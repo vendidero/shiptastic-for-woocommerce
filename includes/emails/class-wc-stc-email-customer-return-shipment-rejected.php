@@ -109,6 +109,13 @@ if ( ! class_exists( 'WC_STC_Email_Customer_Return_Shipment_Rejected', false ) )
 
 			if ( $this->shipment = wc_stc_get_shipment( $shipment_id ) ) {
 				if ( 'return' !== $this->shipment->get_type() ) {
+					$this->restore_locale();
+					return;
+				}
+
+				// Rejected within receiving (decided on, not returned, split parts): the "return checked" email informs.
+				if ( $this->shipment->get_meta( '_resolution', true ) || $this->shipment->get_meta( '_split_from', true ) ) {
+					$this->restore_locale();
 					return;
 				}
 

@@ -600,8 +600,15 @@ class ShipmentQuery extends WC_Object_Query {
 
 		// Date queries are allowed for the user_registered field.
 		if ( ! empty( $this->args['date_query'] ) && is_array( $this->args['date_query'] ) ) {
-			$date_query         = new WP_Date_Query( $this->args['date_query'], 'shipment_date_created' );
+			$valid_columns = function ( $columns ) {
+				return array_merge( $columns, array( 'shipment_date_created', 'shipment_date_created_gmt' ) );
+			};
+
+			// WP_Date_Query falls back to post_date for columns it does not know.
+			add_filter( 'date_query_valid_columns', $valid_columns );
+			$date_query         = new WP_Date_Query( $this->args['date_query'], "$wpdb->stc_shipments.shipment_date_created" );
 			$this->query_where .= $date_query->get_sql();
+			remove_filter( 'date_query_valid_columns', $valid_columns );
 		}
 	}
 

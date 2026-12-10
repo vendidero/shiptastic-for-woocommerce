@@ -646,6 +646,73 @@ let backgroundRequests = 0;
  *
  * @return {Promise<Object|null>} The response data, null in case of errors (shown as notice).
  */
+/**
+ * Receiving: sends the decisions per issue of a shipment on hold (the context is read before, not after a yield).
+ *
+ * @param {Object} shipment
+ */
+/**
+ * Amounts in the shop's price format (see Receiving::get_price_format()).
+ *
+ * @param {string|number} value E.g. "20,50" (decimal comma).
+ * @param {Object}        format  decimals, decimal, thousand, format (%1$s symbol, %2$s amount), symbol
+ * @return {number}
+ */
+const parsePrice = ( value, format ) => {
+    let text = String( value || '' ).trim();
+
+    if ( format && format.thousand && format.thousand !== format.decimal ) {
+        text = text.split( format.thousand ).join( '' );
+    }
+
+    const number = parseFloat( text.replace( ( format && format.decimal ) || '.', '.' ) );
+
+    return isNaN( number ) ? 0 : number;
+};
+
+/**
+ * @param {number} amount
+ * @param {Object} format
+ * @return {string} E.g. 60,00 €
+ */
+const formatPrice = ( amount, format ) => {
+    const decimals = format ? parseInt( format.decimals, 10 ) : 2;
+    const parts = Math.abs( amount ).toFixed( decimals ).split( '.' );
+
+    parts[ 0 ] = parts[ 0 ].replace( /\B(?=(\d{3})+(?!\d))/g, ( format && format.thousand ) || '' );
+
+    const number = ( amount < 0 ? '-' : '' ) + parts.join( ( format && format.decimal ) || '.' );
+
+    // WooCommerce's price format: %1$s currency symbol, %2$s amount (e.g. "%2$s %1$s").
+    return ( ( format && format.format ) || '%1$s%2$s' ).replace( '%1$s', ( format && format.symbol ) || '' ).replace( '%2$s', number );
+};
+
+/**
+ * Receiving: issues of a shipment (beneath its items and the unexpected items).
+ *
+ * @param {Object} shipment
+ * @return {Object[]}
+ */
+const receivingIssues = ( shipment ) => [ ...shipment.receiving.items.flatMap( ( item ) => item.issues || [] ), ...( shipment.receiving.unexpectedIssues || [] ) ];
+
+const isIssueDecided = ( issue ) => !! issue.decision && ( 'other_order' !== issue.decision || !! issue.otherOrder );
+
+function* resolveDecisions( shipment ) {
+    const decisions = {};
+
+    receivingIssues( shipment ).forEach( ( issue ) => {
+        decisions[ issue.key ] = { decision: issue.decision, deduction: issue.deduction || 0, other_order: issue.otherOrder || '' };
+    } );
+
+    state.busyAction = `resolve-${ shipment.id }`;
+
+    try {
+        yield request( `shipments/${ shipment.id }/resolve`, 'POST', { decisions, note: shipment.receiving.resolveNote } );
+    } finally {
+        state.busyAction = '';
+    }
+}
+
 const request = ( path, method = 'POST', data = {}, options = {} ) => {
     const background = !! options.background;
 
@@ -1055,6 +1122,56 @@ const { state } = store( NAMESPACE, {
             return state.hasItemsLeft || state.drafts.length > 0;
         },
         // Loading state of the button clicked (spinner), see the actions setting busyAction.
+        // Receiving: the refundable amount of the unit, updated with the deduction (e.g. 80,00 € → 60,00 €).
+        get issueAmountText() {
+            const { shipment, issue } = getContext();
+
+            if ( ! issue.unitTotalValue ) {
+                return issue.unitTotal || '';
+            }
+
+            const deduction = issue.hasDeduction ? parsePrice( issue.deduction, shipment.receiving.priceFormat ) : 0;
+
+            if ( deduction <= 0 ) {
+                return issue.unitTotal;
+            }
+
+            return issue.unitTotal + ' → ' + formatPrice( Math.max( 0, issue.unitTotalValue - deduction ), shipment.receiving.priceFormat );
+        },
+        // Receiving: decisions per issue (unit).
+        get isIssueChoiceSelected() {
+            return getContext().choice.value === getContext().issue.decision;
+        },
+        get isDecisionComplete() {
+            return receivingIssues( getContext().shipment ).every( isIssueDecided );
+        },
+        get statusLockedHintId() {
+            const { shipment } = getContext();
+
+            return shipment.receiving.isOnHold ? `stc-os-status-locked-${ shipment.id }` : null;
+        },
+        // Validation on submit: shown once an incomplete decision was saved, until it is complete.
+        get showDecisionError() {
+            const { shipment } = getContext();
+
+            return !! shipment.receiving.showDecisionError && ! state.isDecisionComplete;
+        },
+        get isIssueIncomplete() {
+            const { shipment, issue } = getContext();
+
+            return !! shipment.receiving.showDecisionError && shipment.receiving.isDeciding && ! isIssueDecided( issue );
+        },
+        get isDecisionForbidden() {
+            const { shipment } = getContext();
+
+            return shipment.receiving.isOnHold && ! shipment.receiving.canDecide;
+        },
+        // Receiving: shipments on hold are decided on (accept, reject, still expected, not returned).
+        get canStartDecision() {
+            const { shipment } = getContext();
+
+            return shipment.receiving.isOnHold && shipment.receiving.canDecide && ! shipment.receiving.isDeciding;
+        },
         isLoading: {
             get draft() {
                 return 'draft' === state.busyAction;
@@ -1070,6 +1187,9 @@ const { state } = store( NAMESPACE, {
             },
             get shipNow() {
                 return 'shipNow' === state.busyAction;
+            },
+            get resolve() {
+                return `resolve-${ getContext().shipment.id }` === state.busyAction;
             },
             get save() {
                 return 'save' === state.busyAction;
@@ -1351,6 +1471,77 @@ const { state } = store( NAMESPACE, {
             yield request( 'inbound/ship-now', 'POST' );
 
             state.busyAction = '';
+        },
+        // Receiving: decision on an incoming shipment on hold.
+        toggleDecision() {
+            const { shipment } = getContext();
+
+            shipment.receiving.isDeciding = ! shipment.receiving.isDeciding;
+            shipment.receiving.showDecisionError = false;
+        },
+        setIssueDecision( event ) {
+            const { issue } = getContext();
+
+            issue.decision = event.target.value;
+            issue.hasDeduction = ! getContext().shipment.receiving.isInbound && [ 'accept', 'accept_restock' ].includes( issue.decision );
+            issue.hasOtherOrder = 'other_order' === issue.decision;
+        },
+        // Receiving: still expected items the customer keeps (confirmed by a second click).
+        *markNotReturned( event ) {
+            const { shipment } = getContext();
+
+            if ( ! shipment.receiving.isConfirmingNotReturned ) {
+                shipment.receiving.isConfirmingNotReturned = true;
+                return;
+            }
+
+            // The confirm button replaces the button clicked: the second click of a double click never confirms.
+            if ( event && event.detail > 1 ) {
+                return;
+            }
+
+            state.busyAction = `notReturned-${ shipment.id }`;
+
+            try {
+                yield request( `shipments/${ shipment.id }/not-returned`, 'POST' );
+            } finally {
+                state.busyAction = '';
+            }
+        },
+        cancelNotReturned() {
+            getContext().shipment.receiving.isConfirmingNotReturned = false;
+        },
+        setIssueOtherOrder( event ) {
+            getContext().issue.otherOrder = event.target.value;
+        },
+        setIssueDeduction( event ) {
+            getContext().issue.deduction = event.target.value;
+        },
+        setDecisionNote( event ) {
+            getContext().shipment.receiving.resolveNote = event.target.value;
+        },
+        // Lifts the hold: issues without a decision are accepted (damaged units refunded, not restocked).
+        *acceptAll() {
+            const { shipment } = getContext();
+            const defaults = { damaged: 'accept', missing: 'expected', unexpected: 'keep' };
+
+            receivingIssues( shipment ).forEach( ( issue ) => {
+                if ( ! issue.decision ) {
+                    issue.decision = defaults[ issue.type ];
+                }
+            } );
+
+            yield* resolveDecisions( shipment );
+        },
+        *resolve() {
+            const { shipment } = getContext();
+
+            if ( ! receivingIssues( shipment ).every( isIssueDecided ) ) {
+                shipment.receiving.showDecisionError = true;
+                return;
+            }
+
+            yield* resolveDecisions( shipment );
         },
         toggleAddInbound() {
             state.isAddingInbound = ! state.isAddingInbound;

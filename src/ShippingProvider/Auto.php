@@ -1246,7 +1246,7 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 			),
 		);
 
-		$shipment_statuses = array_diff_key( wc_stc_get_shipment_statuses(), array_fill_keys( array( 'draft', 'delivered', 'checked', 'returned', 'requested' ), '' ) );
+		$shipment_statuses = array_diff_key( wc_stc_get_shipment_statuses(), array_fill_keys( array( 'draft', 'delivered', 'checked', 'on-hold', 'returned', 'requested' ), '' ) );
 
 		$settings = array_merge(
 			$settings,

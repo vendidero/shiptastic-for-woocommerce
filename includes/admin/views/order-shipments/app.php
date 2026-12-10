@@ -82,7 +82,7 @@ defined( 'ABSPATH' ) || exit;
 			</label>
 			<div class="stc-os-inline-actions">
 				<button type="button" class="button button-primary" data-wp-on--click="actions.createInbound" data-wp-bind--disabled="state.isBusy" data-wp-class--is-loading="state.isLoading.createInbound"><?php echo esc_html_x( 'Add', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
-				<button type="button" class="button-link" data-wp-on--click="actions.toggleAddInbound"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+				<button type="button" class="button-link stc-os-cancel-link" data-wp-on--click="actions.toggleAddInbound"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
 			</div>
 		</div>
 
@@ -186,7 +186,7 @@ defined( 'ABSPATH' ) || exit;
 		</ul>
 		<div class="stc-os-inline-actions">
 			<button type="button" class="button button-primary" data-wp-on--click="actions.createReturn" data-wp-bind--disabled="state.isBusy" data-wp-class--is-loading="state.isLoading.createReturn"><?php echo esc_html_x( 'Add', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
-			<button type="button" class="button-link" data-wp-on--click="actions.toggleAddReturn"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
+			<button type="button" class="button-link stc-os-cancel-link" data-wp-on--click="actions.toggleAddReturn"><?php echo esc_html_x( 'Cancel', 'shipments', 'shiptastic-for-woocommerce' ); ?></button>
 		</div>
 	</section>
 

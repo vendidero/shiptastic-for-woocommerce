@@ -153,6 +153,50 @@ class OrderShipmentsController extends \WC_REST_Controller {
 
 		register_rest_route(
 			$this->namespace,
+			$base . '/shipments/(?P<shipment_id>[\d]+)/not-returned',
+			array(
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'not_returned' ),
+					'permission_callback' => array( $this, 'can_edit' ),
+					'args'                => $changes,
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace,
+			$base . '/shipments/(?P<shipment_id>[\d]+)/resolve',
+			array(
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'resolve' ),
+					'permission_callback' => array( $this, 'can_edit' ),
+					'args'                => array_merge(
+						$changes,
+						array(
+							'items'     => array(
+								'description' => _x( 'Units per shipment item id rejected, still expected or not returned (reject, expected, not_returned).', 'shipments', 'shiptastic-for-woocommerce' ),
+								'type'        => 'object',
+								'default'     => array(),
+							),
+							'note'      => array(
+								'type'    => 'string',
+								'default' => '',
+							),
+							'decisions' => array(
+								'description' => _x( 'Decisions per issue key (decision, deduction, note).', 'shipments', 'shiptastic-for-woocommerce' ),
+								'type'        => 'object',
+								'default'     => array(),
+							),
+						)
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace,
 			$base . '/shipments/(?P<shipment_id>[\d]+)',
 			array(
 				array(
@@ -531,6 +575,116 @@ class OrderShipmentsController extends \WC_REST_Controller {
 
 				if ( wc_string_to_bool( $request['received'] ) ) {
 					$shipment->update_status( 'checked' );
+				}
+
+				return array();
+			}
+		);
+	}
+
+	/**
+	 * Decision on an incoming shipment on hold (receiving): accepted, rejected, still expected or not returned units.
+	 *
+	 * @param WP_REST_Request $request
+	 *
+	 * @return \WP_REST_Response|WP_Error
+	 */
+	public function resolve( $request ) {
+		return $this->run(
+			$request,
+			function ( $order_shipment ) use ( $request ) {
+				$shipment = $this->get_request_shipment( $order_shipment, $request );
+
+				if ( is_wp_error( $shipment ) ) {
+					return $shipment;
+				}
+
+				if ( ! \Vendidero\Shiptastic\Receiving::current_user_can_decide() ) {
+					return new WP_Error( 'woocommerce_rest_cannot_decide', _x( 'Sorry, you cannot decide on shipments on hold.', 'shipments', 'shiptastic-for-woocommerce' ), array( 'status' => rest_authorization_required_code() ) );
+				}
+
+				// Decisions per issue (unit), see Receiving::resolve_issues().
+				if ( ! empty( $request['decisions'] ) ) {
+					$result = \Vendidero\Shiptastic\Receiving::resolve_issues( $shipment, (array) $request['decisions'], sanitize_textarea_field( (string) $request['note'] ) );
+				} else {
+					$result = null;
+				}
+
+				$decisions = array();
+
+				foreach ( (array) $request['items'] as $item_id => $data ) {
+					$data                            = (array) $data;
+					$decisions[ absint( $item_id ) ] = array(
+						'reject'       => absint( isset( $data['reject'] ) ? $data['reject'] : 0 ),
+						'expected'     => absint( isset( $data['expected'] ) ? $data['expected'] : 0 ),
+						'not_returned' => absint( isset( $data['not_returned'] ) ? $data['not_returned'] : 0 ),
+					);
+				}
+
+				if ( null === $result ) {
+					$result = \Vendidero\Shiptastic\Receiving::resolve( $shipment, $decisions, sanitize_textarea_field( (string) $request['note'] ) );
+				}
+
+				if ( is_wp_error( $result ) ) {
+					$result->add_data( array( 'status' => 400 ) );
+
+					return $result;
+				}
+
+				// What the decision created, e.g. "Return #124 rejected, return #125 still expected".
+				$parts = array();
+
+				foreach ( array( 'rejected', 'expected' ) as $key ) {
+					if ( ! empty( $result[ $key ] ) && ( $new = wc_stc_get_shipment( $result[ $key ] ) ) ) {
+						/* translators: %s shipment number */
+						$parts[] = sprintf( 'rejected' === $key ? _x( '#%s rejected', 'shipments', 'shiptastic-for-woocommerce' ) : _x( '#%s still expected', 'shipments', 'shiptastic-for-woocommerce' ), $new->get_shipment_number() );
+					}
+				}
+
+				/* translators: 1: shipment number 2: status, e.g. Checked */
+				$message = sprintf( _x( 'Decision saved: #%1$s is %2$s.', 'shipments', 'shiptastic-for-woocommerce' ), $shipment->get_shipment_number(), wc_stc_get_shipment_status_name( $result['status'], $shipment->get_type() ) );
+
+				if ( ! empty( $parts ) ) {
+					$message .= ' ' . implode( ', ', $parts ) . '.';
+				}
+
+				return array(
+					array(
+						'type'    => 'success',
+						'message' => $message,
+					),
+				);
+			}
+		);
+	}
+
+	/**
+	 * Marks a still expected incoming shipment as not returned (receiving).
+	 *
+	 * @param WP_REST_Request $request
+	 *
+	 * @return \WP_REST_Response|WP_Error
+	 */
+	public function not_returned( $request ) {
+		return $this->run(
+			$request,
+			function ( $order_shipment ) use ( $request ) {
+				if ( ! \Vendidero\Shiptastic\Receiving::current_user_can_decide() ) {
+					return new WP_Error( 'woocommerce_rest_cannot_decide', _x( 'Sorry, you cannot decide on shipments on hold.', 'shipments', 'shiptastic-for-woocommerce' ), array( 'status' => rest_authorization_required_code() ) );
+				}
+
+				$shipment = $this->get_request_shipment( $order_shipment, $request );
+
+				if ( is_wp_error( $shipment ) ) {
+					return $shipment;
+				}
+
+				$result = \Vendidero\Shiptastic\Receiving::mark_not_returned( $shipment );
+
+				if ( is_wp_error( $result ) ) {
+					$result->add_data( array( 'status' => 400 ) );
+
+					return $result;
 				}
 
 				return array();

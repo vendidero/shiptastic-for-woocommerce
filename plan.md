@@ -296,6 +296,140 @@ Carrier status updates mark incoming shipments `delivered` although the shop has
   review notice, simple shipments). Existing delivered returns are not migrated: they keep counting as processed.
 - Later: optional automatic refunds of checked returns (setting, existing `create_refund()`).
 
+#### Partial receipts, escalation, refund & restock (decided 2026-12-09, not built yet)
+
+No "partially checked" status: shipments have no partial statuses (partial statuses exist on order level only and are
+derived from the shipments), a partial receipt is a split. One escalation status "On hold" instead.
+
+- **Check per item** (receiving tool step): quantities per shipment item as OK (restockable), damaged (received, not
+  restockable as new), missing (not in the parcel), plus wrong item (note). Stored on the shipment items, with a note,
+  checked by (user) and date on the shipment. Photos (damage claims) later.
+- **Outcome**:
+  - All OK: `checked`, continue with refund & restock (returns) or release sending back (inbound).
+  - Missing items, chosen per shipment: "still expected" splits the missing quantity into a new shipment of the same
+    type which stays expected (shipped, no tracking), the checked part continues (order return status "partially
+    returned" exists already); "not returned" removes the missing quantity (items count as not returned, returnable
+    again).
+  - Damaged items or unclear cases: escalate (decided: damaged items always escalate by default, no direct accept).
+- **Status `on-hold` ("On hold")** for incoming shipments, decided over a flag on delivered shipments:
+  - The parcel arrived but someone has to decide (customer service, shop owner): reason (damaged, missing, wrong
+    item, other) + note.
+  - Visible/filterable: returns/inbound tables, the receiving tool (tab "Needs decision"), the order shipments app.
+  - Not treated as delivered (unlike `checked`): `needs_refund()` is false, refund automation cannot run.
+    Passes the delivered hooks once (the parcel arrived), like `checked`. Carrier status updates never change it.
+  - Resolutions, each ending in `checked` (or a split into checked + still expected): accept (full refund, damaged
+    units not restocked), accept with a deduction (partial refund, reduced amount per item, reason within the refund),
+    reject items (no refund for them; sending them back to the customer needs outgoing shipments of items shipped
+    before, not supported yet: recorded as "returned to customer" only, later), still expected / not returned
+    (missing items, as above).
+  - Inbound shipments use the same route (e.g. a device sent in without its charger): the resolution releases sending
+    back instead of refunding.
+- **Refund & restock** (one step, returns):
+  - Refund per item: accepted quantities, optional deduction, minus return costs; amount previewed before
+    confirming; through the payment gateway if supported, otherwise a manual refund (as today). Builds on
+    `ReturnShipment::create_refund()` (per item quantities/amounts instead of all items).
+  - Restock per item: only OK units by default, adjustable per item. The refund is created with `restock_items` false,
+    OK quantities are restocked via WooCommerce's `wc_restock_refunded_items()` (per item quantities, keeps
+    `_reduced_stock` / `_restock_refunded_items` of the order items correct, no double restocking).
+  - Permissions (decided): refunds through the payment gateway within the app for admins and shop managers only
+    (`manage_woocommerce`, filterable); others may check, escalate and restock.
+  - Settings: restock OK items by default (on); later automatic refunds of checked returns without issues.
+  - The existing refund dialog of the admin keeps working (refunds all items of checked returns).
+
+#### Revised after the reviews (2026-12-09, decided)
+
+Two independent reviews (process/UX, refunds/stock) changed the design; decisions:
+
+- **Hybrid refund**: OK units are restocked when checking (everyone, works offline). The refund step follows in the
+  app for admins/shop managers while online only (`manage_woocommerce`); otherwise the refund happens later in
+  wp-admin (order screen, returns table) or by automation.
+- **On hold is resolved in wp-admin**: decision panel within the order shipments box, "On hold" view of the returns
+  table (customer service). The app lists on-hold shipments read-only.
+- **Warehouse records facts, customer service decides**: the app offers Checked (all OK), missing → still expected
+  (default: split), On hold (anything else, reason + note). "Not returned", deductions, rejections: wp-admin.
+- **Parcels without a prepared return** (v1): scanning an order number offers "Create return and check it";
+  requested returns are expected and confirmed implicitly when checked. A scan hitting a checked shipment shows
+  "already checked on <date> by <user>".
+- **Partial acceptance splits the return**: rejected units move to their own return (status rejected), so each
+  return's items match its refund (one refund per return stays).
+- **Split parts**: parent reference (`_split_from`), shipment title "Rest of #123", no tracking/label (stays on the
+  checked part), status shipped (still expected); scanning the parent's tracking/order number finds the open part.
+  Return costs stay on the first part.
+- **Receiving list**: segments Expected (processing, ready for shipping, shipped, requested), Arrived (delivered =
+  needs check), On hold.
+- **Checklist**: a receiving mode of the item checklist (OK/damaged counts, over-quantity and unknown codes as
+  "unexpected item" lines), not the pick/pack checklist as is.
+- **Restock**: per return item, capped: min(OK qty, `_reduced_stock` of the order item, item qty - already
+  restocked); recorded as `_restocked_qty` per return item (safe to retry); via `wc_restock_refunded_items()` with
+  per item quantities (fresh order object); not stock-managed / stock never reduced is reported, not silently
+  skipped. Refunds created by the receiving flow use `restock_items` false. Warehouse: WooCommerce stock is per
+  product (no per-warehouse stock yet).
+- **Refund correctness** (fixes of the existing refund sync, `Order::sync_returns_with_refunds()`):
+  - refunds created for a return carry `_shiptastic_return_id` (set within `woocommerce_create_refund`, before
+    saving): linked to that return only, never re-matched by the sync;
+  - refund quantities are negative within `get_refunds_map()` (bug: a refund of 2 units linked one return of 1 only);
+  - the sync never changes the status of on-hold returns (links only);
+  - only our own `woocommerce_create_refund` callback is removed (not all at priority 9999);
+  - amounts: the last units of a line refund the remainder (no rounding drift), capped by the remaining refund amount;
+    deductions are gross and split into net/tax by the item's tax ratio;
+  - refund total <= 0 (free items, return costs/deductions >= value): "refund waived" (meta), `needs_refund()` false;
+  - idempotency: request key stored on the refund (`_stc_refund_request_key`) and a pending marker on the return;
+    retries reconcile, never create a second refund; gateway refunds never queued offline.
+- **Emails**: inbound "items received" also on `on-hold_to_checked`.
+- **Not in v1**: bundles/composites (child items) are refunded/restocked as WooCommerce does for the container only
+  (documented), shipping is never refunded, photos, B-stock, sending rejected items back.
+
+#### Built (2026-12-09, uncommitted)
+
+- Core: `Receiving` (lists, find, check, split, resolve, create_return, restock bookkeeping), status `on-hold`,
+  `ReturnShipment::get_refund_preview()` / `create_refund()` (per item, deductions, request key, lock, re-check after
+  the lock, refuses returns not arrived/waived) / `restock_items()`, refund waived, refund sync rewritten
+  (`Order::sync_returns_with_refunds()`), `ShipmentQuery` date queries fixed (used `wp_posts.post_date` before).
+- No double restocks: units restocked when checking are recorded per order item (`_stc_restocked_before_refund`);
+  refunds of WooCommerce restocking items (`woocommerce_can_restock_refunded_items`) skip them, refunds of returns
+  restock via the return (OK units only, `_restocked_qty`).
+- Rejected after checking (`_resolution` rejected, status rejected): counts as finished (returned/received);
+  "not returned" (`_resolution` not_returned): does not count at all (items returnable/needed again).
+- Delivered hooks run once per incoming shipment (`_delivered_hooks_fired`), also after being kept expected.
+- Arrived list: delivered shipments created up to 30 days before receiving was used first
+  (`woocommerce_shiptastic_receiving_since`); expected newest first, arrived/on hold oldest first.
+- REST `wc/v3/shiptastic/fulfillment/receiving` (lists, find, item, check, orders/{id}/return, refund preview/refund),
+  order shipments app: check results, decision panel (accept computed, reject, still expected, not returned) and
+  `shipments/{id}/resolve`.
+- App: receiving tab (scan field, keyboard wedge scanners anywhere incl. routing by mode, Enter never triggers the
+  focused button), check sheet (OK/damaged steppers, damaged takes OK units, unexpected items by scan or name,
+  "Problem with this parcel?" incl. putting all-OK parcels on hold, confirmation before discarding counts), result,
+  refund (admins/shop managers, online), happy path closes automatically with a notice. **Online only in v1** (finding
+  parcels is a server search); offline queueing of checks later.
+- Settings: Returns → Receiving → restock OK units by default.
+- Reviews: process/UX and refund/stock reviews of the plan, code and UI/UX reviews of the build; findings applied.
+- Open: POT strings.
+
+#### Email, photos, automatic refunds, decisions per unit (2026-12-10, uncommitted)
+
+- Email "Order return checked" (`customer_return_shipment_checked`, on delivered/on-hold to checked of returns checked
+  within receiving): items accepted, items rejected (contact follows), items still expected, refund (refunded amount,
+  in progress, follows). Replaces "return delivered" in case a return is checked right away.
+- Photos: per parcel or per issue (damaged unit), shrunk in the browser (1600px JPEG), stored within the protected
+  upload directory (`_check_photos`), served to users able to edit orders only (`action=wc-stc-check-photo`).
+- Automatic refunds (Returns → Receiving: toggle, optional limit): checked returns (incl. decided ones) refunded via
+  the payment gateway in the background (Action Scheduler, request key `auto-{id}`), gateways without automatic refunds
+  are skipped, failures noted within the order (`_auto_refund_error`). Status shown within the app and the order.
+- Issues per unit (`_check_issues`): each damaged unit (note, photos entered while checking), missing unit (hold) and
+  unexpected item line is an issue with its own decision: damaged → accept (refund, no restock), accept and restock,
+  reject (no refund); missing → still expected, not returned; unexpected → noted. Deductions per accepted unit
+  (refund). "Accept all" lifts the hold (defaults). `Receiving::resolve_issues()`, quantities via `resolve()`.
+- Deciding: admins/shop managers (`manage_woocommerce`, filter `woocommerce_shiptastic_receiving_user_can_decide`),
+  within the app (on hold sheet) and the order shipments box.
+- Unexpected items: keep or dispose, send back to the customer (order note, "Return checked" email), belongs to another
+  order (order number, notes within both orders). "Accept all" keeps them.
+- Decisions right while checking (app, admins/shop managers): a decision per damaged unit/unexpected item; complete
+  decisions skip the hold (`check( decisions )`, `prepare_decisions()` / `apply_decisions()`).
+- Still expected parts: "Mark as not returned" (app, order screen; `mark_not_returned()`), reminder email "Return items
+  missing" after X days and closing after X more days (Returns → Receiving, daily action, off by default).
+- UI: decisions beneath their item (unit labels), compact rows (select + reserved detail field, no jumps) in the order
+  screen and the app; app URLs `&tab=receiving&shipment={id}` (rendered open while loading, no overview flash).
+
 ## 1. Goals (original brief)
 
 - **One loop**: a single, regularly synced, FIFO queue of orders that are ready to ship. All workflows work on this queue,

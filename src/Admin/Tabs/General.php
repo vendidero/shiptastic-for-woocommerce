@@ -341,7 +341,7 @@ class General extends Tab {
 	}
 
 	protected function get_automation_settings() {
-		$statuses = array_diff_key( wc_stc_get_shipment_statuses(), array_flip( array( 'requested', 'checked' ) ) );
+		$statuses = array_diff_key( wc_stc_get_shipment_statuses(), array_flip( array( 'requested', 'checked', 'on-hold' ) ) );
 
 		$settings = array(
 			array(
@@ -416,7 +416,7 @@ class General extends Tab {
 	 * @return array
 	 */
 	protected function get_inbound_settings() {
-		$statuses = array_diff_key( wc_stc_get_shipment_statuses(), array_flip( array( 'requested', 'rejected', 'deleted', 'shipped', 'delivered', 'checked', 'ready-for-shipping' ) ) );
+		$statuses = array_diff_key( wc_stc_get_shipment_statuses(), array_flip( array( 'requested', 'rejected', 'deleted', 'shipped', 'delivered', 'checked', 'on-hold', 'ready-for-shipping' ) ) );
 
 		return array(
 			array(
@@ -557,6 +557,73 @@ class General extends Tab {
 			array(
 				'type' => 'sectionend',
 				'id'   => 'shipments_return_options',
+			),
+
+			array(
+				'title' => _x( 'Receiving', 'shipments', 'shiptastic-for-woocommerce' ),
+				'type'  => 'title',
+				'id'    => 'shipments_receiving_options',
+				'desc'  => _x( 'Returns arriving at your warehouse are checked within the receiving tab of the fulfillment app: items OK, damaged or missing. Returns needing a decision are put on hold and decided on within the order.', 'shipments', 'shiptastic-for-woocommerce' ),
+			),
+
+			array(
+				'title'   => _x( 'Restock', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc'    => _x( 'Restock units checked as OK by default.', 'shipments', 'shiptastic-for-woocommerce' ) . '<div class="wc-shiptastic-additional-desc">' . _x( 'Damaged units are never restocked. Units are restocked only once, also in case the return is refunded afterwards.', 'shipments', 'shiptastic-for-woocommerce' ) . '</div>',
+				'id'      => 'woocommerce_shiptastic_receiving_restock',
+				'default' => 'yes',
+				'type'    => 'shiptastic_toggle',
+			),
+
+			array(
+				'title'   => _x( 'Automatic refund', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc'    => _x( 'Refund checked returns automatically.', 'shipments', 'shiptastic-for-woocommerce' ) . '<div class="wc-shiptastic-additional-desc">' . _x( 'Returns checked within the fulfillment app (incl. returns put on hold once decided on) are refunded via the payment method in the background. Payment methods not supporting automatic refunds are refunded manually as before. Return costs are deducted.', 'shipments', 'shiptastic-for-woocommerce' ) . '</div>',
+				'id'      => 'woocommerce_shiptastic_receiving_auto_refund',
+				'default' => 'no',
+				'type'    => 'shiptastic_toggle',
+			),
+
+			array(
+				'title'             => _x( 'Up to', 'shipments-auto-refund-limit', 'shiptastic-for-woocommerce' ),
+				'desc_tip'          => _x( 'Refund returns automatically up to this amount only, larger returns are refunded manually. Leave empty for no limit.', 'shipments', 'shiptastic-for-woocommerce' ),
+				'id'                => 'woocommerce_shiptastic_receiving_auto_refund_max',
+				'default'           => '',
+				'type'              => 'text',
+				'css'               => 'max-width: 120px;',
+				'placeholder'       => _x( 'No limit', 'shipments-auto-refund-limit', 'shiptastic-for-woocommerce' ),
+				'custom_attributes' => array(
+					'data-show_if_woocommerce_shiptastic_receiving_auto_refund' => '',
+				),
+			),
+
+			array(
+				'title'             => _x( 'Remind after', 'shipments-receiving', 'shiptastic-for-woocommerce' ),
+				'desc'              => _x( 'days', 'shipments-receiving', 'shiptastic-for-woocommerce' ) . '<div class="wc-shiptastic-additional-desc">' . _x( 'Items missing within a checked parcel stay expected. Remind customers of them by email after this number of days. 0 disables reminders.', 'shipments', 'shiptastic-for-woocommerce' ) . '</div>',
+				'id'                => 'woocommerce_shiptastic_receiving_reminder_days',
+				'default'           => '0',
+				'type'              => 'number',
+				'css'               => 'max-width: 80px;',
+				'custom_attributes' => array(
+					'min'  => '0',
+					'step' => '1',
+				),
+			),
+
+			array(
+				'title'             => _x( 'Mark as not returned after', 'shipments-receiving', 'shiptastic-for-woocommerce' ),
+				'desc'              => _x( 'days', 'shipments-receiving', 'shiptastic-for-woocommerce' ) . '<div class="wc-shiptastic-additional-desc">' . _x( 'Missing items still not arrived this number of days after the reminder (or after checking, without reminders) are marked as not returned: they are not refunded and returnable again. 0 keeps them expected.', 'shipments', 'shiptastic-for-woocommerce' ) . '</div>',
+				'id'                => 'woocommerce_shiptastic_receiving_close_days',
+				'default'           => '0',
+				'type'              => 'number',
+				'css'               => 'max-width: 80px;',
+				'custom_attributes' => array(
+					'min'  => '0',
+					'step' => '1',
+				),
+			),
+
+			array(
+				'type' => 'sectionend',
+				'id'   => 'shipments_receiving_options',
 			),
 		);
 

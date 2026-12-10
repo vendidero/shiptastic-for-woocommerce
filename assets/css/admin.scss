@@ -823,7 +823,8 @@ tbody.packaging_list {
   &.status-partially-delivered,
   &.status-no-return-needed,
   &.status-not-returned,
-  &.status-partially-returned {
+  &.status-partially-returned,
+  &.status-on-hold {
     background: #f8dda7;
     color: #573b00;
   }
