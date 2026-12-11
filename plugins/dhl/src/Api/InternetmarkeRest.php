@@ -157,15 +157,23 @@ class InternetmarkeRest extends \Vendidero\Shiptastic\API\REST {
 			'country'        => wc_stc_country_to_alpha3( $shipment->get_sender_country() ),
 		);
 
-		$receiver_address_2 = $shipment->get_address_2();
+		$receiver_additional_name = $shipment->get_company();
+		$receiver_address_2       = $shipment->get_address_2();
 
-		if ( 'simple' === $shipment->get_type() && $shipment->send_to_external_pickup( 'locker' ) ) {
-			$receiver_address_2 = ( empty( $receiver_address_2 ) ? '' : $receiver_address_2 . ' ' ) . $shipment->get_pickup_location_customer_number();
+		/*
+		 * Packstation: name, Postnummer, Packstation, postcode and city (as recommended by Deutsche Post). The Postnummer
+		 * goes below the name (additionalName), nothing else belongs to the address addition: it may contain the
+		 * Postnummer already (stored as address_2 for compatibility, see PickupDelivery) or leftovers of a previous
+		 * address (e.g. a house number), which would prevent the delivery.
+		 */
+		if ( 'simple' === $shipment->get_type() && $shipment->send_to_external_pickup( 'locker' ) && ( $customer_number = $shipment->get_pickup_location_customer_number() ) ) {
+			$receiver_additional_name = $customer_number;
+			$receiver_address_2       = '';
 		}
 
 		$receiver = array(
 			'name'           => wc_shiptastic_substring( $shipment->get_first_name() . ' ' . $shipment->get_last_name(), 0, 50 ),
-			'additionalName' => wc_shiptastic_substring( $shipment->get_company(), 0, 40 ),
+			'additionalName' => wc_shiptastic_substring( $receiver_additional_name, 0, 40 ),
 			'addressLine1'   => wc_shiptastic_substring( $shipment->get_address_1(), 0, 50 ),
 			'addressLine2'   => wc_shiptastic_substring( $receiver_address_2, 0, 60 ),
 			'postalCode'     => $shipment->get_postcode(),
