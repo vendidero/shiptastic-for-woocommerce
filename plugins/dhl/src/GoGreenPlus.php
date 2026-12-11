@@ -596,7 +596,14 @@ class GoGreenPlus {
 		<?php
 		if ( ! $has_dismissible_notices ) {
 			// WordPress' dismiss button (×): stored via ajax.
-			wp_print_inline_script_tag( "jQuery( function( $ ) { $( document ).on( 'click', '.notice[data-stc-dhl-gogreen-nonce] .notice-dismiss', function() { $.post( window.ajaxurl, { action: '" . esc_js( self::DISMISS_ACTION ) . "', _wpnonce: $( this ).closest( '.notice' ).data( 'stc-dhl-gogreen-nonce' ) } ); } ); } );" );
+			$script = "jQuery( function( $ ) { $( document ).on( 'click', '.notice[data-stc-dhl-gogreen-nonce] .notice-dismiss', function() { $.post( window.ajaxurl, { action: '" . esc_js( self::DISMISS_ACTION ) . "', _wpnonce: $( this ).closest( '.notice' ).data( 'stc-dhl-gogreen-nonce' ) } ); } ); } );";
+
+			// wp_print_inline_script_tag(): WordPress 5.7+.
+			if ( function_exists( 'wp_print_inline_script_tag' ) ) {
+				wp_print_inline_script_tag( $script );
+			} else {
+				echo '<script>' . $script . '</script>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			}
 		}
 	}
 
