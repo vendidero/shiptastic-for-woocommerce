@@ -21,12 +21,16 @@ class GoGreenPlus {
 
 	const MAX_ATTEMPTS = 5;
 
+	// Dismissing the notice in case Shiptastic does not offer DismissibleNotices (older versions).
+	const DISMISS_ACTION = 'woocommerce_stc_dhl_dismiss_gogreen_notice';
+
 	public static function init() {
 		add_action( self::HOOK, array( __CLASS__, 'check' ) );
 
 		if ( is_admin() ) {
 			add_action( 'admin_notices', array( __CLASS__, 'render_notice' ) );
 			add_action( 'woocommerce_shiptastic_dismiss_notice_' . self::NOTICE, array( __CLASS__, 'dismiss' ) );
+			add_action( 'wp_ajax_' . self::DISMISS_ACTION, array( __CLASS__, 'ajax_dismiss' ) );
 		}
 	}
 
@@ -566,7 +570,8 @@ class GoGreenPlus {
 			$participations[] = sprintf( _x( '%1$s (%2$s): %3$s', 'dhl', 'shiptastic-integration-for-dhl' ), $title, $participation['number'], $text );
 		}
 
-		$attrs = class_exists( '\Vendidero\Shiptastic\Admin\DismissibleNotices' ) ? \Vendidero\Shiptastic\Admin\DismissibleNotices::get_attributes( self::NOTICE ) : '';
+		$has_dismissible_notices = class_exists( '\Vendidero\Shiptastic\Admin\DismissibleNotices' );
+		$attrs                   = $has_dismissible_notices ? \Vendidero\Shiptastic\Admin\DismissibleNotices::get_attributes( self::NOTICE ) : 'data-stc-dhl-gogreen-nonce="' . esc_attr( wp_create_nonce( self::DISMISS_ACTION ) ) . '"';
 		?>
 		<div class="notice notice-info is-dismissible" <?php echo $attrs; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>>
 			<p><strong><?php echo esc_html_x( 'DHL discontinued GoGreen, it is replaced by GoGreen Plus.', 'dhl', 'shiptastic-integration-for-dhl' ); ?></strong></p>
@@ -589,6 +594,19 @@ class GoGreenPlus {
 			<?php endif; ?>
 		</div>
 		<?php
+		if ( ! $has_dismissible_notices ) {
+			// WordPress' dismiss button (×): stored via ajax.
+			wp_print_inline_script_tag( "jQuery( function( $ ) { $( document ).on( 'click', '.notice[data-stc-dhl-gogreen-nonce] .notice-dismiss', function() { $.post( window.ajaxurl, { action: '" . esc_js( self::DISMISS_ACTION ) . "', _wpnonce: $( this ).closest( '.notice' ).data( 'stc-dhl-gogreen-nonce' ) } ); } ); } );" );
+		}
+	}
+
+	public static function ajax_dismiss() {
+		if ( ! check_ajax_referer( self::DISMISS_ACTION, '_wpnonce', false ) || ! current_user_can( 'manage_woocommerce' ) ) {
+			wp_send_json_error( null, 403 );
+		}
+
+		self::dismiss();
+		wp_send_json_success();
 	}
 
 	public static function dismiss() {
