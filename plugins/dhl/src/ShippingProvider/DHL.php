@@ -174,15 +174,9 @@ class DHL extends Auto {
 	}
 
 	protected function register_services() {
-		$this->register_service(
-			'GoGreen',
-			array(
-				'label'       => _x( 'GoGreen', 'dhl', 'shiptastic-integration-for-dhl' ),
-				'description' => _x( 'Ship your parcels climate friendly.', 'dhl', 'shiptastic-integration-for-dhl' ),
-				'products'    => array( 'V01PAK', 'V53WPAK', 'V54EPAK', 'V62WP', 'V66WPI', 'V62KP' ),
-			)
-		);
-
+		/*
+		 * GoGreen Plus only: DHL discontinued GoGreen (former settings are migrated, see Install::migrate_gogreen()).
+		 */
 		$this->register_service(
 			'GoGreenPlus',
 			array(
@@ -992,12 +986,14 @@ class DHL extends Auto {
 				'value'   => $this->get_setting( 'participation_' . $product, '' ),
 			);
 
-			$dhl_products[] = array(
-				'type'    => 'dhl_placeholder',
-				'id'      => 'participation_gogreen_' . $product,
-				'default' => '',
-				'value'   => $this->get_setting( 'participation_gogreen_' . $product, '' ),
-			);
+			if ( in_array( $product, Package::get_gogreen_plus_products(), true ) ) {
+				$dhl_products[] = array(
+					'type'    => 'dhl_placeholder',
+					'id'      => 'participation_gogreenplus_' . $product,
+					'default' => '',
+					'value'   => $this->get_setting( 'participation_gogreenplus_' . $product, '' ),
+				);
+			}
 		}
 
 		$settings = array_merge( $settings, $dhl_products );
@@ -1510,7 +1506,6 @@ class DHL extends Auto {
 
 						if ( ! empty( $billing_numbers['default'] ) ) {
 							$this->update_setting( "participation_{$product_id}", substr( $billing_numbers['default'], -2 ) );
-							$this->update_setting( "participation_gogreen_{$product_id}", substr( $billing_numbers['gogreen'], -2 ) );
 						}
 					}
 
