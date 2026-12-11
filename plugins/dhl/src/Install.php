@@ -199,6 +199,162 @@ class Install {
 				}
 			}
 		}
+
+		if ( version_compare( $current_version, '4.2.4', '<' ) ) {
+			self::migrate_gogreen();
+		}
+	}
+
+	/**
+	 * DHL discontinued GoGreen, GoGreen Plus remains: GoGreen is removed from configuration sets (DHL, shipping methods,
+	 * packaging). Sets which had it enabled for domestic shipments get GoGreen Plus in case DHL accepts it for the shop's
+	 * billing numbers (checked in the background, see GoGreenPlus). Shops having GoGreen participation numbers only use
+	 * them as participation numbers of the products (GoGreen participation numbers do not support GoGreen Plus).
+	 */
+	public static function migrate_gogreen() {
+		global $wpdb;
+
+		$candidates     = array();
+		$participations = array();
+
+		Helper::instance()->load_shipping_providers();
+
+		if ( $dhl = wc_stc_get_shipping_provider( 'dhl' ) ) {
+			$result = self::migrate_gogreen_configuration_sets( $dhl->get_configuration_sets( 'edit' ) );
+
+			if ( false !== $result ) {
+				$dhl->set_configuration_sets( $result['sets'] );
+				$candidates = array_merge( $candidates, self::get_gogreen_candidates( $result['candidates'], 'provider', 'dhl' ) );
+			}
+
+			foreach ( array_keys( $dhl->get_products()->as_options() + array( 'return' => '' ) ) as $product ) {
+				$gogreen = $dhl->get_setting( 'participation_gogreen_' . $product, '' );
+
+				if ( ! empty( $gogreen ) && '' === (string) $dhl->get_setting( 'participation_' . $product, '' ) ) {
+					$dhl->update_setting( 'participation_' . $product, $gogreen );
+				}
+
+				// Checked with DHL whether it still works and books GoGreen Plus (by default), see GoGreenPlus::check().
+				if ( ! empty( $gogreen ) && $dhl->is_activated() && in_array( $product, GoGreenPlus::get_products(), true ) ) {
+					$participations[ $product ] = $gogreen;
+				}
+			}
+
+			$dhl->save();
+		}
+
+		$wpdb->hide_errors();
+
+		// Shipping methods.
+		$methods = $wpdb->get_results( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE 'woocommerce_%_settings' AND option_value LIKE '%GoGreen%'" );
+
+		foreach ( $methods as $method ) {
+			$value = get_option( $method->option_name, array() );
+
+			if ( is_array( $value ) && isset( $value['configuration_sets'] ) && is_array( $value['configuration_sets'] ) ) {
+				$result = self::migrate_gogreen_configuration_sets( $value['configuration_sets'] );
+
+				if ( false !== $result ) {
+					$value['configuration_sets'] = $result['sets'];
+					update_option( $method->option_name, $value );
+					$candidates = array_merge( $candidates, self::get_gogreen_candidates( $result['candidates'], 'option', $method->option_name ) );
+				}
+			}
+		}
+
+		// Packaging.
+		$packaging_ids = $wpdb->get_col( "SELECT DISTINCT stc_packaging_id FROM {$wpdb->stc_packagingmeta} WHERE meta_value LIKE '%GoGreen%'" );
+
+		foreach ( (array) $packaging_ids as $packaging_id ) {
+			if ( $packaging = wc_stc_get_packaging( absint( $packaging_id ) ) ) {
+				$result = self::migrate_gogreen_configuration_sets( $packaging->get_configuration_sets( 'edit' ) );
+
+				if ( false !== $result ) {
+					$packaging->set_configuration_sets( $result['sets'] );
+					$packaging->save();
+					$candidates = array_merge( $candidates, self::get_gogreen_candidates( $result['candidates'], 'packaging', absint( $packaging_id ) ) );
+				}
+			}
+		}
+
+		GoGreenPlus::schedule( $candidates, $participations );
+	}
+
+	/**
+	 * @param array      $sets set id => product
+	 * @param string     $where
+	 * @param string|int $ref
+	 *
+	 * @return array[]
+	 */
+	protected static function get_gogreen_candidates( $sets, $where, $ref ) {
+		$candidates = array();
+
+		foreach ( $sets as $set_id => $product ) {
+			$candidates[] = array(
+				'where'   => $where,
+				'ref'     => $ref,
+				'set_id'  => $set_id,
+				'product' => $product,
+			);
+		}
+
+		return $candidates;
+	}
+
+	/**
+	 * Removes GoGreen from configuration sets (data).
+	 *
+	 * @param array $sets Configuration sets (data) by id.
+	 *
+	 * @return array|false sets (migrated) and candidates (set id => product: GoGreen was enabled for domestic shipments,
+	 *                     GoGreen Plus may replace it), false in case nothing changed.
+	 */
+	public static function migrate_gogreen_configuration_sets( $sets ) {
+		$updated    = false;
+		$candidates = array();
+
+		foreach ( (array) $sets as $id => $set ) {
+			if ( ! is_array( $set ) || empty( $set['services'] ) || ! is_array( $set['services'] ) || ! array_key_exists( 'GoGreen', $set['services'] ) ) {
+				continue;
+			}
+
+			$args = wp_parse_args(
+				array_filter(
+					array(
+						'shipping_provider_name' => isset( $set['shipping_provider_name'] ) ? $set['shipping_provider_name'] : '',
+						'shipment_type'          => isset( $set['shipment_type'] ) ? $set['shipment_type'] : '',
+						'zone'                   => isset( $set['zone'] ) ? $set['zone'] : '',
+					)
+				),
+				\Vendidero\Shiptastic\Package::extract_args_from_id( $id )
+			);
+
+			if ( 'dhl' !== $args['shipping_provider_name'] ) {
+				continue;
+			}
+
+			$service = (array) $set['services']['GoGreen'];
+			$enabled = isset( $service['value'] ) && wc_string_to_bool( $service['value'] );
+
+			unset( $set['services']['GoGreen'] );
+
+			$has_gogreen_plus = isset( $set['services']['GoGreenPlus']['value'] ) && wc_string_to_bool( $set['services']['GoGreenPlus']['value'] );
+
+			// GoGreen Plus: domestic shipments only (GoGreen applied to shipments only, not to returns). Enabled manually
+			// already (e.g. before the update): kept as is, nothing to check.
+			if ( $enabled && ! $has_gogreen_plus && 'simple' === $args['shipment_type'] && 'dom' === $args['zone'] ) {
+				$candidates[ $id ] = isset( $set['product'] ) ? (string) $set['product'] : '';
+			}
+
+			$sets[ $id ] = $set;
+			$updated     = true;
+		}
+
+		return $updated ? array(
+			'sets'       => $sets,
+			'candidates' => $candidates,
+		) : false;
 	}
 
 	private static function create_db() {

@@ -245,7 +245,7 @@ class Admin {
 						<tr>
 							<th><?php echo esc_html_x( 'Product', 'dhl', 'shiptastic-integration-for-dhl' ); ?></th>
 							<th><?php echo esc_html_x( 'Participation Number', 'dhl', 'shiptastic-integration-for-dhl' ); ?> <?php echo wc_help_tip( _x( 'The participation number for the chosen product. Find your participation number in your DHL business customer portal.', 'dhl', 'shiptastic-integration-for-dhl' ) ); ?></th>
-							<th><?php echo esc_html_x( 'GoGreen', 'dhl', 'shiptastic-integration-for-dhl' ); ?> <?php echo wc_help_tip( _x( 'Optionally choose a separate participation number for GoGreen. Leave empty in case your main participation number includes GoGreen already.', 'dhl', 'shiptastic-integration-for-dhl' ) ); ?></th>
+							<th><?php echo esc_html_x( 'GoGreen Plus', 'dhl', 'shiptastic-integration-for-dhl' ); ?> <?php echo wc_help_tip( _x( 'Optional: the participation number of a contract with GoGreen Plus as standard commission, used for shipments with GoGreen Plus. Leave empty to book GoGreen Plus as a service with the participation number of the product.', 'dhl', 'shiptastic-integration-for-dhl' ) ); ?></th>
 						</tr>
 						</thead>
 						<tbody class="dhl_particpation_number_settings">
@@ -256,7 +256,11 @@ class Admin {
 									<input type="text" name="participation_<?php echo esc_attr( $product ); ?>" id="participation_<?php echo esc_attr( $product ); ?>" value="<?php echo esc_attr( Package::get_dhl_shipping_provider()->get_setting( 'participation_' . $product, '' ) ); ?>" maxlength="14" minlength="2" />
 								</td>
 								<td>
-									<input type="text" name="participation_gogreen_<?php echo esc_attr( $product ); ?>" id="participation_gogreen_<?php echo esc_attr( $product ); ?>" value="<?php echo esc_attr( Package::get_dhl_shipping_provider()->get_setting( 'participation_gogreen_' . $product, '' ) ); ?>" maxlength="14" minlength="2" />
+									<?php if ( in_array( $product, Package::get_gogreen_plus_products(), true ) ) : ?>
+										<input type="text" name="participation_gogreenplus_<?php echo esc_attr( $product ); ?>" id="participation_gogreenplus_<?php echo esc_attr( $product ); ?>" value="<?php echo esc_attr( Package::get_dhl_shipping_provider()->get_setting( 'participation_gogreenplus_' . $product, '' ) ); ?>" maxlength="14" minlength="2" />
+									<?php else : ?>
+										<span style="display: block; padding: 10px 8px; color: #8c8f94;" title="<?php echo esc_attr_x( 'Not available for this product', 'dhl', 'shiptastic-integration-for-dhl' ); ?>">&ndash;</span>
+									<?php endif; ?>
 								</td>
 							</tr>
 						<?php endforeach; ?>

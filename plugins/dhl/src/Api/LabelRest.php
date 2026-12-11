@@ -160,6 +160,7 @@ class LabelRest extends PaketRest {
 		foreach ( $label_services as $service ) {
 			$service_name = lcfirst( $service );
 
+			// GoGreen: discontinued, labels created before may contain it.
 			if ( in_array( $service, array( 'GoGreen', 'dhlRetoure' ), true ) ) {
 				continue;
 			}
@@ -252,7 +253,8 @@ class LabelRest extends PaketRest {
 
 		if ( $label->has_inlay_return() ) {
 			$services['dhlRetoure'] = array(
-				'billingNumber' => wc_stc_dhl_get_billing_number( 'return', $billing_number_args ),
+				// GoGreen Plus of the return (separate participation number in case set).
+				'billingNumber' => wc_stc_dhl_get_billing_number( 'return', array_merge( $billing_number_args, array( 'services' => $label->return_has_go_green_plus() ? array( 'GoGreenPlus' ) : array() ) ) ),
 				'refNo'         => wc_stc_dhl_get_inlay_return_label_reference( $label, $shipment ),
 				'returnAddress' => array(
 					'name1'         => wc_shiptastic_substring( $label->get_return_company() ? $label->get_return_company() : $label->get_return_formatted_full_name(), 0, 50 ),

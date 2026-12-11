@@ -3,7 +3,7 @@ Contributors: vendidero, vdwoocommercesupport
 Tags: shipping, DHL, shiptastic, woocommerce
 Requires at least: 6.7
 Tested up to: 7.2
-Stable tag: 4.2.3
+Stable tag: 4.2.4
 Requires PHP: 7.0
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
@@ -38,6 +38,11 @@ This plugin connects to an API to create labels and/or provide your customer wit
 This service is provided by DHL: [terms of use](https://developer.dhl.com/terms-use?language_content_entity=en), [privacy policy](https://developer.dhl.com/privacy-notice?language_content_entity=en).
 
 == Changelog ==
+= 4.2.4 =
+* Improvement: Remove GoGreen (discontinued by DHL), GoGreen enabled for domestic shipments is migrated to GoGreen Plus
+* New: Optional GoGreen Plus participation numbers (GoGreen Plus as standard commission) for DHL Paket, Kleinpaket and inlay returns
+* Fix: Deutsche Post Packstation labels list the Postnummer only once, below the name
+
 = 4.2.3 =
 * Fix: Support custom neighbor/location for Kleinpaket but disable preferred day
 

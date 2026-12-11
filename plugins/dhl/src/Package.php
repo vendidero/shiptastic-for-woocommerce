@@ -30,7 +30,7 @@ class Package {
 	 *
 	 * @var string
 	 */
-	const VERSION = '4.2.3';
+	const VERSION = '4.2.4';
 
 	// These are all considered domestic by DHL
 	protected static $us_territories = array( 'US', 'GU', 'AS', 'PR', 'UM', 'VI' );
@@ -61,6 +61,9 @@ class Package {
 
 	public static function on_init() {
 		add_action( 'init', array( __CLASS__, 'check_version' ), 10 );
+
+		// Switch from GoGreen (discontinued) to GoGreen Plus, see Install::migrate_gogreen().
+		GoGreenPlus::init();
 
 		add_filter( 'woocommerce_shiptastic_shipment_is_shipping_domestic', array( __CLASS__, 'shipping_domestic' ), 10, 2 );
 		add_filter( 'woocommerce_shiptastic_shipment_is_shipping_inner_eu', array( __CLASS__, 'shipping_inner_eu' ), 10, 2 );
@@ -872,6 +875,16 @@ class Package {
 		return $account_number;
 	}
 
+	/**
+	 * Products offering participation numbers with GoGreen Plus as standard commission (Standardbeauftragung):
+	 * DHL Paket, Kleinpaket and returns (inlay).
+	 *
+	 * @return string[]
+	 */
+	public static function get_gogreen_plus_products() {
+		return array( 'V01PAK', 'V62KP', 'return' );
+	}
+
 	public static function get_participation_number( $product, $args = array() ) {
 		$args = wp_parse_args(
 			$args,
@@ -881,32 +894,35 @@ class Package {
 			)
 		);
 
-		$has_gogreen = in_array( 'GoGreen', $args['services'], true );
+		$has_gogreen_plus = in_array( 'GoGreenPlus', (array) $args['services'], true );
 
+		/*
+		 * GoGreen Plus is booked as a service of the label or via a separate participation number of a contract with
+		 * GoGreen Plus as standard commission (Standardbeauftragung, see get_gogreen_plus_products()), used in case
+		 * one is set. GoGreen (separate participation numbers) was discontinued by DHL.
+		 */
 		if ( $args['is_sandbox'] ) {
-			$participation = '01';
+			$participation = 'V01PAK' === $product ? '02' : '01';
 
-			if ( $has_gogreen ) {
-				$participation = '02';
-			}
+			if ( $has_gogreen_plus ) {
+				$sandbox = array(
+					'V01PAK' => '04',
+					'V62KP'  => '03',
+					'return' => '03',
+				);
 
-			if ( 'V01PAK' === $product ) {
-				$participation = '02';
-
-				if ( $has_gogreen ) {
-					$participation = '03';
+				if ( isset( $sandbox[ $product ] ) ) {
+					$participation = $sandbox[ $product ];
 				}
-			} elseif ( 'V66WPI' === $product && $has_gogreen ) {
-				$participation = '04';
 			}
 		} else {
 			$participation = self::get_setting( 'participation_' . $product );
 
-			if ( $has_gogreen ) {
-				$participation_gogreen = self::get_setting( 'participation_gogreen_' . $product );
+			if ( $has_gogreen_plus && in_array( $product, self::get_gogreen_plus_products(), true ) ) {
+				$participation_gogreen_plus = self::get_setting( 'participation_gogreenplus_' . $product );
 
-				if ( ! empty( $participation_gogreen ) ) {
-					$participation = $participation_gogreen;
+				if ( ! empty( $participation_gogreen_plus ) ) {
+					$participation = $participation_gogreen_plus;
 				}
 			}
 		}
