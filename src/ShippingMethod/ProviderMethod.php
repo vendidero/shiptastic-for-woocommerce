@@ -29,6 +29,13 @@ class ProviderMethod implements LabelConfigurationSet {
 	protected $is_placeholder = false;
 
 	/**
+	 * Names of the instance settings registered for the method (form fields), null until requested.
+	 *
+	 * @var null|string[]
+	 */
+	protected $instance_setting_keys = null;
+
+	/**
 	 * @var null|ShippingProvider
 	 */
 	protected $provider = null;
@@ -186,7 +193,16 @@ class ProviderMethod implements LabelConfigurationSet {
 		}
 
 		if ( ! $this->is_placeholder() && ! MethodHelper::method_is_excluded( $this->get_id() ) ) {
-			$value = $this->supports_instance_settings() ? $this->method->get_instance_option( $key, $default ) : $this->method->get_option( $key, $default );
+			if ( $this->supports_instance_settings() ) {
+				/**
+				 * Methods rendering their own settings (e.g. without Woo's instance form fields) do not register
+				 * the provider settings: WC_Shipping_Method::get_instance_option() would read the default of an
+				 * unknown field (undefined array key warning).
+				 */
+				$value = $this->has_instance_setting( $key ) ? $this->method->get_instance_option( $key, $default ) : $default;
+			} else {
+				$value = $this->method->get_option( $key, $default );
+			}
 		} else {
 			$value = $default;
 		}
@@ -236,6 +252,26 @@ class ProviderMethod implements LabelConfigurationSet {
 
 			return apply_filters( 'woocommerce_shiptastic_shipping_provider_method_supports_instance_settings', $supports_settings, $this );
 		}
+	}
+
+	/**
+	 * Whether the method stores the setting or registers it as instance form field.
+	 *
+	 * @param string $key
+	 *
+	 * @return bool
+	 */
+	protected function has_instance_setting( $key ) {
+		if ( is_array( $this->method->instance_settings ) && isset( $this->method->instance_settings[ $key ] ) ) {
+			return true;
+		}
+
+		if ( is_null( $this->instance_setting_keys ) ) {
+			$form_fields                 = $this->method->get_instance_form_fields();
+			$this->instance_setting_keys = is_array( $form_fields ) ? array_keys( $form_fields ) : array();
+		}
+
+		return in_array( $key, $this->instance_setting_keys, true );
 	}
 
 	public function is_placeholder() {
