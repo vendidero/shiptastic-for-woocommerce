@@ -99,31 +99,63 @@ class Package {
 	}
 
 	/**
-	 * @param string $commodity_code
+	 * Falls back to the Shiptastic HS code (meta) in case the product has no Woo core commodity code.
+	 *
+	 * @param string|null $commodity_code
 	 * @param \WC_Product $product
 	 *
-	 * @return string
+	 * @return string|null
 	 */
 	public static function add_customs_commodity_code_fallback( $commodity_code, $product ) {
-		if ( empty( $commodity_code ) ) {
-			$commodity_code = wc_shiptastic_get_product( $product )->get_hs_code( 'edit' );
+		if ( empty( $commodity_code ) && ! self::inherits_customs_prop( $product, 'customs_commodity_code' ) ) {
+			$fallback = wc_shiptastic_get_product( $product )->get_hs_code( 'edit' );
+
+			if ( ! empty( $fallback ) ) {
+				$commodity_code = $fallback;
+			}
 		}
 
 		return $commodity_code;
 	}
 
 	/**
-	 * @param string $country
+	 * Falls back to the Shiptastic country of manufacture (meta) in case the product has no Woo core country of origin.
+	 *
+	 * @param string|null $country
 	 * @param \WC_Product $product
 	 *
-	 * @return string
+	 * @return string|null
 	 */
 	public static function add_customs_country_of_origin_fallback( $country, $product ) {
-		if ( empty( $country ) ) {
-			$country = wc_shiptastic_get_product( $product )->get_manufacture_country( 'edit' );
+		if ( empty( $country ) && ! self::inherits_customs_prop( $product, 'customs_country_of_origin' ) ) {
+			$fallback = wc_shiptastic_get_product( $product )->get_manufacture_country( 'edit' );
+
+			if ( ! empty( $fallback ) ) {
+				$country = $fallback;
+			}
 		}
 
 		return $country;
+	}
+
+	/**
+	 * Variations without a value of their own inherit the value of their parent within Woo core, but only in case the
+	 * value passed through the getter filter stays null: the Shiptastic fallback must neither replace the parent's
+	 * value with an outdated (or empty) meta value nor turn null into an empty string.
+	 *
+	 * @param \WC_Product $product
+	 * @param string $prop
+	 *
+	 * @return bool
+	 */
+	protected static function inherits_customs_prop( $product, $prop ) {
+		if ( ! is_a( $product, 'WC_Product_Variation' ) || ! is_callable( array( $product, 'get_parent_data' ) ) ) {
+			return false;
+		}
+
+		$parent_data = $product->get_parent_data();
+
+		return ! empty( $parent_data[ $prop ] );
 	}
 
 	public static function refresh_oauth_token( $api_name ) {
