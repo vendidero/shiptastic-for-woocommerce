@@ -567,7 +567,10 @@ class LabelRest extends PaketRest {
 		$response = $this->post( $endpoint, $request );
 
 		if ( $response->is_error() ) {
-			throw new \Exception( wp_kses_post( implode( "\n", $response->get_error()->get_error_messages() ) ), esc_html( $response->get_code() ) );
+			$error_messages = $response->get_error()->get_error_messages();
+			$error_messages = array_merge( $error_messages, $this->get_address_error_hints( $error_messages, $shipment_request ) );
+
+			throw new \Exception( wp_kses_post( implode( "\n", $error_messages ) ), esc_html( $response->get_code() ) );
 		} else {
 			$body = $response->get_body();
 
@@ -715,6 +718,58 @@ class LabelRest extends PaketRest {
 		}
 
 		return false;
+	}
+
+	/**
+	 * DHL only names the address (e.g. shipper or consignee) which failed validation, not the field.
+	 * Show the address transmitted to DHL for the addresses affected to ease finding the actual issue.
+	 *
+	 * @param string[] $error_messages
+	 * @param array $shipment_request
+	 *
+	 * @return string[]
+	 */
+	protected function get_address_error_hints( $error_messages, $shipment_request ) {
+		$hints = array();
+
+		foreach ( array( 'shipper', 'consignee' ) as $address_type ) {
+			if ( empty( $shipment_request[ $address_type ]['addressStreet'] ) ) {
+				continue;
+			}
+
+			$is_affected = false;
+
+			foreach ( $error_messages as $error_message ) {
+				if ( preg_match( '/^' . $address_type . '[.:\[]/', $error_message ) ) {
+					$is_affected = true;
+					break;
+				}
+			}
+
+			if ( ! $is_affected ) {
+				continue;
+			}
+
+			$address = $shipment_request[ $address_type ];
+			$address = implode(
+				', ',
+				array_filter(
+					array(
+						$address['addressStreet'],
+						trim( ( isset( $address['postalCode'] ) ? $address['postalCode'] : '' ) . ' ' . ( isset( $address['city'] ) ? $address['city'] : '' ) ),
+						isset( $address['country'] ) ? $address['country'] : '',
+					)
+				)
+			);
+
+			if ( 'shipper' === $address_type ) {
+				$hints[] = sprintf( _x( 'shipper: The address transmitted to DHL is: %1$s. Please check your <a href="%2$s">shipper address</a>, e.g. whether street and house number are part of the first address line.', 'dhl', 'shiptastic-integration-for-dhl' ), esc_html( $address ), esc_url( Settings::get_settings_url( 'general', 'business_information' ) ) );
+			} else {
+				$hints[] = sprintf( _x( 'consignee: The address transmitted to DHL is: %1$s. Please check the shipment\'s address.', 'dhl', 'shiptastic-integration-for-dhl' ), esc_html( $address ) );
+			}
+		}
+
+		return $hints;
 	}
 
 	protected function get_profile() {
