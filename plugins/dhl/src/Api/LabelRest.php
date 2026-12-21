@@ -239,6 +239,15 @@ class LabelRest extends PaketRest {
 				case 'PDDP':
 					$services['postalDeliveryDutyPaid'] = true;
 					break;
+				/**
+				 * The API does not know an economy service: economy is chosen via premium = false
+				 * (DHL falls back to premium for countries without economy delivery).
+				 */
+				case 'Economy':
+					if ( ! isset( $services['premium'] ) ) {
+						$services['premium'] = false;
+					}
+					break;
 				case 'Endorsement':
 					$services[ $service_name ] = wc_stc_dhl_get_label_endorsement_type( $label, $shipment, 'dhl.com' );
 					break;
