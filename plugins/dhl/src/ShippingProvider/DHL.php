@@ -360,6 +360,67 @@ class DHL extends Auto {
 		return $default;
 	}
 
+	/**
+	 * Warenpost International Premium includes end-to-end tracking for certain destinations only.
+	 * Book the fallback product chosen within the settings instead (if available for the shipment).
+	 *
+	 * @param Shipment $shipment
+	 *
+	 * @return string
+	 */
+	public function get_default_label_product( $shipment ) {
+		$product_id = parent::get_default_label_product( $shipment );
+
+		if ( 'V66WPI' === $product_id && 'simple' === wc_stc_get_label_type_by_shipment( $shipment ) ) {
+			$fallback = $this->get_warenpost_international_premium_fallback_product( $shipment );
+
+			if ( ! empty( $fallback ) ) {
+				$product_id = $fallback;
+			}
+		}
+
+		return $product_id;
+	}
+
+	/**
+	 * @param Shipment $shipment
+	 *
+	 * @return string The fallback product in case Warenpost International Premium lacks end-to-end tracking for the shipment's destination, empty otherwise.
+	 */
+	protected function get_warenpost_international_premium_fallback_product( $shipment ) {
+		$fallback = $this->get_setting( 'label_wpi_premium_fallback_product', '' );
+
+		if ( empty( $fallback ) || ParcelServices::is_warenpost_international_premium_tracked( $shipment->get_country() ) ) {
+			return '';
+		}
+
+		$premium = $this->get_service( 'Premium' );
+
+		if ( ! $premium || ! $premium->book_as_default( $shipment ) ) {
+			return '';
+		}
+
+		if ( ! array_key_exists( $fallback, $this->get_available_label_products( $shipment ) ) ) {
+			return '';
+		}
+
+		return $fallback;
+	}
+
+	protected function get_warenpost_international_premium_fallback_product_options() {
+		$options = array(
+			'' => _x( 'None', 'dhl', 'shiptastic-integration-for-dhl' ),
+		);
+
+		foreach ( array( 'V53WPAK', 'V54EPAK', 'V55PAK' ) as $product_id ) {
+			if ( $product = $this->get_product( $product_id ) ) {
+				$options[ $product_id ] = $product->get_label();
+			}
+		}
+
+		return $options;
+	}
+
 	protected function get_config_set_return_label_settings() {
 		$settings = array(
 			array(
@@ -456,6 +517,16 @@ class DHL extends Auto {
 							'value'   => wc_bool_to_string( $this->get_setting( 'label_paperless_customs', 'yes' ) ),
 							'default' => 'yes',
 							'type'    => 'shiptastic_toggle',
+						),
+						array(
+							'title'   => _x( 'Warenpost International Premium Fallback', 'dhl', 'shiptastic-integration-for-dhl' ),
+							'desc'    => '<div class="wc-shiptastic-additional-desc ">' . sprintf( _x( 'Warenpost International Premium includes end-to-end tracking for <a href="%s" target="_blank">certain destinations</a> only. Book this product instead for all other destinations, in case available.', 'dhl', 'shiptastic-integration-for-dhl' ), 'https://www.dhl.de/warenpostinternational' ) . '</div>',
+							'id'      => 'label_wpi_premium_fallback_product',
+							'value'   => $this->get_setting( 'label_wpi_premium_fallback_product', '' ),
+							'default' => '',
+							'type'    => 'select',
+							'options' => $this->get_warenpost_international_premium_fallback_product_options(),
+							'class'   => 'wc-enhanced-select',
 						),
 						array(
 							'title'    => _x( 'Default Incoterms', 'dhl', 'shiptastic-integration-for-dhl' ),
