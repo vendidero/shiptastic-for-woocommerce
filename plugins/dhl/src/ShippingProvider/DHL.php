@@ -662,6 +662,25 @@ class DHL extends Auto {
 					)
 				);
 			}
+		} elseif ( 'shipping_method' === $configuration_set->get_setting_type() && in_array( $configuration_set->get_zone(), array( 'eu', 'int' ), true ) && 'simple' === $configuration_set->get_shipment_type() ) {
+			$settings = array_merge(
+				$settings,
+				array(
+					array(
+						'title'   => _x( 'Warenpost International Premium destinations', 'dhl', 'shiptastic-integration-for-dhl' ),
+						'desc'    => sprintf( _x( 'Offer this shipping method depending on whether Warenpost International Premium includes end-to-end tracking for the <a href="%s" target="_blank">destination</a>.', 'dhl', 'shiptastic-integration-for-dhl' ), 'https://www.dhl.de/warenpostinternational' ),
+						'id'      => 'wpi_premium_destinations',
+						'default' => '',
+						'type'    => 'select',
+						'options' => array(
+							''          => _x( 'All destinations', 'dhl', 'shiptastic-integration-for-dhl' ),
+							'tracked'   => _x( 'Destinations with tracking only', 'dhl', 'shiptastic-integration-for-dhl' ),
+							'untracked' => _x( 'Destinations without tracking only', 'dhl', 'shiptastic-integration-for-dhl' ),
+						),
+						'class'   => 'wc-enhanced-select',
+					),
+				)
+			);
 		}
 
 		return $settings;
