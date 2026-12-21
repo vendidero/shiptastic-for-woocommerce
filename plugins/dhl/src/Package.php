@@ -315,6 +315,7 @@ class Package {
 
 	public static function init_hooks() {
 		add_filter( 'woocommerce_shiptastic_shipment_label_types', array( __CLASS__, 'register_label_types' ), 10 );
+		add_filter( 'woocommerce_package_rates', array( '\\Vendidero\\Shiptastic\\DHL\\ParcelServices', 'filter_rates_by_warenpost_international_premium_destinations' ), 310, 2 );
 	}
 
 	public static function register_label_types( $types ) {

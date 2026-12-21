@@ -361,6 +361,64 @@ class ParcelServices {
 		return in_array( wc_strtoupper( $country ), self::get_warenpost_international_premium_tracked_countries(), true );
 	}
 
+	/**
+	 * Shipping methods may be restricted to destinations with (or without) Warenpost International Premium
+	 * end-to-end tracking (method label settings, EU and international zone).
+	 *
+	 * @param \WC_Shipping_Rate[] $rates
+	 * @param array $package
+	 *
+	 * @return \WC_Shipping_Rate[]
+	 */
+	public static function filter_rates_by_warenpost_international_premium_destinations( $rates, $package ) {
+		$country  = isset( $package['destination']['country'] ) ? $package['destination']['country'] : '';
+		$postcode = isset( $package['destination']['postcode'] ) ? $package['destination']['postcode'] : '';
+
+		if ( empty( $country ) || ! is_array( $rates ) ) {
+			return $rates;
+		}
+
+		$zone = \Vendidero\Shiptastic\Package::get_shipping_zone( $country, array( 'postcode' => $postcode ) );
+
+		if ( ! in_array( $zone, array( 'eu', 'int' ), true ) ) {
+			return $rates;
+		}
+
+		$is_tracked = self::is_warenpost_international_premium_tracked( $country );
+
+		foreach ( $rates as $rate_key => $rate ) {
+			if ( ! is_a( $rate, 'WC_Shipping_Rate' ) ) {
+				continue;
+			}
+
+			$method = wc_stc_get_shipping_provider_method( $rate );
+
+			if ( ! $method || 'dhl' !== $method->get_shipping_provider() ) {
+				continue;
+			}
+
+			$config_set = $method->get_configuration_set(
+				array(
+					'zone'                   => $zone,
+					'shipment_type'          => 'simple',
+					'shipping_provider_name' => 'dhl',
+				)
+			);
+
+			if ( ! $config_set ) {
+				continue;
+			}
+
+			$destinations = $config_set->get_setting( 'wpi_premium_destinations', '' );
+
+			if ( ( 'tracked' === $destinations && ! $is_tracked ) || ( 'untracked' === $destinations && $is_tracked ) ) {
+				unset( $rates[ $rate_key ] );
+			}
+		}
+
+		return $rates;
+	}
+
 	public static function get_pddp_countries() {
 		return array( 'NO', 'GB', 'CH', 'US' );
 	}
