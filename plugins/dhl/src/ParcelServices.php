@@ -334,6 +334,33 @@ class ParcelServices {
 		return array( 'DK', 'SE', 'FI', 'AT', 'BE', 'EE', 'LV', 'LT', 'CY', 'PL', 'BG', 'CZ', 'NL', 'IT', 'FR' );
 	}
 
+	/**
+	 * Destinations for which Warenpost International Premium includes end-to-end tracking and liability.
+	 * For other destinations tracking ends with the handover to the international transport.
+	 *
+	 * @see https://www.dhl.de/warenpostinternational (Destinationen Warenpost International Premium mit Tracking und Haftung)
+	 *
+	 * @return string[]
+	 */
+	public static function get_warenpost_international_premium_tracked_countries() {
+		$eu        = array( 'BE', 'DK', 'EE', 'FI', 'FR', 'GR', 'IE', 'IT', 'HR', 'LV', 'LT', 'LU', 'MT', 'MC', 'NL', 'AT', 'PL', 'PT', 'RO', 'SE', 'SK', 'SI', 'ES', 'CZ', 'HU' );
+		$non_eu    = array( 'AD', 'AU', 'BY', 'BR', 'CN', 'GE', 'GB', 'GG', 'HK', 'IN', 'IS', 'IM', 'IL', 'JP', 'JE', 'CA', 'KZ', 'KI', 'KR', 'LI', 'MY', 'MX', 'MD', 'NZ', 'NF', 'NO', 'PR', 'RU', 'CH', 'RS', 'SG', 'TW', 'TH', 'TR' );
+		$countries = array_merge( $eu, $non_eu );
+
+		/**
+		 * Filter to adjust the destinations for which Warenpost International Premium includes end-to-end tracking.
+		 *
+		 * @param string[] $countries ISO country codes.
+		 *
+		 * @package Vendidero/Shiptastic/DHL
+		 */
+		return (array) apply_filters( 'woocommerce_shiptastic_dhl_warenpost_international_premium_tracked_countries', $countries );
+	}
+
+	public static function is_warenpost_international_premium_tracked( $country ) {
+		return in_array( wc_strtoupper( $country ), self::get_warenpost_international_premium_tracked_countries(), true );
+	}
+
 	public static function get_pddp_countries() {
 		return array( 'NO', 'GB', 'CH', 'US' );
 	}
