@@ -2533,9 +2533,16 @@ a.button.wc-stc-shipment-action-button {
   }
 }
 
-.form-table tr.wc-settings-row-with-suffix p.description {
-  display: inline-block;
-  margin-top: 5px;
+.form-table tr.wc-settings-row-with-suffix {
+  td.forminp {
+    display: flex;
+    align-items: center;
+  }
+
+  p.description {
+    display: inline-block;
+    margin: 0 0 0 5px;
+  }
 }
 
 .woocommerce .form-table td.forminp-dimensions {
