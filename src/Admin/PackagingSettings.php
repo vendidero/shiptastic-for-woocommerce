@@ -176,6 +176,18 @@ class PackagingSettings {
 				'value'     => wc_format_localized_decimal( $packaging->get_weight() ),
 			),
 			array(
+				'title'     => _x( 'Filler weight', 'shipments', 'shiptastic-for-woocommerce' ),
+				'type'      => 'text',
+				'css'       => 'max-width: 60px;',
+				'class'     => 'wc_input_decimal',
+				'row_class' => 'with-suffix',
+				'desc_tip'  => sprintf( _x( 'The weight of filling material, e.g. paper or air cushions, per %s of empty space within the packaging (inner volume minus the volume of the items). It is added to the packaging weight, e.g. for shipping costs and labels.', 'shipments', 'shiptastic-for-woocommerce' ), wc_stc_get_volume_unit_label( wc_stc_get_packaging_volume_unit() ) ),
+				'id'        => 'filler_weight',
+				'desc'      => sprintf( _x( '%1$s per %2$s', 'shipments-filler-weight', 'shiptastic-for-woocommerce' ), wc_stc_get_packaging_weight_unit(), wc_stc_get_volume_unit_label( wc_stc_get_packaging_volume_unit() ) ),
+				'default'   => '',
+				'value'     => $packaging->get_filler_weight( 'edit' ) ? wc_format_localized_decimal( wc_format_decimal( self::to_filler_weight_per_volume_unit( $packaging->get_filler_weight() ), 4, true ) ) : '',
+			),
+			array(
 				'title' => _x( 'Dimensions', 'shipments', 'shiptastic-for-woocommerce' ),
 				'type'  => 'dimensions',
 				'id'    => 'dimensions',
@@ -229,6 +241,28 @@ class PackagingSettings {
 	 */
 	public static function to_packaging_weight( $weight, $packaging ) {
 		return wc_get_weight( (float) wc_format_decimal( $weight ), $packaging->get_weight_unit(), wc_stc_get_packaging_weight_unit() );
+	}
+
+	/**
+	 * Converts a filler weight per litre to the filler weight per packaging volume unit (e.g. per cubic foot).
+	 *
+	 * @param float $weight_per_litre
+	 *
+	 * @return float
+	 */
+	public static function to_filler_weight_per_volume_unit( $weight_per_litre ) {
+		return (float) $weight_per_litre * wc_stc_get_volume( 1, 'l', wc_stc_get_packaging_volume_unit() );
+	}
+
+	/**
+	 * Converts a filler weight per packaging volume unit (e.g. per cubic foot) to the filler weight per litre.
+	 *
+	 * @param float $weight_per_volume_unit
+	 *
+	 * @return float
+	 */
+	public static function to_filler_weight_per_litre( $weight_per_volume_unit ) {
+		return (float) $weight_per_volume_unit / wc_stc_get_volume( 1, 'l', wc_stc_get_packaging_volume_unit() );
 	}
 
 	/**
@@ -300,6 +334,8 @@ class PackagingSettings {
 								$value = self::to_packaging_dimension( $value, $packaging );
 							} elseif ( ! empty( $value ) && in_array( $option, array( 'weight', 'max_content_weight' ), true ) ) {
 								$value = self::to_packaging_weight( $value, $packaging );
+							} elseif ( ! empty( $value ) && 'filler_weight' === $option ) {
+								$value = self::to_filler_weight_per_litre( self::to_packaging_weight( $value, $packaging ) );
 							}
 
 							$packaging->$setter( $value );

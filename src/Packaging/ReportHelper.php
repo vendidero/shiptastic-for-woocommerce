@@ -97,6 +97,15 @@ class ReportHelper {
 				'count'     => _x( 'Count', 'shipments', 'shiptastic-for-woocommerce' ),
 			);
 
+			// Filler (e.g. packing material) included in the packaging weight.
+			if ( $report->has_filler_weight() ) {
+				$columns = array_merge(
+					array_slice( $columns, 0, 2, true ),
+					array( 'filler' => _x( 'Thereof filler', 'shipments', 'shiptastic-for-woocommerce' ) ),
+					array_slice( $columns, 2, null, true )
+				);
+			}
+
 			$actions       = self::get_report_actions( $report );
 			$countries     = WC()->countries->get_countries();
 			$packaging_ids = $report->get_packaging_ids();
@@ -113,7 +122,7 @@ class ReportHelper {
 				<?php endforeach; ?>
 
 				<?php if ( 'completed' === $report->get_status() ) : ?>
-					<p class="summary"><?php echo esc_html( $report->get_date_start()->date_i18n( wc_date_format() ) ); ?> &ndash; <?php echo esc_html( $report->get_date_end()->date_i18n( wc_date_format() ) ); ?>: <?php echo esc_html( wc_stc_format_shipment_weight( $report->get_total_weight(), wc_stc_get_packaging_weight_unit() ) ); ?> (<?php echo esc_html( sprintf( _x( '%d units', 'shipments-packaging-report', 'shiptastic-for-woocommerce' ), $report->get_total_count() ) ); ?>)</p>
+					<p class="summary"><?php echo esc_html( $report->get_date_start()->date_i18n( wc_date_format() ) ); ?> &ndash; <?php echo esc_html( $report->get_date_end()->date_i18n( wc_date_format() ) ); ?>: <?php echo esc_html( wc_stc_format_shipment_weight( $report->get_total_weight(), wc_stc_get_packaging_weight_unit() ) ); ?><?php echo $report->has_filler_weight() ? esc_html( ', ' . sprintf( _x( 'thereof %s filler', 'shipments-packaging-report', 'shiptastic-for-woocommerce' ), wc_stc_format_shipment_weight( $report->get_total_filler_weight(), wc_stc_get_packaging_weight_unit() ) ) ) : ''; ?> (<?php echo esc_html( sprintf( _x( '%d units', 'shipments-packaging-report', 'shiptastic-for-woocommerce' ), $report->get_total_count() ) ); ?>)</p>
 					<hr class="wp-header-end" />
 
 					<?php if ( ! empty( $packaging_ids ) ) : ?>
@@ -133,6 +142,9 @@ class ReportHelper {
 								<tr>
 									<td class="wc-shiptastic-packaging-report-table-packaging"><?php echo esc_html( ( $packaging && $packaging->get_id() > 0 ? $packaging->get_description() : _x( 'Unknown', 'shipments-packaging-title', 'shiptastic-for-woocommerce' ) ) ); ?></td>
 									<td class="wc-shiptastic-packaging-report-table-weight"><?php echo esc_html( wc_stc_format_shipment_weight( $report->get_packaging_weight( $packaging_id ), wc_stc_get_packaging_weight_unit() ) ); ?></td>
+									<?php if ( $report->has_filler_weight() ) : ?>
+										<td class="wc-shiptastic-packaging-report-table-filler"><?php echo esc_html( wc_stc_format_shipment_weight( $report->get_packaging_filler_weight( $packaging_id ), wc_stc_get_packaging_weight_unit() ) ); ?></td>
+									<?php endif; ?>
 									<td class="wc-shiptastic-packaging-report-table-count"><?php echo esc_html( $report->get_packaging_count( $packaging_id ) ); ?></td>
 								</tr>
 							<?php endforeach; ?>
@@ -144,7 +156,7 @@ class ReportHelper {
 					foreach ( $report->get_countries() as $country ) :
 						?>
 						<h4><?php echo esc_html( isset( $countries[ $country ] ) ? $countries[ $country ] : $country ); ?></h4>
-						<p class="summary"><?php echo esc_html( wc_stc_format_shipment_weight( $report->get_total_packaging_weight_by_country( $country ), wc_stc_get_packaging_weight_unit() ) ); ?> (<?php echo esc_html( sprintf( _x( '%d units', 'shipments-packaging-report', 'shiptastic-for-woocommerce' ), $report->get_total_packaging_count_by_country( $country ) ) ); ?>)</p>
+						<p class="summary"><?php echo esc_html( wc_stc_format_shipment_weight( $report->get_total_packaging_weight_by_country( $country ), wc_stc_get_packaging_weight_unit() ) ); ?><?php echo $report->has_filler_weight() ? esc_html( ', ' . sprintf( _x( 'thereof %s filler', 'shipments-packaging-report', 'shiptastic-for-woocommerce' ), wc_stc_format_shipment_weight( $report->get_total_packaging_filler_weight_by_country( $country ), wc_stc_get_packaging_weight_unit() ) ) ) : ''; ?> (<?php echo esc_html( sprintf( _x( '%d units', 'shipments-packaging-report', 'shiptastic-for-woocommerce' ), $report->get_total_packaging_count_by_country( $country ) ) ); ?>)</p>
 						<table class="wp-list-table widefat fixed striped posts wc-shiptastic-packaging-report-details" cellspacing="0">
 							<thead>
 							<tr>
@@ -161,6 +173,9 @@ class ReportHelper {
 								<tr>
 									<td class="wc-shiptastic-packaging-report-table-packaging"><?php echo esc_html( ( $packaging && $packaging->get_id() > 0 ? $packaging->get_description() : _x( 'Unknown', 'shipments-packaging-title', 'shiptastic-for-woocommerce' ) ) ); ?></td>
 									<td class="wc-shiptastic-packaging-report-table-weight"><?php echo esc_html( wc_stc_format_shipment_weight( $report->get_packaging_weight( $packaging_id, $country ), wc_stc_get_packaging_weight_unit() ) ); ?></td>
+									<?php if ( $report->has_filler_weight() ) : ?>
+										<td class="wc-shiptastic-packaging-report-table-filler"><?php echo esc_html( wc_stc_format_shipment_weight( $report->get_packaging_filler_weight( $packaging_id, $country ), wc_stc_get_packaging_weight_unit() ) ); ?></td>
+									<?php endif; ?>
 									<td class="wc-shiptastic-packaging-report-table-count"><?php echo esc_html( $report->get_packaging_count( $packaging_id, $country ) ); ?></td>
 								</tr>
 							<?php endforeach; ?>

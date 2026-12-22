@@ -313,6 +313,16 @@ class ShippingMethod extends \WC_Shipping_Method {
 				'default' => array(),
 			),
 		);
+
+		/**
+		 * Filter to adjust the settings (form fields) of Shiptastic shipping methods.
+		 *
+		 * @param array          $form_fields The form fields.
+		 * @param ShippingMethod $method The shipping method.
+		 *
+		 * @package Vendidero/Shiptastic
+		 */
+		$this->instance_form_fields = (array) apply_filters( 'woocommerce_shiptastic_shipping_method_form_fields', $this->instance_form_fields, $this );
 	}
 
 	public function get_rule_conditional_operators() {
@@ -931,6 +941,11 @@ class ShippingMethod extends \WC_Shipping_Method {
 
 					if ( apply_filters( 'woocommerce_shiptastic_shipping_method_include_box_weight', true ) ) {
 						$total_weight += wc_get_weight( $packaging->getEmptyWeight(), strtolower( get_option( 'woocommerce_weight_unit' ) ), 'g' );
+
+						// Filler for the empty space, items volume in mm³ to litres.
+						if ( $filler_weight = $packaging->get_packaging()->get_filler_weight_by_content_volume( $items->getVolume() / 1000000 ) ) {
+							$total_weight += wc_get_weight( $filler_weight, strtolower( get_option( 'woocommerce_weight_unit' ) ), wc_stc_get_packaging_weight_unit() );
+						}
 					}
 
 					foreach ( $items as $item ) {
@@ -967,6 +982,17 @@ class ShippingMethod extends \WC_Shipping_Method {
 							'package_has_missing_shipping_classes' => $has_missing_shipping_classes,
 						)
 					);
+
+					/**
+					 * Filter to adjust the data of a packed package (e.g. the package weight) before matching the rules.
+					 *
+					 * @param array          $package_data The package data.
+					 * @param PackagingBox   $packaging The packaging box.
+					 * @param ShippingMethod $method The shipping method.
+					 *
+					 * @package Vendidero/Shiptastic
+					 */
+					$package_data = (array) apply_filters( 'woocommerce_shiptastic_shipping_method_package_data', $package_data, $packaging, $this );
 
 					$package_applied_rules = array();
 					$applicable_rule_costs = array();
@@ -1099,6 +1125,18 @@ class ShippingMethod extends \WC_Shipping_Method {
 				}
 
 				if ( ! empty( $applied_rules ) ) {
+					/**
+					 * Filter to adjust the total costs of the shipping method, e.g. to add surcharges.
+					 *
+					 * @param float          $total_cost The total costs.
+					 * @param array          $applied_rules The packages and the rules applied.
+					 * @param array          $package The shipping package.
+					 * @param ShippingMethod $method The shipping method.
+					 *
+					 * @package Vendidero/Shiptastic
+					 */
+					$total_cost = (float) apply_filters( 'woocommerce_shiptastic_shipping_method_total_costs', $total_cost, $applied_rules, $package, $this );
+
 					if ( $is_debug_mode ) {
 						$package_count = 0;
 
@@ -1242,7 +1280,7 @@ class ShippingMethod extends \WC_Shipping_Method {
 		 *
 		 * @param float          $costs The rule costs.
 		 * @param array          $rule The rule.
-		 * @param array          $package_data The package data, e.g. package_weight (in g), package_item_count.
+		 * @param array          $package_data The package data, e.g. package_weight (in shop weight unit, incl. the packaging), package_item_count.
 		 * @param ShippingMethod $method The shipping method instance.
 		 *
 		 * @package Vendidero/Shiptastic

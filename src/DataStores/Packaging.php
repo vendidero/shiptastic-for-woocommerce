@@ -51,6 +51,7 @@ class Packaging extends WC_Data_Store_WP implements WC_Object_Data_Store_Interfa
 		'_available_shipping_provider',
 		'_available_shipping_classes',
 		'_configuration_sets',
+		'_filler_weight',
 	);
 
 	protected $meta_type = 'stc_packaging';

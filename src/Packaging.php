@@ -55,6 +55,7 @@ class Packaging extends WC_Data implements LabelConfigurationSet {
 		'date_created'                => null,
 		'weight'                      => 0,
 		'max_content_weight'          => 0,
+		'filler_weight'               => '',
 		'width'                       => 0,
 		'weight_unit'                 => 'kg',
 		'height'                      => 0,
@@ -185,6 +186,44 @@ class Packaging extends WC_Data implements LabelConfigurationSet {
 		}
 
 		return $max_content_weight;
+	}
+
+	/**
+	 * Returns the filler weight (e.g. packing material) per litre of empty space within the packaging (in packaging weight unit).
+	 * Use wc_stc_get_volume() to convert it to another volume unit, e.g. per cubic foot.
+	 *
+	 * @param  string $context What the value is for. Valid values are 'view' and 'edit'.
+	 * @return string
+	 */
+	public function get_filler_weight( $context = 'view' ) {
+		$filler_weight = $this->get_prop( 'filler_weight', $context );
+
+		if ( 'view' === $context && ! empty( $filler_weight ) && $this->get_weight_unit() !== wc_stc_get_packaging_weight_unit() ) {
+			$filler_weight = wc_get_weight( (float) $filler_weight, wc_stc_get_packaging_weight_unit(), $this->get_weight_unit() );
+		}
+
+		return $filler_weight;
+	}
+
+	/**
+	 * Returns the weight of the filler (in packaging weight unit) needed to fill the empty space of the packaging.
+	 *
+	 * @param float $content_volume The volume of the content in litres.
+	 *
+	 * @return float
+	 */
+	public function get_filler_weight_by_content_volume( $content_volume ) {
+		$filler_weight = (float) wc_format_decimal( $this->get_filler_weight() );
+
+		if ( $filler_weight <= 0 ) {
+			return 0.0;
+		}
+
+		// Inner volume (falls back to the outer dimensions) to litres.
+		$inner_volume = wc_stc_get_volume_in_litres( $this->get_inner_volume(), wc_stc_get_packaging_dimension_unit() );
+		$empty_volume = max( 0.0, $inner_volume - max( 0.0, (float) $content_volume ) );
+
+		return (float) apply_filters( 'woocommerce_shiptastic_packaging_filler_weight', $empty_volume * $filler_weight, $content_volume, $this );
 	}
 
 	/**
@@ -540,6 +579,15 @@ class Packaging extends WC_Data implements LabelConfigurationSet {
 	 */
 	public function set_max_content_weight( $weight ) {
 		$this->set_prop( 'max_content_weight', empty( $weight ) ? 0 : wc_format_decimal( $weight, 2, true ) );
+	}
+
+	/**
+	 * Set the filler weight per litre of empty space.
+	 *
+	 * @param string $weight The weight.
+	 */
+	public function set_filler_weight( $weight ) {
+		$this->set_prop( 'filler_weight', empty( $weight ) ? '' : wc_format_decimal( $weight, 6, true ) );
 	}
 
 	/**

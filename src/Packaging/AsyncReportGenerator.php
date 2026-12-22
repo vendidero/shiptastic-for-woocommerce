@@ -105,13 +105,15 @@ class AsyncReportGenerator {
 
 				if ( ! isset( $packaging_data[ $country ][ "$packaging_id" ] ) ) {
 					$packaging_data[ $country ][ "$packaging_id" ] = array(
-						'count'        => 0,
-						'weight_in_kg' => 0.0,
+						'count'               => 0,
+						'weight_in_kg'        => 0.0,
+						'filler_weight_in_kg' => 0.0,
 					);
 				}
 
-				$packaging_data[ $country ][ "$packaging_id" ]['count']        += 1;
-				$packaging_data[ $country ][ "$packaging_id" ]['weight_in_kg'] += wc_add_number_precision( (float) wc_get_weight( $packaging_weight, 'kg', $shipment->get_weight_unit() ), false );
+				$packaging_data[ $country ][ "$packaging_id" ]['count']               += 1;
+				$packaging_data[ $country ][ "$packaging_id" ]['weight_in_kg']        += wc_add_number_precision( (float) wc_get_weight( $packaging_weight, 'kg', $shipment->get_weight_unit() ), false );
+				$packaging_data[ $country ][ "$packaging_id" ]['filler_weight_in_kg'] += wc_add_number_precision( (float) wc_get_weight( (float) $shipment->get_packaging_filler_weight(), 'kg', $shipment->get_weight_unit() ), false );
 
 				++$shipments_processed;
 			}
@@ -136,36 +138,46 @@ class AsyncReportGenerator {
 		$report           = new Report( $this->get_id() );
 		$count_total      = 0;
 		$weight_total     = 0.0;
+		$filler_total     = 0.0;
 		$packaging_totals = array();
 
 		foreach ( $tmp_result as $country => $packaging_ids ) {
 			$country_count_total  = 0;
 			$country_weight_total = 0.0;
+			$country_filler_total = 0.0;
 
 			foreach ( $packaging_ids as $packaging_id => $totals ) {
+				$filler_weight = isset( $totals['filler_weight_in_kg'] ) ? (float) $totals['filler_weight_in_kg'] : 0.0;
+
 				$count_total          += (int) $totals['count'];
 				$weight_total         += (float) $totals['weight_in_kg'];
+				$filler_total         += $filler_weight;
 				$country_count_total  += (int) $totals['count'];
 				$country_weight_total += (float) $totals['weight_in_kg'];
+				$country_filler_total += $filler_weight;
 
 				if ( ! isset( $packaging_totals[ "$packaging_id" ] ) ) {
 					$packaging_totals[ "$packaging_id" ] = array(
-						'count'        => 0,
-						'weight_in_kg' => 0.0,
+						'count'               => 0,
+						'weight_in_kg'        => 0.0,
+						'filler_weight_in_kg' => 0.0,
 					);
 				}
 
-				$packaging_totals[ "$packaging_id" ]['count']        += (int) $totals['count'];
-				$packaging_totals[ "$packaging_id" ]['weight_in_kg'] += (float) $totals['weight_in_kg'];
+				$packaging_totals[ "$packaging_id" ]['count']               += (int) $totals['count'];
+				$packaging_totals[ "$packaging_id" ]['weight_in_kg']        += (float) $totals['weight_in_kg'];
+				$packaging_totals[ "$packaging_id" ]['filler_weight_in_kg'] += $filler_weight;
 
 				$report->set_packaging_count_by_country( $country, $packaging_id, (int) $totals['count'] );
 				$report->set_packaging_weight_by_country( $country, $packaging_id, (float) wc_remove_number_precision( $totals['weight_in_kg'] ) );
+				$report->set_packaging_filler_weight_by_country( $country, $packaging_id, (float) wc_remove_number_precision( $filler_weight ) );
 			}
 
 			$country_weight_total = (float) wc_remove_number_precision( $country_weight_total );
 
 			$report->set_total_packaging_count_by_country( $country, $country_count_total );
 			$report->set_total_packaging_weight_by_country( $country, $country_weight_total );
+			$report->set_total_packaging_filler_weight_by_country( $country, (float) wc_remove_number_precision( $country_filler_total ) );
 		}
 
 		foreach ( $packaging_totals as $packaging_id => $totals ) {
@@ -173,9 +185,12 @@ class AsyncReportGenerator {
 
 			$report->set_packaging_count( $packaging_id, $totals['count'] );
 			$report->set_packaging_weight( $packaging_id, $packaging_weight_total );
+			$report->set_packaging_filler_weight( $packaging_id, (float) wc_remove_number_precision( $totals['filler_weight_in_kg'] ) );
 		}
 
 		$weight_total = (float) wc_remove_number_precision( $weight_total );
+
+		$report->set_total_filler_weight( (float) wc_remove_number_precision( $filler_total ) );
 
 		Package::log( sprintf( 'Completed packaging count: %d', $count_total ) );
 		Package::log( sprintf( 'Completed packaging weight: %s', $weight_total ) );

@@ -164,6 +164,7 @@ abstract class Shipment extends WC_Data {
 		'height'                          => '',
 		'length'                          => '',
 		'packaging_weight'                => '',
+		'packaging_filler_weight'         => '',
 		'packaging_title'                 => '',
 		'weight_unit'                     => '',
 		'dimension_unit'                  => '',
@@ -705,13 +706,65 @@ abstract class Shipment extends WC_Data {
 			$weight = wc_format_decimal( 0 );
 
 			if ( $packaging = $this->get_packaging() ) {
-				if ( ! empty( $packaging->get_weight() ) ) {
-					$weight = wc_get_weight( $packaging->get_weight(), $this->get_weight_unit(), wc_stc_get_packaging_weight_unit() );
-				}
+				$weight = $this->get_packaging_weight_incl_filler( $packaging );
 			}
 		}
 
 		return $weight;
+	}
+
+	/**
+	 * Returns the weight of the filler (e.g. packing material) within the packaging. The filler weight is included
+	 * in the packaging weight.
+	 *
+	 * @param string $context What the value is for. Valid values are 'view' and 'edit'.
+	 *
+	 * @return string
+	 */
+	public function get_packaging_filler_weight( $context = 'view' ) {
+		$weight = $this->get_prop( 'packaging_filler_weight', $context );
+
+		if ( 'view' === $context && '' === $weight ) {
+			$weight = wc_format_decimal( 0 );
+
+			// Calculate on the fly unless the packaging weight has been stored (without filler).
+			if ( '' === $this->get_packaging_weight( 'edit' ) && ( $packaging = $this->get_packaging() ) ) {
+				$weight = $this->calculate_packaging_filler_weight( $packaging );
+			}
+		}
+
+		return $weight;
+	}
+
+	/**
+	 * Calculates the weight (in shipment weight unit) of the filler needed for the empty space of the packaging.
+	 *
+	 * @param Packaging $packaging
+	 *
+	 * @return string
+	 */
+	protected function calculate_packaging_filler_weight( $packaging ) {
+		$weight = 0.0;
+
+		if ( ! empty( $packaging->get_filler_weight() ) ) {
+			$content_volume = wc_stc_get_volume_in_litres( (float) $this->get_content_volume(), $this->get_dimension_unit() );
+			$weight         = (float) wc_get_weight( $packaging->get_filler_weight_by_content_volume( $content_volume ), $this->get_weight_unit(), wc_stc_get_packaging_weight_unit() );
+		}
+
+		return wc_format_decimal( $weight );
+	}
+
+	/**
+	 * Returns the weight (in shipment weight unit) of the packaging incl. the filler needed for the empty space.
+	 *
+	 * @param Packaging $packaging
+	 *
+	 * @return string
+	 */
+	protected function get_packaging_weight_incl_filler( $packaging ) {
+		$weight = (float) wc_get_weight( (float) $packaging->get_weight(), $this->get_weight_unit(), wc_stc_get_packaging_weight_unit() );
+
+		return wc_format_decimal( $weight + (float) $this->calculate_packaging_filler_weight( $packaging ) );
 	}
 
 	public function get_packaging_title( $context = 'view' ) {
@@ -2667,6 +2720,10 @@ abstract class Shipment extends WC_Data {
 		$this->set_prop( 'packaging_weight', '' === $weight ? '' : wc_format_decimal( $weight ) );
 	}
 
+	public function set_packaging_filler_weight( $weight ) {
+		$this->set_prop( 'packaging_filler_weight', '' === $weight ? '' : wc_format_decimal( $weight ) );
+	}
+
 	public function set_packaging_title( $title ) {
 		$this->set_prop( 'packaging_title', $title );
 	}
@@ -3017,18 +3074,20 @@ abstract class Shipment extends WC_Data {
 			$dimension_unit = wc_stc_get_packaging_dimension_unit();
 
 			$props = array(
-				'width'            => wc_get_dimension( $packaging->get_width(), $this->get_dimension_unit(), $dimension_unit ),
-				'length'           => wc_get_dimension( $packaging->get_length(), $this->get_dimension_unit(), $dimension_unit ),
-				'height'           => wc_get_dimension( $packaging->get_height(), $this->get_dimension_unit(), $dimension_unit ),
-				'packaging_weight' => wc_get_weight( $packaging->get_weight(), $this->get_weight_unit(), wc_stc_get_packaging_weight_unit() ),
-				'packaging_title'  => $packaging->get_title(),
+				'width'                   => wc_get_dimension( $packaging->get_width(), $this->get_dimension_unit(), $dimension_unit ),
+				'length'                  => wc_get_dimension( $packaging->get_length(), $this->get_dimension_unit(), $dimension_unit ),
+				'height'                  => wc_get_dimension( $packaging->get_height(), $this->get_dimension_unit(), $dimension_unit ),
+				'packaging_weight'        => $this->get_packaging_weight_incl_filler( $packaging ),
+				'packaging_filler_weight' => $this->calculate_packaging_filler_weight( $packaging ),
+				'packaging_title'         => $packaging->get_title(),
 			);
 
 			$this->set_props( $props );
 		} else {
 			$props   = array(
-				'packaging_weight' => '',
-				'packaging_title'  => '',
+				'packaging_weight'        => '',
+				'packaging_filler_weight' => '',
+				'packaging_title'         => '',
 			);
 			$changes = $this->get_changes();
 

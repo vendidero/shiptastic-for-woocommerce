@@ -44,8 +44,9 @@ class Report {
 		$args['totals'] = wp_parse_args(
 			$args['totals'],
 			array(
-				'weight_in_kg' => 0.0,
-				'count'        => 0,
+				'weight_in_kg'        => 0.0,
+				'filler_weight_in_kg' => 0.0,
+				'count'               => 0,
 			)
 		);
 
@@ -227,6 +228,7 @@ class Report {
 
 		$this->set_total_count( 0 );
 		$this->set_total_weight( 0 );
+		$this->set_total_filler_weight( 0 );
 		$this->set_date_requested( new \WC_DateTime() );
 		$this->set_status( 'pending' );
 		$this->set_version( Package::get_version() );
@@ -386,6 +388,79 @@ class Report {
 		}
 
 		$this->args['countries'][ $country ]['weight_in_kg'] = (float) wc_format_decimal( $weight );
+	}
+
+	/**
+	 * Returns the weight of the filler (e.g. packing material) included in the total weight.
+	 *
+	 * @param bool|int $round
+	 * @param string   $unit
+	 *
+	 * @return float
+	 */
+	public function get_total_filler_weight( $round = true, $unit = '' ) {
+		$unit   = '' === $unit ? wc_stc_get_packaging_weight_unit() : $unit;
+		$weight = wc_get_weight( (float) $this->args['totals']['filler_weight_in_kg'], $unit, 'kg' );
+
+		return $this->maybe_round( $weight, $round );
+	}
+
+	public function set_total_filler_weight( $weight ) {
+		$this->args['totals']['filler_weight_in_kg'] = wc_format_decimal( floatval( $weight ) );
+	}
+
+	public function has_filler_weight() {
+		return $this->get_total_filler_weight( false, 'kg' ) > 0;
+	}
+
+	/**
+	 * Returns the weight of the filler (e.g. packing material) included in the packaging weight.
+	 *
+	 * @param int|string $packaging_id
+	 * @param string     $country
+	 * @param bool|int   $round
+	 * @param string     $unit
+	 *
+	 * @return float
+	 */
+	public function get_packaging_filler_weight( $packaging_id, $country = '', $round = true, $unit = '' ) {
+		$unit   = '' === $unit ? wc_stc_get_packaging_weight_unit() : $unit;
+		$weight = 0.0;
+
+		if ( '' === $country ) {
+			if ( isset( $this->args['packaging'][ "$packaging_id" ]['filler_weight_in_kg'] ) ) {
+				$weight = $this->args['packaging'][ "$packaging_id" ]['filler_weight_in_kg'];
+			}
+		} elseif ( isset( $this->args['countries'][ $country ]['packaging'][ "$packaging_id" ]['filler_weight_in_kg'] ) ) {
+			$weight = $this->args['countries'][ $country ]['packaging'][ "$packaging_id" ]['filler_weight_in_kg'];
+		}
+
+		return $this->maybe_round( wc_get_weight( (float) $weight, $unit, 'kg' ), $round );
+	}
+
+	public function get_total_packaging_filler_weight_by_country( $country, $round = true, $unit = '' ) {
+		$unit   = '' === $unit ? wc_stc_get_packaging_weight_unit() : $unit;
+		$weight = isset( $this->args['countries'][ $country ]['filler_weight_in_kg'] ) ? $this->args['countries'][ $country ]['filler_weight_in_kg'] : 0.0;
+
+		return $this->maybe_round( wc_get_weight( (float) $weight, $unit, 'kg' ), $round );
+	}
+
+	public function set_packaging_filler_weight( $packaging_id, $weight ) {
+		$this->set_packaging_weight( $packaging_id, $this->get_packaging_weight( $packaging_id, '', false, 'kg' ) );
+
+		$this->args['packaging'][ "$packaging_id" ]['filler_weight_in_kg'] = (float) wc_format_decimal( $weight );
+	}
+
+	public function set_packaging_filler_weight_by_country( $country, $packaging_id, $weight ) {
+		$this->set_packaging_weight_by_country( $country, $packaging_id, $this->get_packaging_weight( $packaging_id, $country, false, 'kg' ) );
+
+		$this->args['countries'][ $country ]['packaging'][ "$packaging_id" ]['filler_weight_in_kg'] = (float) wc_format_decimal( $weight );
+	}
+
+	public function set_total_packaging_filler_weight_by_country( $country, $weight ) {
+		$this->set_total_packaging_weight_by_country( $country, $this->get_total_packaging_weight_by_country( $country, false, 'kg' ) );
+
+		$this->args['countries'][ $country ]['filler_weight_in_kg'] = (float) wc_format_decimal( $weight );
 	}
 
 	protected function maybe_round( $total, $round = true ) {

@@ -192,6 +192,7 @@ class SimpleShipment extends Shipment {
 					'country'                         => $country,
 					'weight'                          => $this->get_weight( 'edit' ),
 					'packaging_weight'                => $this->get_packaging_weight( 'edit' ),
+					'packaging_filler_weight'         => $this->get_packaging_filler_weight( 'edit' ),
 					'pickup_location_code'            => $order_shipment->has_pickup_location() ? $order_shipment->get_pickup_location_code() : '',
 					'pickup_location_customer_number' => $order_shipment->has_pickup_location() ? $order_shipment->get_pickup_location_customer_number() : '',
 					'length'                          => $dimensions['length'],
