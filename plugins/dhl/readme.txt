@@ -4,7 +4,7 @@ Tags: shipping, DHL, shiptastic, woocommerce
 Requires at least: 6.7
 Tested up to: 7.2
 Stable tag: 4.2.4
-Requires PHP: 7.0
+Requires PHP: 7.4
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -30,7 +30,7 @@ Please report security bugs found in the source code of the Shiptastic Integrati
 * WordPress 4.9 or newer
 * WooCommerce 3.9 (newest version recommended)
 * Shiptastic for WooCommerce
-* PHP Version 7.0 or newer
+* PHP Version 7.4 or newer
 
 == External services ==
 

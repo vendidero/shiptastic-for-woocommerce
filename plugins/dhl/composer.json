@@ -9,7 +9,7 @@
   "version": "dev-main",
   "require": {
     "automattic/jetpack-autoloader": "^2.11.18 || ^3.0 || ^4.0 || ^5.0 || ^6.0",
-    "php": ">=5.6|>=7.0",
+    "php": ">=7.4",
     "composer/installers": "^2.4"
   },
   "require-dev": {

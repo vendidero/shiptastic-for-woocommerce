@@ -7,7 +7,7 @@
  * Author URI: https://vendidero.de
  * Version: 4.2.4
  * Requires at least: 6.7
- * Requires PHP: 7.0
+ * Requires PHP: 7.4
  * License: GPLv3
  * Requires Plugins: shiptastic-for-woocommerce
  */
@@ -18,7 +18,7 @@ if ( ! defined( 'WC_STC_INTEGRATION_FOR_DHL_IS_STANDALONE_PLUGIN' ) ) {
 	define( 'WC_STC_INTEGRATION_FOR_DHL_IS_STANDALONE_PLUGIN', true );
 }
 
-if ( version_compare( PHP_VERSION, '5.6.0', '<' ) ) {
+if ( version_compare( PHP_VERSION, '7.4.0', '<' ) ) {
 	return;
 }
 

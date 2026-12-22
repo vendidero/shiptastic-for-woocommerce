@@ -7,7 +7,7 @@
  * Author URI: https://vendidero.com
  * Version: 1.2.0
  * Requires at least: 6.7
- * Requires PHP: 7.0
+ * Requires PHP: 7.4
  * License: GPLv3
  * Requires Plugins: shiptastic-for-woocommerce
  *
@@ -16,7 +16,7 @@
  */
 defined( 'ABSPATH' ) || exit;
 
-if ( version_compare( PHP_VERSION, '7.0.0', '<' ) ) {
+if ( version_compare( PHP_VERSION, '7.4.0', '<' ) ) {
 	return;
 }
 

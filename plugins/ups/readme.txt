@@ -4,7 +4,7 @@ Tags: ups, shipping label, woocommerce shipping, return label, access point
 Requires at least: 6.7
 Tested up to: 7.0
 Stable tag: 1.2.0
-Requires PHP: 7.0
+Requires PHP: 7.4
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -70,7 +70,7 @@ This plugin is developed by vendidero and is not affiliated with, endorsed or sp
 * WordPress 5.4 or newer
 * WooCommerce (newest version recommended)
 * [Shiptastic for WooCommerce](https://wordpress.org/plugins/shiptastic-for-woocommerce/)
-* PHP Version 7.0 or newer
+* PHP Version 7.4 or newer
 * A UPS account (account number)
 
 = Automatic Installation =
