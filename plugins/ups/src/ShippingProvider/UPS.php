@@ -648,6 +648,13 @@ class UPS extends Auto {
 		$locations     = array();
 		$location_data = Package::get_api()->find_access_points( $address, $query_args['limit'] );
 
+		/**
+		 * API error (e.g. not connected): Return null so that the result is not cached as "no pickup locations found".
+		 */
+		if ( ! is_array( $location_data ) ) {
+			return null;
+		}
+
 		foreach ( $location_data as $location ) {
 			if ( $pickup_location = $this->get_pickup_location_from_api_response( $location ) ) {
 				$locations[] = $pickup_location;

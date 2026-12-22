@@ -199,8 +199,12 @@ class Api extends REST {
 			),
 		);
 
-		$response  = $this->post( 'locations/' . $this->get_api_version() . '/search/availabilities/64', $request );
-		$locations = array();
+		$response = $this->post( 'locations/' . $this->get_api_version() . '/search/availabilities/64', $request );
+
+		/**
+		 * Return null on errors (e.g. not connected) to prevent caching the (empty) result.
+		 */
+		$locations = null;
 
 		if ( ! $response->is_error() ) {
 			$body      = $response->get_body();
