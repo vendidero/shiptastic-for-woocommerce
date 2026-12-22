@@ -387,8 +387,13 @@ jobs:
           # Ship runtime packages within /vendor (only in case the plugin requires any, see bin/plugin-info.php needs-vendor).
           # The standalone plugin's main file loads vendor/autoload_packages.php.
           if [ "$PLUGIN_NEEDS_VENDOR" == "yes" ]; then
+            # The jetpack autoloader version depends on the minimum PHP/WordPress versions of the standalone plugin, see
+            # bin/jetpack-autoloader-constraint.php. composer.json is restored afterwards (build only).
+            cp composer.json "$RUNNER_TEMP/composer.json"
+            php ../bin/jetpack-autoloader-constraint.php . --apply
             COMPOSER_AUTH="{\"github-oauth\": {\"github.com\": \"${{ secrets.GITHUB_TOKEN }}\"}}" composer install --no-dev --no-interaction --prefer-dist
             composer dump-autoload
+            cp "$RUNNER_TEMP/composer.json" composer.json
             git add vendor/. --force
           fi
 
