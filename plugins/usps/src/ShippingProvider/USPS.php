@@ -570,8 +570,12 @@ class USPS extends Auto {
 	protected function fetch_pickup_locations( $address, $query_args = array() ) {
 		$address = $this->parse_pickup_location_address_args( $address );
 
-		if ( ! $this->is_us_address( $address ) || ! ( $api = Package::get_api() ) ) {
+		if ( ! $this->is_us_address( $address ) ) {
 			return array();
+		}
+
+		if ( ! $api = Package::get_api() ) {
+			return null;
 		}
 
 		$limit     = max( 1, absint( isset( $query_args['limit'] ) ? $query_args['limit'] : $this->get_pickup_locations_max_results() ) );
