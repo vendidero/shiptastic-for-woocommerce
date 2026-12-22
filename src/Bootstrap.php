@@ -52,6 +52,7 @@ class Bootstrap {
 		Warehouse\Orders::init();
 		Inbound::init();
 		Receiving::init();
+		DataRetention::init();
 		Warehouse\Handoff::init();
 		Warehouse\ShipmentReport::init();
 		Warehouse\Returns::init();

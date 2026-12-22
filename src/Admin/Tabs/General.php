@@ -668,6 +668,58 @@ class General extends Tab {
 				'type' => 'sectionend',
 				'id'   => 'shipments_options',
 			),
+
+			array(
+				'title' => _x( 'Data retention', 'shipments', 'shiptastic-for-woocommerce' ),
+				'type'  => 'title',
+				'desc'  => sprintf( _x( 'Choose how long to keep shipments. Shipments of orders anonymized or deleted by WooCommerce (e.g. %s) are anonymized or deleted as well.', 'shipments', 'shiptastic-for-woocommerce' ), '<a href="' . esc_url( admin_url( 'admin.php?page=wc-settings&tab=account' ) ) . '">' . _x( 'personal data retention', 'shipments', 'shiptastic-for-woocommerce' ) . '</a>' ),
+				'id'    => 'shipments_retention_options',
+			),
+
+			array(
+				'title'   => _x( 'Enable', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc'    => _x( 'Delete or anonymize shipments automatically after a retention period.', 'shipments', 'shiptastic-for-woocommerce' ),
+				'id'      => 'woocommerce_shiptastic_shipment_retention_enable',
+				'default' => 'no',
+				'type'    => 'shiptastic_toggle',
+			),
+
+			array(
+				'title'             => _x( 'Retain shipments', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc_tip'          => _x( 'Shipments (incl. returns) created before this period are deleted or anonymized automatically, regardless of their status. Labels are not cancelled at the shipping service provider. Leave empty to keep shipments.', 'shipments', 'shiptastic-for-woocommerce' ),
+				'id'                => 'woocommerce_shiptastic_shipment_retention',
+				'type'              => 'relative_date_selector',
+				'placeholder'       => _x( 'N/A', 'shipments-retention', 'shiptastic-for-woocommerce' ),
+				'default'           => array(
+					'number' => '',
+					'unit'   => 'years',
+				),
+				'autoload'          => false,
+				'custom_attributes' => array(
+					'data-show_if_woocommerce_shiptastic_shipment_retention_enable' => '',
+				),
+			),
+
+			array(
+				'title'             => _x( 'After retention period', 'shipments', 'shiptastic-for-woocommerce' ),
+				'desc_tip'          => _x( 'Delete shipments incl. items, labels, attachments and photos, or anonymize them: personal data (e.g. addresses except the country, tracking), labels, attachments and photos are removed while shipments and items are kept, e.g. for packaging reports.', 'shipments', 'shiptastic-for-woocommerce' ),
+				'id'                => 'woocommerce_shiptastic_shipment_retention_mode',
+				'type'              => 'select',
+				'default'           => 'delete',
+				'options'           => array(
+					'delete'    => _x( 'Delete shipments', 'shipments-retention', 'shiptastic-for-woocommerce' ),
+					'anonymize' => _x( 'Anonymize shipments', 'shipments-retention', 'shiptastic-for-woocommerce' ),
+				),
+				'class'             => 'wc-enhanced-select',
+				'custom_attributes' => array(
+					'data-show_if_woocommerce_shiptastic_shipment_retention_enable' => '',
+				),
+			),
+
+			array(
+				'type' => 'sectionend',
+				'id'   => 'shipments_retention_options',
+			),
 		);
 
 		return $settings;
