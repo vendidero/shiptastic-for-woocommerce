@@ -440,7 +440,7 @@ class Package {
 	 * @return bool
 	 */
 	public static function is_packing_supported() {
-		return version_compare( phpversion(), '7.4', '>=' ) && apply_filters( 'woocommerce_shiptastic_enable_rucksack_packaging', true );
+		return apply_filters( 'woocommerce_shiptastic_enable_rucksack_packaging', true );
 	}
 
 	public static function is_integration() {

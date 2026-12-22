@@ -8,7 +8,7 @@
  * Text Domain: shiptastic-for-woocommerce
  * Version: 6.0.0
  * Requires at least: 6.7
- * Requires PHP: 5.6
+ * Requires PHP: 7.4
  * License: GPLv3
  * Requires Plugins: woocommerce
  * WC requires at least: 3.9

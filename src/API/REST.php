@@ -40,11 +40,9 @@ abstract class REST extends \Vendidero\Shiptastic\API\Api {
 			 * Prevent full precision for floats in json.
 			 * @see https://stackoverflow.com/questions/42981409/php7-1-json-encode-float-issue
 			 */
-			if ( version_compare( PHP_VERSION, '7.1', '>=' ) ) {
-				$current_precision = ini_get( 'serialize_precision' );
+			$current_precision = ini_get( 'serialize_precision' );
 
-				@ini_set( 'serialize_precision', -1 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.IniSet.Risky
-			}
+			@ini_set( 'serialize_precision', -1 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.IniSet.Risky
 
 			$body_args = wp_json_encode( $body_args, JSON_PRETTY_PRINT );
 
