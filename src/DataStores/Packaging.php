@@ -649,7 +649,8 @@ class Packaging extends WC_Data_Store_WP implements WC_Object_Data_Store_Interfa
 			foreach ( (array) $results as $packaging_id ) {
 				$packaging = wc_stc_get_packaging( $packaging_id );
 
-				if ( ! $packaging->supports_shipping_provider( $shipment->get_shipping_provider() ) ) {
+				// The (cached) packaging may have been deleted meanwhile.
+				if ( ! $packaging || ! $packaging->supports_shipping_provider( $shipment->get_shipping_provider() ) ) {
 					continue;
 				}
 
