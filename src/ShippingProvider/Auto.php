@@ -1446,7 +1446,9 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 		$cache_key_values = array(
 			$query_args['limit'],
 			$address['country'],
+			$address['state'],
 			$address['postcode'],
+			$address['city'],
 			$address['address_1'],
 		);
 
@@ -1462,6 +1464,13 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 
 		foreach ( $cache_key_values as $cache_key_value ) {
 			$cache_key .= '_' . sanitize_key( $cache_key_value );
+		}
+
+		/**
+		 * Transient names must not exceed 172 characters.
+		 */
+		if ( strlen( $cache_key ) > 172 ) {
+			$cache_key = "woocommerce_stc_pickup_{$this->get_name()}_" . md5( $cache_key );
 		}
 
 		return $cache_key;
