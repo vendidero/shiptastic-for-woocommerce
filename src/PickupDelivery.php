@@ -750,18 +750,9 @@ class PickupDelivery {
 		$context   = isset( $_POST['context'] ) ? wc_clean( wp_unslash( $_POST['context'] ) ) : 'checkout';
 		$context   = in_array( $context, array( 'customer', 'checkout' ), true ) ? $context : 'checkout';
 
-		if ( empty( $postcode ) ) {
-			$postcode = wc()->customer->get_shipping_postcode() ? wc()->customer->get_shipping_postcode() : wc()->customer->get_billing_postcode();
-		}
+		$address_args = self::get_search_pickup_location_address_args( $postcode, $address_1, wc()->customer );
 
-		$pickup_data = self::get_pickup_location_data(
-			$context,
-			true,
-			array(
-				'postcode'  => $postcode,
-				'address_1' => $address_1,
-			)
-		);
+		$pickup_data = self::get_pickup_location_data( $context, true, $address_args );
 
 		$locations = array();
 
@@ -777,6 +768,50 @@ class PickupDelivery {
 				'locations' => $locations,
 			)
 		);
+	}
+
+	/**
+	 * Address args used to search for pickup locations by the postcode (and address) entered by the customer.
+	 * Missing args (e.g. the city or country) are filled with the customer's address.
+	 *
+	 * @param string $postcode
+	 * @param string $address_1
+	 * @param \WC_Customer|null $customer
+	 *
+	 * @return array
+	 */
+	public static function get_search_pickup_location_address_args( $postcode, $address_1 = '', $customer = null ) {
+		$customer_postcode  = '';
+		$customer_address_1 = '';
+
+		if ( $customer ) {
+			$customer_postcode  = $customer->get_shipping_postcode() ? $customer->get_shipping_postcode() : $customer->get_billing_postcode();
+			$customer_address_1 = $customer->get_shipping_address_1() ? $customer->get_shipping_address_1() : $customer->get_billing_address_1();
+		}
+
+		$address_args = array(
+			'postcode'  => $postcode,
+			'address_1' => $address_1,
+		);
+
+		if ( empty( $postcode ) ) {
+			$address_args['postcode'] = $customer_postcode;
+		} elseif ( wc_normalize_postcode( $postcode ) !== wc_normalize_postcode( $customer_postcode ) ) {
+			/**
+			 * Searching for a postcode other than the customer's postcode: Do not combine the postcode with the
+			 * customer's city (and state) as carrier APIs (e.g. UPS) tend to prefer the city over the postcode or
+			 * filter results by the city (which would not find any pickup locations).
+			 */
+			$address_args['city']  = '';
+			$address_args['state'] = '';
+
+			// The (prefilled) customer's address does not belong to the postcode either.
+			if ( ! empty( $address_1 ) && wc_strtolower( trim( $address_1 ) ) === wc_strtolower( trim( $customer_address_1 ) ) ) {
+				$address_args['address_1'] = '';
+			}
+		}
+
+		return $address_args;
 	}
 
 	protected static function is_edit_address_page() {

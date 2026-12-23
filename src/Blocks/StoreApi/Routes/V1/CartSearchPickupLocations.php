@@ -107,6 +107,10 @@ class CartSearchPickupLocations extends AbstractCartRoute {
 			)
 		);
 
+		/**
+		 * The search address contains the customer's city (and state), see PickupDelivery::get_search_pickup_location_address_args()
+		 */
+		$address  = array_merge( $address, PickupDelivery::get_search_pickup_location_address_args( $address['postcode'], $address['address_1'], WC()->customer ) );
 		$provider = wc_clean( wp_unslash( $request['provider'] ) );
 		$results  = PickupDelivery::get_pickup_location_data( 'checkout', true, $address, $provider );
 
