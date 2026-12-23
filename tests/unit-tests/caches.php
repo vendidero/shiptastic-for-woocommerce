@@ -9,6 +9,33 @@ use Vendidero\Shiptastic\Tests\Helpers\PackagingHelper;
  */
 class Caches extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 
+	function test_clear_transients_tool_deletes_cached_data() {
+		set_transient( 'woocommerce_stc_pickup_dhl_20_de__12203_berlin', array( 'test' ), DAY_IN_SECONDS );
+		set_transient( 'woocommerce_stc_address_validation_' . md5( 'test' ), array( 'test' ), DAY_IN_SECONDS );
+		set_transient( 'wc_stc_usps_test_token', 'token', DAY_IN_SECONDS );
+
+		// Other tools do not delete our transients.
+		do_action( 'woocommerce_system_status_tool_executed', array( 'id' => 'clear_expired_transients' ) );
+		$this->assertNotFalse( get_transient( 'woocommerce_stc_pickup_dhl_20_de__12203_berlin' ) );
+
+		do_action( 'woocommerce_system_status_tool_executed', array( 'id' => 'clear_transients', 'success' => true ) );
+
+		$this->assertFalse( get_transient( 'woocommerce_stc_pickup_dhl_20_de__12203_berlin' ) );
+		$this->assertFalse( get_transient( 'woocommerce_stc_address_validation_' . md5( 'test' ) ) );
+		// Other transients (e.g. access tokens) are kept.
+		$this->assertEquals( 'token', get_transient( 'wc_stc_usps_test_token' ) );
+
+		// REST API/WP-CLI
+		set_transient( 'woocommerce_stc_pickup_ups_20_de__73569', array(), DAY_IN_SECONDS );
+		do_action( 'woocommerce_rest_insert_system_status_tool', array( 'id' => 'clear_transients' ), new WP_REST_Request() );
+		$this->assertFalse( get_transient( 'woocommerce_stc_pickup_ups_20_de__73569' ) );
+
+		delete_transient( 'wc_stc_usps_test_token' );
+
+		$tools = apply_filters( 'woocommerce_debug_tools', array( 'clear_transients' => array( 'desc' => 'WooCommerce.' ) ) );
+		$this->assertStringContainsString( 'Shiptastic', $tools['clear_transients']['desc'] );
+	}
+
 	function test_temp_disable() {
 		$this->assertEquals( true, \Vendidero\Shiptastic\Caches\Helper::is_enabled( 'shipments' ) );
 		\Vendidero\Shiptastic\Caches\Helper::disable( 'shipments' );

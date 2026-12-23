@@ -29,6 +29,93 @@ class Helper {
 		);
 
 		add_action( 'before_woocommerce_init', array( __CLASS__, 'register_non_persistent_groups' ) );
+
+		/**
+		 * Clear our transients together with WooCommerce's transients (WooCommerce > Status > Tools > Clear transients),
+		 * executed via the admin (first hook) or the REST API/WP-CLI (second hook).
+		 */
+		add_action( 'woocommerce_system_status_tool_executed', array( __CLASS__, 'on_system_status_tool_executed' ) );
+		add_action( 'woocommerce_rest_insert_system_status_tool', array( __CLASS__, 'on_system_status_tool_executed' ) );
+		add_filter( 'woocommerce_debug_tools', array( __CLASS__, 'register_clear_transients_tool_description' ), 20 );
+	}
+
+	/**
+	 * Transient prefixes of (temporary) data which is safe to delete, e.g. cached API results.
+	 *
+	 * @return string[]
+	 */
+	public static function get_clearable_transient_prefixes() {
+		/**
+		 * Filter the transient prefixes which are deleted by the WooCommerce clear transients tool.
+		 * Do only add prefixes of cached data which is fetched again on demand (e.g. no access tokens).
+		 *
+		 * @param string[] $prefixes The transient name prefixes.
+		 */
+		return array_filter(
+			(array) apply_filters(
+				'woocommerce_shiptastic_clearable_transient_prefixes',
+				array(
+					'woocommerce_stc_pickup_',
+					'woocommerce_stc_address_validation_',
+				)
+			)
+		);
+	}
+
+	/**
+	 * Delete transients (stored in the options table) by our clearable prefixes.
+	 *
+	 * @return int Number of deleted transients.
+	 */
+	public static function delete_transients() {
+		global $wpdb;
+
+		$deleted = 0;
+
+		foreach ( self::get_clearable_transient_prefixes() as $prefix ) {
+			$option_names = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->prepare(
+					"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s",
+					$wpdb->esc_like( '_transient_' . $prefix ) . '%'
+				)
+			);
+
+			// Use the transient API to clear (object) caches too.
+			foreach ( $option_names as $option_name ) {
+				if ( delete_transient( substr( $option_name, strlen( '_transient_' ) ) ) ) {
+					++$deleted;
+				}
+			}
+
+			// Orphaned timeouts.
+			$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->prepare(
+					"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s",
+					$wpdb->esc_like( '_transient_timeout_' . $prefix ) . '%'
+				)
+			);
+		}
+
+		return $deleted;
+	}
+
+	/**
+	 * @param array $tool
+	 *
+	 * @return void
+	 */
+	public static function on_system_status_tool_executed( $tool ) {
+		if ( is_array( $tool ) && isset( $tool['id'] ) && 'clear_transients' === $tool['id'] ) {
+			self::delete_transients();
+		}
+	}
+
+	public static function register_clear_transients_tool_description( $tools ) {
+		if ( isset( $tools['clear_transients']['desc'] ) ) {
+			$tools['clear_transients']['desc'] .= ' ' . _x( 'Includes cached Shiptastic data, e.g. pickup location searches.', 'shipments', 'shiptastic-for-woocommerce' );
+		}
+
+		return $tools;
 	}
 
 	/**
