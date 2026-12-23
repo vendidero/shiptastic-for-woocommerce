@@ -32,6 +32,13 @@ class ShippingMethod extends \WC_Shipping_Method {
 	protected $instance_form_fields_cache_key = null;
 
 	/**
+	 * The (resolved) method whose rules are shared with this method, false if this method uses its own rules.
+	 *
+	 * @var ShippingMethod|false|null
+	 */
+	protected $shipping_rules_source_method = null;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param int $instance_id Shipping method instance ID.
@@ -274,6 +281,12 @@ class ShippingMethod extends \WC_Shipping_Method {
 				'id'          => 'stc_shipping_rules_title',
 				'default'     => '',
 				'description' => sprintf( _x( 'Configure shipping costs per packaging option. Within cart, a rucksack algorithm will automatically fit the items in the packaging option(s) available and calculate it\'s cost.<br/> Some important hints on the calculation logic: <ol><li>The <i>from</i> value (e.g. 3) is expected to be inclusive (greater or equal 3). The <i>to</i> value (e.g. 5) is expected to be exclusive (smaller than 5).</li><li>Leave the <i>to</i> value empty for your last packaging rule to match all subsequent values.</li><li>All conditions must be met for the shipping rule to apply.</li><li>In case a free shipping rule is available, the conditional logic automatically stops.</li><li>The <i>all remaining packaging</i> rules will be used for available packaging options without custom rules and serve as fallback in case no applicable rule was found.</li><li>In case no <i>all remaining packaging</i> rule exists, only packaging options with custom rules will be used for packing.</li></ol>', 'shipments', 'shiptastic-for-woocommerce' ) ),
+			),
+			'shipping_rules_source'                    => array(
+				'title'    => _x( 'Rules from', 'shipments', 'shiptastic-for-woocommerce' ),
+				'type'     => 'stc_shipping_rules_source',
+				'default'  => '',
+				'desc_tip' => _x( 'Use the rules (incl. packaging and cost calculation) of another shipping method, e.g. to maintain the rates of a carrier within multiple shipping zones once. Settings specific to this method (e.g. the title) are not shared.', 'shipments', 'shiptastic-for-woocommerce' ),
 			),
 			'multiple_shipments_cost_calculation_mode' => array(
 				'title'    => _x( 'Multiple packages', 'shipments', 'shiptastic-for-woocommerce' ),
@@ -755,6 +768,10 @@ class ShippingMethod extends \WC_Shipping_Method {
 	}
 
 	public function get_cache( $property = null, $default_value = null ) {
+		if ( $source = $this->get_shipping_rules_source_method() ) {
+			return $source->get_cache( $property, $default_value );
+		}
+
 		$cache = wp_parse_args(
 			$this->get_option( 'cache', array() ),
 			array(
@@ -1983,6 +2000,271 @@ class ShippingMethod extends \WC_Shipping_Method {
 	 * @param mixed  $value Value to set.
 	 * @return bool was anything saved?
 	 */
+	/**
+	 * Options shared with methods using the rules of this method (see shipping_rules_source).
+	 *
+	 * @return string[]
+	 */
+	public function get_shared_option_keys() {
+		/**
+		 * Filter the options of a shipping method which are shared with methods using its rules.
+		 *
+		 * @param string[]       $keys The option keys.
+		 * @param ShippingMethod $method The shipping method.
+		 *
+		 * @package Vendidero/Shiptastic
+		 */
+		return (array) apply_filters(
+			'woocommerce_shiptastic_shipping_method_shared_option_keys',
+			array(
+				'shipping_rules',
+				'packaging',
+				'cache',
+				'multiple_shipments_cost_calculation_mode',
+				'multiple_rules_cost_calculation_mode',
+			),
+			$this
+		);
+	}
+
+	/**
+	 * Instance options shared with another method (shipping_rules_source) are retrieved from that method.
+	 *
+	 * @param string $key
+	 * @param mixed  $empty_value
+	 *
+	 * @return mixed
+	 */
+	public function get_instance_option( $key, $empty_value = null ) {
+		if ( 'shipping_rules_source' !== $key && in_array( $key, $this->get_shared_option_keys(), true ) ) {
+			if ( $source = $this->get_shipping_rules_source_method() ) {
+				return $source->get_instance_option( $key, $empty_value );
+			}
+		}
+
+		return parent::get_instance_option( $key, $empty_value );
+	}
+
+	/**
+	 * @return int The instance id of the method whose rules are used (as stored), 0 if the own rules are used.
+	 */
+	public function get_shipping_rules_source() {
+		return absint( parent::get_instance_option( 'shipping_rules_source', '' ) );
+	}
+
+	/**
+	 * @param int $instance_id
+	 *
+	 * @return ShippingMethod|false
+	 */
+	protected static function get_shipping_method_by_instance_id( $instance_id ) {
+		$instance_id = absint( $instance_id );
+		$method      = $instance_id > 0 ? \WC_Shipping_Zones::get_shipping_method( $instance_id ) : false;
+
+		return is_a( $method, '\Vendidero\Shiptastic\ShippingMethod\ShippingMethod' ) ? $method : false;
+	}
+
+	/**
+	 * Resolves the method whose rules are used by this method. In case the source uses the rules of another method
+	 * too, the chain is followed. Falls back to the own rules (false) in case the chain is circular or the
+	 * source does not exist any longer.
+	 *
+	 * @return ShippingMethod|false
+	 */
+	public function get_shipping_rules_source_method() {
+		if ( ! is_null( $this->shipping_rules_source_method ) ) {
+			return $this->shipping_rules_source_method;
+		}
+
+		$this->shipping_rules_source_method = false;
+
+		$visited = array( $this->get_instance_id() );
+		$current = $this;
+		$source  = false;
+
+		while ( $current->get_shipping_rules_source() ) {
+			$source_id = $current->get_shipping_rules_source();
+
+			if ( in_array( $source_id, $visited, true ) ) {
+				// Circular reference: use the own rules.
+				$source = false;
+				break;
+			}
+
+			$next = self::get_shipping_method_by_instance_id( $source_id );
+
+			if ( ! $next ) {
+				// The (last) source does not exist any longer: use its own rules.
+				break;
+			}
+
+			$visited[] = $source_id;
+			$source    = $next;
+			$current   = $next;
+		}
+
+		$this->shipping_rules_source_method = $source;
+
+		return $this->shipping_rules_source_method;
+	}
+
+	/**
+	 * Other Shiptastic shipping methods (of all shipping zones) which may serve as source for the rules of this method.
+	 *
+	 * @return array instance id => label
+	 */
+	public function get_shipping_rules_source_options() {
+		$options = array();
+		$zones   = \WC_Shipping_Zones::get_zones();
+
+		$zones[] = array(
+			'zone_id'          => 0,
+			'zone_name'        => _x( 'Locations not covered by your other zones', 'shipments', 'shiptastic-for-woocommerce' ),
+			'shipping_methods' => ( new \WC_Shipping_Zone( 0 ) )->get_shipping_methods(),
+		);
+
+		foreach ( $zones as $zone ) {
+			foreach ( $zone['shipping_methods'] as $method ) {
+				if ( ! is_a( $method, '\Vendidero\Shiptastic\ShippingMethod\ShippingMethod' ) || $method->get_instance_id() === $this->get_instance_id() ) {
+					continue;
+				}
+
+				$options[ $method->get_instance_id() ] = sprintf( '%1$s – %2$s', $zone['zone_name'], $method->get_title() );
+			}
+		}
+
+		// Distinguish methods of the same zone sharing the same title by their instance id.
+		$counts = array_count_values( $options );
+
+		foreach ( $options as $instance_id => $label ) {
+			if ( $counts[ $label ] > 1 ) {
+				$options[ $instance_id ] = sprintf( '%1$s (#%2$d)', $label, $instance_id );
+			}
+		}
+
+		return $options;
+	}
+
+	/**
+	 * @param string $key
+	 * @param array  $data
+	 *
+	 * @return string
+	 */
+	protected function generate_stc_shipping_rules_source_html( $key, $data ) {
+		$field_key = $this->get_field_key( $key );
+		$value     = $this->get_shipping_rules_source();
+		$options   = $this->get_shipping_rules_source_options();
+		$source    = $this->get_shipping_rules_source_method();
+		$hide      = array( 'table.wc-shiptastic-shipping-rules' );
+
+		foreach ( $this->get_shared_option_keys() as $shared_key ) {
+			if ( in_array( $shared_key, array( 'shipping_rules', 'packaging', 'cache' ), true ) ) {
+				continue;
+			}
+
+			$hide[] = '#' . $this->get_field_key( $shared_key );
+		}
+
+		ob_start();
+		?>
+		<tr valign="top" class="wc-stc-shipping-rules-source-row">
+			<th scope="row" class="titledesc">
+				<label for="<?php echo esc_attr( $field_key ); ?>"><?php echo wp_kses_post( $data['title'] ); ?> <?php echo $this->get_tooltip_html( $data ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
+			</th>
+			<td class="forminp">
+				<select name="<?php echo esc_attr( $field_key ); ?>" id="<?php echo esc_attr( $field_key ); ?>" class="wc-enhanced-select wc-stc-shipping-rules-source" data-hide="<?php echo esc_attr( implode( ',', $hide ) ); ?>" style="min-width: 350px;">
+					<option value=""><?php echo esc_html_x( 'This method (own rules)', 'shipments', 'shiptastic-for-woocommerce' ); ?></option>
+					<?php foreach ( $options as $instance_id => $label ) : ?>
+						<option value="<?php echo esc_attr( $instance_id ); ?>" <?php selected( $value, $instance_id ); ?>><?php echo esc_html( $label ); ?></option>
+					<?php endforeach; ?>
+				</select>
+				<?php if ( $value && ! $source ) : ?>
+					<p class="description wc-stc-shipping-rules-source-missing"><?php echo esc_html_x( 'The shipping method chosen does not exist any longer (or uses the rules of this method). This method uses its own rules.', 'shipments', 'shiptastic-for-woocommerce' ); ?></p>
+				<?php endif; ?>
+				<?php foreach ( $options as $instance_id => $label ) : ?>
+					<p class="description wc-stc-shipping-rules-source-notice" data-source="<?php echo esc_attr( $instance_id ); ?>" style="display: none;">
+						<?php
+						printf(
+							/* translators: 1: edit link start, 2: edit link end */
+							esc_html_x( 'This method uses the rules, packaging and cost calculation of the chosen method. Changes to the rules of the chosen method apply to this method too. %1$sEdit rules%2$s', 'shipments', 'shiptastic-for-woocommerce' ),
+							'<a href="' . esc_url( admin_url( 'admin.php?page=wc-settings&tab=shipping&instance_id=' . absint( $instance_id ) ) ) . '" target="_blank">',
+							' &rarr;</a>'
+						);
+						?>
+					</p>
+				<?php endforeach; ?>
+				<script type="text/javascript">
+					jQuery( function( $ ) {
+						var $select = $( '#<?php echo esc_js( $field_key ); ?>' );
+
+						function toggle() {
+							var source = $select.val(),
+								$hide  = $( $select.data( 'hide' ) );
+
+							$hide.each( function() {
+								var $el = $( this );
+
+								( $el.is( 'select, input, textarea' ) ? $el.closest( 'tr' ) : $el ).toggle( ! source );
+							} );
+
+							$select.closest( 'td' ).find( '.wc-stc-shipping-rules-source-notice' ).hide().filter( '[data-source="' + source + '"]' ).show();
+						}
+
+						$select.on( 'change', toggle );
+						toggle();
+					} );
+				</script>
+			</td>
+		</tr>
+		<?php
+		return ob_get_clean();
+	}
+
+	/**
+	 * @param string $key
+	 * @param mixed  $value
+	 *
+	 * @return string
+	 */
+	public function validate_stc_shipping_rules_source_field( $key, $value ) {
+		$source_id = absint( is_scalar( $value ) ? $value : 0 );
+
+		if ( ! $source_id || $source_id === $this->get_instance_id() ) {
+			return '';
+		}
+
+		$visited = array( $this->get_instance_id() );
+		$current = self::get_shipping_method_by_instance_id( $source_id );
+
+		if ( ! $current ) {
+			return '';
+		}
+
+		// Prevent circular references, e.g. A uses the rules of B which uses the rules of A.
+		while ( $current ) {
+			if ( in_array( $current->get_instance_id(), $visited, true ) ) {
+				\WC_Admin_Settings::add_error( _x( 'The shipping method chosen uses the rules of this method. Please choose another method.', 'shipments', 'shiptastic-for-woocommerce' ) );
+
+				return '';
+			}
+
+			$visited[] = $current->get_instance_id();
+			$current   = $current->get_shipping_rules_source() ? self::get_shipping_method_by_instance_id( $current->get_shipping_rules_source() ) : false;
+		}
+
+		return (string) $source_id;
+	}
+
+	public function process_admin_options() {
+		$result = parent::process_admin_options();
+
+		// Resolve the source again (e.g. while rendering the settings after saving).
+		$this->shipping_rules_source_method = null;
+
+		return $result;
+	}
+
 	public function update_option( $key, $value = '' ) {
 		if ( empty( $this->instance_settings ) ) {
 			$this->init_instance_settings();
