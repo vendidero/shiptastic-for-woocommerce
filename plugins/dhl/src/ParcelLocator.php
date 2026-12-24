@@ -135,15 +135,15 @@ class ParcelLocator {
 	}
 
 	public static function get_supported_countries() {
-		$countries = array( 'DE', 'AT' );
-
 		/**
-		 * Check if the address_2 field has been removed, e.g. via customizer as
-		 * the address_2 field is necessary for non-DE pickup stations.
+		 * DHL supports addressing pickup locations (Packstation, Postfiliale, Paketshop) directly for Germany only:
+		 * international lockers, post offices and retail outlets (e.g. the Wunsch-Poststation of the Austrian Post
+		 * found via the location finder) cannot be addressed directly. Use DHL Paket International with the Closest Droppoint
+		 * delivery type (preferred delivery type) instead.
+		 *
+		 * @see https://developer.dhl.com/api-reference/parcel-de-shipping-post-parcel-germany-v2 (Locker, PostOffice)
 		 */
-		if ( 'hidden' === get_option( 'woocommerce_checkout_address_2_field', 'optional' ) ) {
-			$countries = array( 'DE' );
-		}
+		$countries = array( 'DE' );
 
 		/**
 		 * Filter to enable DHL parcel shop delivery for certain countries.
@@ -152,9 +152,17 @@ class ParcelLocator {
 		 *
 		 * @package Vendidero/Shiptastic/DHL
 		 */
-		$codes = apply_filters( 'woocommerce_shiptastic_dhl_parcel_locator_countries', $countries );
+		$codes = (array) apply_filters( 'woocommerce_shiptastic_dhl_parcel_locator_countries', $countries );
 
-		return $codes;
+		/**
+		 * Pickup locations outside of Germany are transmitted as address (incl. the location within address_2):
+		 * skip these countries in case the address_2 field has been removed, e.g. via customizer.
+		 */
+		if ( 'hidden' === get_option( 'woocommerce_checkout_address_2_field', 'optional' ) ) {
+			$codes = array_intersect( $codes, array( 'DE' ) );
+		}
+
+		return array_values( $codes );
 	}
 
 	public static function get_excluded_gateways() {
