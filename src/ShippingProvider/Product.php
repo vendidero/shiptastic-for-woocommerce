@@ -45,6 +45,16 @@ class Product {
 
 	protected $description = '';
 
+	/**
+	 * The carrier (code) transporting the parcel, e.g. dhl, in case the shipping provider (e.g. a multi-carrier
+	 * shipping platform) offers products of multiple carriers.
+	 *
+	 * @var string
+	 */
+	protected $carrier = '';
+
+	protected $carrier_title = '';
+
 	public function __construct( $shipping_provider, $args = array() ) {
 		if ( is_a( $shipping_provider, 'Vendidero\Shiptastic\Interfaces\ShippingProvider' ) ) {
 			$this->shipping_provider      = $shipping_provider;
@@ -72,6 +82,8 @@ class Product {
 				'dimension_unit' => get_option( 'woocommerce_dimension_unit' ),
 				'weight_unit'    => get_option( 'woocommerce_weight_unit' ),
 				'meta'           => array(),
+				'carrier'        => '',
+				'carrier_title'  => '',
 			)
 		);
 
@@ -88,6 +100,8 @@ class Product {
 		$this->parent_id      = $args['parent_id'];
 		$this->label          = $args['label'];
 		$this->description    = $args['description'];
+		$this->carrier        = (string) $args['carrier'];
+		$this->carrier_title  = (string) $args['carrier_title'];
 		$this->meta           = (array) $args['meta'];
 		$this->shipment_types = array_filter( (array) $args['shipment_types'] );
 		$this->countries      = is_null( $args['countries'] ) ? null : array_filter( (array) $args['countries'] );
@@ -160,6 +174,30 @@ class Product {
 
 	public function get_description() {
 		return $this->description;
+	}
+
+	/**
+	 * @return string The carrier (code) transporting the parcel, empty in case the provider is the carrier.
+	 */
+	public function get_carrier() {
+		return $this->carrier;
+	}
+
+	/**
+	 * @return string The carrier title, e.g. DHL, falls back to the shipping provider title.
+	 */
+	public function get_carrier_title() {
+		$title = $this->carrier_title;
+
+		if ( '' === $title ) {
+			if ( '' !== $this->carrier ) {
+				$title = strtoupper( $this->carrier );
+			} elseif ( $provider = $this->get_shipping_provider() ) {
+				$title = $provider->get_title();
+			}
+		}
+
+		return $title;
 	}
 
 	public function get_price() {
@@ -322,10 +360,15 @@ class Product {
 				'height'         => null,
 				'dimension_unit' => '',
 				'parent_id'      => null,
+				'carrier'        => '',
 			)
 		);
 
 		$include_product = true;
+
+		if ( ! empty( $filter_args['carrier'] ) && ! in_array( $this->get_carrier(), (array) $filter_args['carrier'], true ) ) {
+			$include_product = false;
+		}
 
 		if ( ! is_null( $filter_args['parent_id'] ) && (string) $this->get_parent_id() !== (string) $filter_args['parent_id'] ) {
 			$include_product = false;

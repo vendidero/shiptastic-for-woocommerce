@@ -1511,7 +1511,8 @@ abstract class Shipment extends WC_Data {
 
 		if ( 'view' === $context && empty( $title ) ) {
 			if ( $provider = $this->get_shipping_provider_instance() ) {
-				$title = $provider->get_title();
+				// Multi-carrier shipping platforms: the carrier transporting the shipment.
+				$title = is_callable( array( $provider, 'get_title_by_shipment' ) ) ? $provider->get_title_by_shipment( $this ) : $provider->get_title();
 			}
 		}
 
