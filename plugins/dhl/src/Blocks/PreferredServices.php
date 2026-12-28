@@ -239,6 +239,24 @@ final class PreferredServices {
 		);
 	}
 
+	/**
+	 * The available preferred days are requested from the DHL API. Do not request them while hydrating cart data (server-side)
+	 * outside of the cart/checkout, e.g. for the mini cart or add to cart buttons on product pages.
+	 *
+	 * @return bool
+	 */
+	private function cart_data_needs_preferred_days() {
+		$is_rest_request = ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || ( is_callable( array( WC(), 'is_rest_api_request' ) ) && WC()->is_rest_api_request() );
+		$needs_days      = $is_rest_request || is_cart() || is_checkout();
+
+		/**
+		 * Whether the cart data (Store API) needs to include the available preferred days.
+		 *
+		 * @param boolean $needs_days
+		 */
+		return (bool) apply_filters( 'woocommerce_shiptastic_dhl_cart_data_include_preferred_days', $needs_days );
+	}
+
 	private function get_cart_data() {
 		$customer                = wc()->customer;
 		$preferred_days          = array();
@@ -249,7 +267,7 @@ final class PreferredServices {
 			$api_preferred_days = array();
 			$shipping_postcode  = WC()->customer->get_shipping_postcode();
 
-			if ( ! empty( $shipping_postcode ) ) {
+			if ( ! empty( $shipping_postcode ) && $this->cart_data_needs_preferred_days() ) {
 				try {
 					$api_preferred_days = Package::get_api()->get_preferred_available_days( $shipping_postcode );
 				} catch ( \Exception $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch
@@ -269,7 +287,10 @@ final class PreferredServices {
 
 			$preferred_day = WC()->session->get( 'dhl_preferred_day' ) ? WC()->session->get( 'dhl_preferred_day' ) : '';
 
-			if ( ! empty( $preferred_day ) && ! array_key_exists( $preferred_day, $api_preferred_days ) ) {
+			/**
+			 * Do only reset the chosen preferred day in case the available days have been requested.
+			 */
+			if ( ! empty( $preferred_day ) && $this->cart_data_needs_preferred_days() && ! array_key_exists( $preferred_day, $api_preferred_days ) ) {
 				WC()->session->set( 'dhl_preferred_day', '' );
 				$preferred_day = '';
 			}

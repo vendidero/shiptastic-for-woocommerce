@@ -316,6 +316,13 @@ class Package {
 	public static function init_hooks() {
 		add_filter( 'woocommerce_shiptastic_shipment_label_types', array( __CLASS__, 'register_label_types' ), 10 );
 		add_filter( 'woocommerce_package_rates', array( '\\Vendidero\\Shiptastic\\DHL\\ParcelServices', 'filter_rates_by_warenpost_international_premium_destinations' ), 310, 2 );
+		add_filter( 'woocommerce_shiptastic_clearable_transient_prefixes', array( __CLASS__, 'register_clearable_transient_prefixes' ), 10 );
+	}
+
+	public static function register_clearable_transient_prefixes( $prefixes ) {
+		$prefixes[] = 'woocommerce_stc_dhl_preferred_days_';
+
+		return $prefixes;
 	}
 
 	public static function register_label_types( $types ) {

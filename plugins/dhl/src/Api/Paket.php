@@ -198,17 +198,82 @@ class Paket {
 		$args['postcode']   = $postcode;
 		$args['start_date'] = $starting_date->format( 'Y-m-d' );
 
-		try {
-			$preferred_services = $this->get_parcel_services_api()->get_services( $args );
-			$preferred_days     = $this->get_preferred_days( $preferred_services );
-		} catch ( Exception $e ) {
-			throw $e;
+		/**
+		 * The available days are requested while rendering, e.g. the cart data (mini cart) - cache the dates
+		 * (not the translated labels) per postcode and start date.
+		 */
+		$cache_key = self::get_preferred_days_cache_key( $args['postcode'], $args['start_date'] );
+		$dates     = get_transient( $cache_key );
+
+		if ( ! is_array( $dates ) ) {
+			try {
+				$preferred_services = $this->get_parcel_services_api()->get_services( $args );
+			} catch ( Exception $e ) {
+				/**
+				 * Briefly cache failed requests (e.g. API timeouts, unknown postcodes) to prevent each subsequent (page) request
+				 * from waiting for the API again.
+				 *
+				 * @param integer $duration The cache duration in seconds, 0 to disable caching of failed requests.
+				 */
+				$failed_cache_duration = absint( apply_filters( 'woocommerce_shiptastic_dhl_preferred_days_failed_request_cache_duration', 10 * MINUTE_IN_SECONDS ) );
+
+				if ( $failed_cache_duration > 0 ) {
+					set_transient( $cache_key, array(), $failed_cache_duration );
+				}
+
+				throw $e;
+			}
+
+			$dates = $this->get_preferred_dates( $preferred_services );
+
+			/**
+			 * Adjust the duration (in seconds) the available preferred days are cached per postcode and start date.
+			 *
+			 * @param integer $duration The cache duration in seconds, 0 to disable caching.
+			 */
+			$cache_duration = absint( apply_filters( 'woocommerce_shiptastic_dhl_preferred_days_cache_duration', HOUR_IN_SECONDS ) );
+
+			if ( $cache_duration > 0 ) {
+				set_transient( $cache_key, $dates, $cache_duration );
+			}
 		}
 
-		return $preferred_days;
+		return $this->get_preferred_days_by_dates( $dates );
+	}
+
+	public static function get_preferred_days_cache_key( $postcode, $start_date ) {
+		return 'woocommerce_stc_dhl_preferred_days_' . md5( wp_json_encode( array( (string) $postcode, (string) $start_date ) ) );
+	}
+
+	/**
+	 * @param object $preferred_services The available services API response.
+	 *
+	 * @return string[] Available dates (Y-m-d).
+	 */
+	protected function get_preferred_dates( $preferred_services ) {
+		$dates  = array();
+		$tz_obj = new DateTimeZone( 'Europe/Berlin' );
+
+		if ( isset( $preferred_services->preferredDay->available ) && $preferred_services->preferredDay->available && isset( $preferred_services->preferredDay->validDays ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			foreach ( $preferred_services->preferredDay->validDays as $days_value ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+				$starting_date = new DateTime( $days_value->start, $tz_obj );
+				$dates[]       = $starting_date->format( 'Y-m-d' );
+			}
+		}
+
+		return $dates;
 	}
 
 	protected function get_preferred_days( $preferred_services ) {
+		return $this->get_preferred_days_by_dates( $this->get_preferred_dates( $preferred_services ) );
+	}
+
+	/**
+	 * @param string[] $dates Available dates (Y-m-d).
+	 *
+	 * @return array Week day labels by date incl. the none option, empty in case no day is available.
+	 */
+	protected function get_preferred_days_by_dates( $dates ) {
 		$day_of_week_arr = array(
 			'1' => _x( 'Mon', 'dhl', 'shiptastic-integration-for-dhl' ),
 			'2' => _x( 'Tue', 'dhl', 'shiptastic-integration-for-dhl' ),
@@ -220,16 +285,14 @@ class Paket {
 		);
 
 		$preferred_days = array();
+		$tz_obj         = new DateTimeZone( 'Europe/Berlin' );
 
-		$tz_obj = new DateTimeZone( 'Europe/Berlin' );
+		if ( ! empty( $dates ) ) {
+			foreach ( (array) $dates as $week_date ) {
+				$date        = new DateTime( $week_date, $tz_obj );
+				$day_of_week = $date->format( 'N' );
 
-		if ( isset( $preferred_services->preferredDay->available ) && $preferred_services->preferredDay->available && isset( $preferred_services->preferredDay->validDays ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-			foreach ( $preferred_services->preferredDay->validDays as $days_key => $days_value ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-				$starting_date = new DateTime( $days_value->start, $tz_obj );
-				$day_of_week   = $starting_date->format( 'N' );
-				$week_date     = $starting_date->format( 'Y-m-d' );
-
-				$preferred_days[ $week_date ] = $day_of_week_arr[ $day_of_week ];
+				$preferred_days[ $date->format( 'Y-m-d' ) ] = $day_of_week_arr[ $day_of_week ];
 			}
 
 			// Add none option
