@@ -229,6 +229,29 @@ abstract class MultiCarrier extends Auto {
 	}
 
 	/**
+	 * Shipments (with labels) of a handover grouped by the carrier transporting them, e.g. to book a pickup per carrier.
+	 *
+	 * @param \Vendidero\Shiptastic\Handovers\Handover $handover
+	 *
+	 * @return Shipment[][] Carrier => shipments.
+	 */
+	public function get_handover_shipments_by_carrier( $handover ) {
+		$carriers = array();
+
+		foreach ( $handover->get_shipments() as $shipment ) {
+			$label = $shipment->get_label();
+
+			if ( ! $label || ! is_callable( array( $label, 'get_carrier' ) ) || '' === $label->get_carrier() ) {
+				continue;
+			}
+
+			$carriers[ $label->get_carrier() ][] = $shipment;
+		}
+
+		return $carriers;
+	}
+
+	/**
 	 * The carrier transporting the shipment (of the current label), shown to customers instead of the platform.
 	 *
 	 * @param Shipment $shipment

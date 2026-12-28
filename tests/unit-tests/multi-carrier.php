@@ -170,6 +170,30 @@ class MultiCarrierTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCas
 		$this->assertTrue( $provider->test_connection() );
 	}
 
+	public function test_handover_shipments_by_carrier() {
+		$carriers = array();
+
+		foreach ( array( 'dhl:paket', 'dpd:classic', 'dhl:paket' ) as $product_id ) {
+			$shipment = ShipmentHelper::create_simple_shipment( array( 'shipping_provider' => 'multi_carrier_test' ) );
+			$shipment->save();
+			$shipment->create_label( array( 'product_id' => $product_id ) );
+
+			$carriers[] = wc_stc_get_shipment( $shipment->get_id() );
+		}
+
+		$handover = new \Vendidero\Shiptastic\Handovers\Handover();
+		$handover->set_shipping_provider( 'multi_carrier_test' );
+		$handover->set_shipment_ids( wp_list_pluck( array_map( function ( $shipment ) {
+			return array( 'id' => $shipment->get_id() );
+		}, $carriers ), 'id' ) );
+
+		$grouped = $this->provider->get_handover_shipments_by_carrier( $handover );
+
+		$this->assertEquals( array( 'dhl', 'dpd' ), array_keys( $grouped ) );
+		$this->assertCount( 2, $grouped['dhl'] );
+		$this->assertCount( 1, $grouped['dpd'] );
+	}
+
 	public function test_label_stores_carrier() {
 		$shipment = ShipmentHelper::create_simple_shipment( array( 'shipping_provider' => 'multi_carrier_test' ) );
 		$shipment->save();
