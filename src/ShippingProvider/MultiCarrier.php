@@ -26,6 +26,178 @@ abstract class MultiCarrier extends Auto {
 	protected $remote_products = null;
 
 	/**
+	 * The carrier (code) in case this instance is the provider of a single carrier of the platform (carrier provider,
+	 * named {platform}_{carrier}, e.g. sendcloud_dhl_de), empty for the platform itself. The platform serves as
+	 * connection (API credentials, carrier services) only, its carriers are offered as providers of their own.
+	 *
+	 * @var string
+	 */
+	protected $carrier = '';
+
+	/**
+	 * @param int|object|ShippingProvider $data
+	 * @param string $name The provider name, e.g. sendcloud_dhl_de for carrier providers.
+	 */
+	public function __construct( $data = 0, $name = '' ) {
+		if ( is_a( $data, '\Vendidero\Shiptastic\Interfaces\ShippingProvider' ) ) {
+			$name = $data->get_name();
+		} elseif ( is_object( $data ) && isset( $data->shipping_provider_name ) ) {
+			$name = $data->shipping_provider_name;
+		}
+
+		$this->carrier = self::get_carrier_by_provider_name( $this->get_platform_name(), (string) $name );
+
+		parent::__construct( $data );
+	}
+
+	/**
+	 * @return string The name of the platform, e.g. sendcloud.
+	 */
+	abstract public function get_platform_name();
+
+	/**
+	 * @return string The title of the platform, e.g. Sendcloud.
+	 */
+	abstract public function get_platform_title();
+
+	/**
+	 * Settings (unprefixed keys) of the platform shared by its carrier providers, e.g. the API credentials.
+	 *
+	 * @return string[]
+	 */
+	protected function get_platform_setting_keys() {
+		return array();
+	}
+
+	/**
+	 * Settings of the platform connection (e.g. API credentials) shown within the general settings of the platform.
+	 *
+	 * @return array
+	 */
+	protected function get_platform_settings() {
+		return array();
+	}
+
+	protected static function get_carrier_by_provider_name( $platform_name, $provider_name ) {
+		$prefix = $platform_name . '_';
+
+		return 0 === strpos( $provider_name, $prefix ) ? substr( $provider_name, strlen( $prefix ) ) : '';
+	}
+
+	/**
+	 * Provider names of the carriers available to the platform account (cached carrier services), to be registered as
+	 * providers via the woocommerce_shiptastic_shipping_provider_class_names filter.
+	 *
+	 * @param string $platform_name
+	 * @param string $classname The class of the platform (used for its carrier providers too).
+	 *
+	 * @return array Provider name => class name
+	 */
+	public static function get_carrier_provider_class_names( $platform_name, $classname ) {
+		$cache       = get_option( "woocommerce_shiptastic_{$platform_name}_remote_products", array() );
+		$class_names = array();
+
+		if ( is_array( $cache ) && ! empty( $cache['products'] ) ) {
+			foreach ( (array) $cache['products'] as $product ) {
+				if ( ! empty( $product['carrier'] ) ) {
+					$class_names[ $platform_name . '_' . sanitize_key( $product['carrier'] ) ] = $classname;
+				}
+			}
+		}
+
+		return $class_names;
+	}
+
+	public function get_name( $context = 'view' ) {
+		return $this->get_platform_name() . ( '' !== $this->carrier ? '_' . $this->carrier : '' );
+	}
+
+	/**
+	 * @return string The carrier (code) of a carrier provider, empty for the platform.
+	 */
+	public function get_carrier() {
+		return $this->carrier;
+	}
+
+	public function is_carrier_provider() {
+		return '' !== $this->carrier;
+	}
+
+	/**
+	 * The platform serves as connection only: shipments and shipping methods use the carrier providers.
+	 *
+	 * @return bool
+	 */
+	public function is_selectable() {
+		return $this->is_carrier_provider();
+	}
+
+	/**
+	 * @param string $provider_name
+	 *
+	 * @return bool Whether the provider is the platform or one of its carrier providers.
+	 */
+	public function is_platform_provider_name( $provider_name ) {
+		return $provider_name === $this->get_platform_name() || '' !== self::get_carrier_by_provider_name( $this->get_platform_name(), (string) $provider_name );
+	}
+
+	/**
+	 * @return MultiCarrier|false The platform provider (connection).
+	 */
+	public function get_platform() {
+		if ( ! $this->is_carrier_provider() ) {
+			return $this;
+		}
+
+		$platform = wc_stc_get_shipping_provider( $this->get_platform_name() );
+
+		return is_a( $platform, __CLASS__ ) ? $platform : false;
+	}
+
+	/**
+	 * @return string The title of the carrier (carrier providers), e.g. DHL Germany.
+	 */
+	public function get_carrier_title() {
+		if ( ! $this->is_carrier_provider() ) {
+			return $this->get_platform_title();
+		}
+
+		foreach ( $this->get_remote_products() as $product ) {
+			if ( ! empty( $product['carrier_title'] ) ) {
+				return $product['carrier_title'];
+			}
+		}
+
+		return strtoupper( str_replace( '_', ' ', $this->carrier ) );
+	}
+
+	public function get_title( $context = 'view' ) {
+		if ( $this->is_carrier_provider() ) {
+			// The platform's own services, e.g. Sendcloud letters.
+			if ( strtolower( $this->get_carrier_title() ) === strtolower( $this->get_platform_title() ) ) {
+				/* translators: %s: platform */
+				return sprintf( _x( '%s (own services)', 'shipments-multi-carrier', 'shiptastic-for-woocommerce' ), $this->get_platform_title() );
+			}
+
+			/* translators: 1: carrier, 2: platform */
+			return sprintf( _x( '%1$s (%2$s)', 'shipments-multi-carrier', 'shiptastic-for-woocommerce' ), $this->get_carrier_title(), $this->get_platform_title() );
+		}
+
+		return $this->get_platform_title();
+	}
+
+	/**
+	 * Platform settings (e.g. API credentials) are read from the platform for carrier providers.
+	 */
+	public function get_setting( $key, $default_value = null, $context = 'view' ) {
+		if ( $this->is_carrier_provider() && in_array( $this->unprefix_setting_key( $key ), $this->get_platform_setting_keys(), true ) && ( $platform = $this->get_platform() ) ) {
+			return $platform->get_setting( $key, $default_value, $context );
+		}
+
+		return parent::get_setting( $key, $default_value, $context );
+	}
+
+	/**
 	 * Retrieves the products (carrier services) available to the account from the API.
 	 *
 	 * Each product is an array of product args (see Product::__construct()) and requires an id (unique and stable, e.g.
@@ -89,7 +261,7 @@ abstract class MultiCarrier extends Auto {
 	}
 
 	protected function get_remote_products_option_name() {
-		return "woocommerce_shiptastic_{$this->get_name()}_remote_products";
+		return "woocommerce_shiptastic_{$this->get_platform_name()}_remote_products";
 	}
 
 	/**
@@ -117,6 +289,24 @@ abstract class MultiCarrier extends Auto {
 	 */
 	public function get_remote_products( $force_refresh = false ) {
 		if ( ! is_null( $this->remote_products ) && ! $force_refresh ) {
+			return $this->remote_products;
+		}
+
+		// Carrier providers: the services of their carrier retrieved by the platform.
+		if ( $this->is_carrier_provider() ) {
+			$platform = $this->get_platform();
+			$products = array();
+
+			if ( $platform ) {
+				foreach ( $platform->get_remote_products( $force_refresh ) as $id => $product ) {
+					if ( isset( $product['carrier'] ) && sanitize_key( $product['carrier'] ) === $this->carrier ) {
+						$products[ $id ] = $product;
+					}
+				}
+			}
+
+			$this->remote_products = $products;
+
 			return $this->remote_products;
 		}
 
@@ -148,6 +338,16 @@ abstract class MultiCarrier extends Auto {
 	 * @return true|\WP_Error
 	 */
 	public function refresh_remote_products() {
+		if ( $this->is_carrier_provider() ) {
+			$platform = $this->get_platform();
+			$result   = $platform ? $platform->refresh_remote_products() : new \WP_Error( 'platform', 'The platform is not available.' );
+
+			$this->remote_products = null;
+			$this->products        = null;
+
+			return $result;
+		}
+
 		$products = $this->fetch_remote_products();
 
 		if ( is_wp_error( $products ) ) {
@@ -186,10 +386,60 @@ abstract class MultiCarrier extends Auto {
 		$this->remote_products = $clean;
 		$this->products        = null;
 
+		$this->activate_carrier_providers();
+
 		return true;
 	}
 
+	/**
+	 * Activates the carrier providers of carriers available to the account for the first time (carriers deactivated
+	 * afterwards stay deactivated).
+	 */
+	protected function activate_carrier_providers() {
+		$option   = "woocommerce_shiptastic_{$this->get_platform_name()}_known_carriers";
+		$known    = (array) get_option( $option, array() );
+		$carriers = array();
+
+		foreach ( (array) $this->remote_products as $product ) {
+			if ( ! empty( $product['carrier'] ) ) {
+				$carriers[ sanitize_key( $product['carrier'] ) ] = true;
+			}
+		}
+
+		$new = array_diff( array_keys( $carriers ), $known );
+
+		if ( empty( $new ) ) {
+			return;
+		}
+
+		foreach ( $new as $carrier ) {
+			$name     = $this->get_platform_name() . '_' . $carrier;
+			$provider = wc_stc_get_shipping_provider( $name );
+
+			// Not yet registered within the current request.
+			if ( ! $provider || ! is_a( $provider, __CLASS__ ) ) {
+				$provider = new static( 0, $name );
+			}
+
+			if ( ! $provider->is_activated() ) {
+				$provider->activate();
+			}
+		}
+
+		update_option( $option, array_values( array_unique( array_merge( $known, $new ) ) ), false );
+
+		// Register the new carrier providers.
+		Helper::instance()->load_shipping_providers();
+	}
+
 	public function clear_remote_products() {
+		if ( $this->is_carrier_provider() ) {
+			$this->remote_products = null;
+			$this->products        = null;
+
+			return;
+		}
+
 		delete_option( $this->get_remote_products_option_name() );
 		delete_transient( "{$this->get_general_hook_prefix()}remote_products_lock" );
 
@@ -266,7 +516,7 @@ abstract class MultiCarrier extends Auto {
 		}
 
 		if ( '' === $title ) {
-			$title = $this->get_title();
+			$title = $this->is_carrier_provider() ? $this->get_carrier_title() : $this->get_title();
 		}
 
 		return $title;
@@ -288,7 +538,7 @@ abstract class MultiCarrier extends Auto {
 	public function update_settings( $section = '', $data = null, $save = true ) {
 		parent::update_settings( $section, $data, $save );
 
-		if ( '' === $section || 'general' === $section ) {
+		if ( ! $this->is_carrier_provider() && ( '' === $section || 'general' === $section ) ) {
 			$this->clear_remote_products();
 
 			if ( $this->has_api_credentials() ) {
@@ -304,15 +554,60 @@ abstract class MultiCarrier extends Auto {
 		}
 	}
 
+	/**
+	 * The platform offers the connection (general settings) and the shipment status webhooks (tracking) only.
+	 *
+	 * @return array
+	 */
+	public function get_setting_sections() {
+		$sections = parent::get_setting_sections();
+
+		if ( ! $this->is_carrier_provider() ) {
+			$sections = array_intersect_key( $sections, array_flip( $this->supports_remote_shipment_status( 'push' ) ? array( '', 'tracking' ) : array( '' ) ) );
+		}
+
+		return $sections;
+	}
+
 	protected function get_general_settings( $for_shipping_method = false ) {
-		$settings = parent::get_general_settings();
+		if ( $this->is_carrier_provider() ) {
+			$platform = $this->get_platform();
+
+			$connection = array(
+				array(
+					'title' => '',
+					'type'  => 'title',
+					'id'    => 'multi_carrier_connection',
+					'desc'  => sprintf(
+						/* translators: 1: carrier, 2: platform, 3: link start, 4: link end */
+						_x( '%1$s labels are created via your %2$s account. %3$sManage the %2$s connection%4$s', 'shipments', 'shiptastic-for-woocommerce' ),
+						esc_html( $this->get_carrier_title() ),
+						esc_html( $this->get_platform_title() ),
+						'<a href="' . esc_url( $platform ? $platform->get_edit_link() : '' ) . '">',
+						'</a>'
+					),
+				),
+				array(
+					'type' => 'sectionend',
+					'id'   => 'multi_carrier_connection',
+				),
+			);
+
+			return array_merge( $connection, parent::get_general_settings() );
+		}
+
+		$settings = $this->get_platform_settings();
 
 		if ( $for_shipping_method || ! $this->has_api_credentials() ) {
 			return $settings;
 		}
 
-		$carriers = $this->get_carriers();
-		$count    = $this->get_products()->count();
+		$carriers = array();
+
+		foreach ( $this->get_carriers() as $carrier => $title ) {
+			$provider   = wc_stc_get_shipping_provider( $this->get_platform_name() . '_' . $carrier );
+			$carriers[] = $provider ? '<a href="' . esc_url( $provider->get_edit_link() ) . '">' . esc_html( $title ) . '</a>' . ( $provider->is_activated() ? '' : ' (' . esc_html_x( 'deactivated', 'shipments', 'shiptastic-for-woocommerce' ) . ')' ) : esc_html( $title );
+		}
 
 		$info = array(
 			array(
@@ -320,10 +615,10 @@ abstract class MultiCarrier extends Auto {
 				'type'  => 'title',
 				'id'    => 'multi_carrier_options',
 				'desc'  => empty( $carriers ) ? _x( 'No services are available yet - please check your credentials and the carriers activated within your account.', 'shipments', 'shiptastic-for-woocommerce' ) : sprintf(
-					/* translators: 1: number of services, 2: carriers */
-					_nx( '%1$d service of the following carriers is available: %2$s. Services are updated daily and while saving the settings.', '%1$d services of the following carriers are available: %2$s. Services are updated daily and while saving the settings.', $count, 'shipments', 'shiptastic-for-woocommerce' ),
-					$count,
-					implode( ', ', array_map( 'esc_html', $carriers ) )
+					/* translators: 1: carriers, 2: number of services */
+					_nx( 'The following carriers are available as shipping service providers of their own: %1$s (%2$d service). Services are updated daily and while saving the settings.', 'The following carriers are available as shipping service providers of their own: %1$s (%2$d services). Services are updated daily and while saving the settings.', $this->get_products()->count(), 'shipments', 'shiptastic-for-woocommerce' ),
+					implode( ', ', $carriers ),
+					$this->get_products()->count()
 				),
 			),
 			array(

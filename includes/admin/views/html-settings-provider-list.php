@@ -40,7 +40,7 @@ $default_provider = wc_stc_get_default_shipping_provider();
 				<div class="row-actions">
 					<?php if ( $provider->get_edit_link() ) : ?>
 						<a href="<?php echo esc_url( $provider->get_edit_link() ); ?>"><?php echo esc_html_x( 'Edit', 'shipments', 'shiptastic-for-woocommerce' ); ?></a>
-						<?php if ( $provider->get_name() !== $default_provider ) : ?>
+						<?php if ( $provider->get_name() !== $default_provider && $provider->is_selectable() ) : ?>
 							<span class="sep">|</span>
 							<a
 								class="wc-stc-shipping-provider-set-default"

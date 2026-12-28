@@ -70,7 +70,7 @@ function wc_stc_get_customer_preferred_shipping_provider( $user_id ) {
 	$provider         = false;
 
 	if ( ! $default_provider ) {
-		$available        = wc_stc_get_available_shipping_providers();
+		$available        = ShippingProvider\Helper::instance()->get_selectable_shipping_providers();
 		$default_provider = 1 === count( $available ) ? array_values( $available )[0] : false;
 	}
 
@@ -1146,15 +1146,12 @@ function wc_stc_create_shipping_provider( $props = array(), $is_manual = true ) 
 }
 
 function wc_stc_get_shipping_provider_select( $include_none = true ) {
-	$providers = wc_stc_get_shipping_providers();
+	$providers = ShippingProvider\Helper::instance()->get_selectable_shipping_providers();
 	$select    = $include_none ? array(
 		'' => _x( 'None', 'shipments', 'shiptastic-for-woocommerce' ),
 	) : array();
 
 	foreach ( $providers as $provider ) {
-		if ( ! $provider->is_activated() ) {
-			continue;
-		}
 		$select[ $provider->get_name() ] = $provider->get_title();
 	}
 

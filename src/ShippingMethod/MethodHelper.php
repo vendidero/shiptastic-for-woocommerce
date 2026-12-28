@@ -228,7 +228,7 @@ class MethodHelper {
 			return $methods;
 		}
 
-		$providers = Helper::instance()->get_available_shipping_providers();
+		$providers = Helper::instance()->get_selectable_shipping_providers();
 
 		/**
 		 * Load the (global) method settings for all providers within a single query.
@@ -1042,7 +1042,7 @@ class MethodHelper {
 
 				$supported_zones = array_keys( wc_stc_get_shipping_label_zones() );
 
-				foreach ( Helper::instance()->get_available_shipping_providers() as $provider => $provider_instance ) {
+				foreach ( Helper::instance()->get_selectable_shipping_providers() as $provider => $provider_instance ) {
 					$zone_settings           = $provider_instance->get_shipping_method_settings();
 					$provider_tabs           = array();
 					$provider_inner_settings = array();

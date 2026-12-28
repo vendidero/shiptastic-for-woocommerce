@@ -407,10 +407,12 @@ class Helper {
 	 * Register a shipping provider.
 	 *
 	 * @param ShippingProvider|string $provider Either the name of the provider's class, or an instance of the provider's class.
+	 * @param string $name The provider name the class has been registered with, passed to the constructor (e.g. classes
+	 *                     registered for multiple providers, see MultiCarrier).
 	 *
 	 * @return bool|void
 	 */
-	public function register_shipping_provider( $provider ) {
+	public function register_shipping_provider( $provider, $name = '' ) {
 		$classes = $this->get_shipping_provider_class_names();
 
 		if ( ! is_object( $provider ) ) {
@@ -418,7 +420,7 @@ class Helper {
 				return false;
 			}
 
-			$provider = new $provider();
+			$provider = new $provider( 0, $name );
 		} else {
 			$classname = '\Vendidero\Shiptastic\ShippingProvider\Simple';
 
@@ -491,9 +493,10 @@ class Helper {
 			return array();
 		}
 
-		$this->shipping_providers = array();
-		$shipping_providers       = WC_Data_Store::load( 'shipping-provider' )->get_shipping_providers();
-		$registered_providers     = $this->get_shipping_provider_class_names();
+		$this->shipping_providers           = array();
+		$this->available_shipping_providers = null;
+		$shipping_providers                 = WC_Data_Store::load( 'shipping-provider' )->get_shipping_providers();
+		$registered_providers               = $this->get_shipping_provider_class_names();
 
 		foreach ( $registered_providers as $k => $provider ) {
 			if ( ! array_key_exists( $k, $shipping_providers ) ) {
@@ -535,7 +538,7 @@ class Helper {
 				}
 			}
 
-			$this->register_shipping_provider( $provider_class );
+			$this->register_shipping_provider( $provider_class, is_string( $provider_class ) ? $provider_name : '' );
 		}
 
 		/**
@@ -586,6 +589,21 @@ class Helper {
 		}
 
 		return $this->available_shipping_providers;
+	}
+
+	/**
+	 * Available shipping providers which may be chosen for shipments and shipping methods - e.g. multi-carrier shipping
+	 * platforms offer their carriers as providers of their own and serve as connection (settings) only.
+	 *
+	 * @return Simple|Auto|ShippingProvider[]
+	 */
+	public function get_selectable_shipping_providers() {
+		return array_filter(
+			$this->get_available_shipping_providers(),
+			function ( $provider ) {
+				return ! is_callable( array( $provider, 'is_selectable' ) ) || $provider->is_selectable();
+			}
+		);
 	}
 
 	/**

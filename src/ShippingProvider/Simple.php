@@ -249,6 +249,16 @@ class Simple extends WC_Data implements ShippingProvider {
 		return $this->get_activated() === true;
 	}
 
+	/**
+	 * Whether the provider may be chosen for shipments and shipping methods, e.g. multi-carrier shipping platforms serve
+	 * as connection only while their carriers are providers of their own.
+	 *
+	 * @return bool
+	 */
+	public function is_selectable() {
+		return true;
+	}
+
 	public function needs_manual_confirmation_for_returns() {
 		return $this->get_return_manual_confirmation() === true;
 	}

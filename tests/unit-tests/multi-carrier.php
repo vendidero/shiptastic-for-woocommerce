@@ -15,12 +15,16 @@ class Multi_Carrier_Test_Provider extends \Vendidero\Shiptastic\ShippingProvider
 
 	public static $error = false;
 
-	public function get_name( $context = 'view' ) {
+	public function get_platform_name() {
 		return 'multi_carrier_test';
 	}
 
-	public function get_title( $context = 'view' ) {
+	public function get_platform_title() {
 		return 'Multi Carrier Test';
+	}
+
+	protected function get_platform_setting_keys() {
+		return array( 'api_key_password' );
 	}
 
 	public function has_api_credentials() {
@@ -88,6 +92,7 @@ class MultiCarrierTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCas
 		);
 
 		delete_option( 'woocommerce_shiptastic_multi_carrier_test_remote_products' );
+		delete_option( 'woocommerce_shiptastic_multi_carrier_test_known_carriers' );
 
 		add_filter( 'woocommerce_shiptastic_shipping_provider_class_names', array( $this, 'register_provider' ) );
 
@@ -111,7 +116,58 @@ class MultiCarrierTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCas
 	public function register_provider( $class_names ) {
 		$class_names['multi_carrier_test'] = 'Multi_Carrier_Test_Provider';
 
-		return $class_names;
+		return array_merge( $class_names, \Vendidero\Shiptastic\ShippingProvider\MultiCarrier::get_carrier_provider_class_names( 'multi_carrier_test', 'Multi_Carrier_Test_Provider' ) );
+	}
+
+	public function test_carrier_providers() {
+		$platform = $this->provider;
+		$platform->update_setting( 'api_key_password', 'key' );
+		$platform->save();
+
+		$this->assertFalse( $platform->is_carrier_provider() );
+		$this->assertFalse( $platform->is_selectable() );
+
+		// Syncing the services registers and activates a provider per carrier.
+		$this->assertTrue( $platform->refresh_remote_products() );
+
+		$dhl = wc_stc_get_shipping_provider( 'multi_carrier_test_dhl' );
+		$dpd = wc_stc_get_shipping_provider( 'multi_carrier_test_dpd' );
+
+		$this->assertInstanceOf( 'Multi_Carrier_Test_Provider', $dhl );
+		$this->assertInstanceOf( 'Multi_Carrier_Test_Provider', $dpd );
+		$this->assertTrue( $dhl->is_activated() );
+		$this->assertTrue( $dhl->is_carrier_provider() );
+		$this->assertEquals( 'dhl', $dhl->get_carrier() );
+		$this->assertEquals( 'DHL (Multi Carrier Test)', $dhl->get_title() );
+		$this->assertEquals( 'DPD (Multi Carrier Test)', $dpd->get_title() );
+		$this->assertSame( $platform->get_name(), $dhl->get_platform()->get_name() );
+
+		// Services of the carrier only, the connection settings of the platform.
+		$this->assertEquals( array( 'dhl:paket' ), array_keys( $dhl->get_products()->as_options() ) );
+		$this->assertEquals( 'key', $dhl->get_setting( 'api_key_password' ) );
+
+		// The platform is no option for shipments and shipping methods, its carriers are.
+		$select = wc_stc_get_shipping_provider_select( false );
+
+		$this->assertArrayNotHasKey( 'multi_carrier_test', $select );
+		$this->assertArrayHasKey( 'multi_carrier_test_dhl', $select );
+		$this->assertArrayHasKey( 'multi_carrier_test_dpd', $select );
+		// The platform settings: the connection only (no shipment status push supported by the test platform).
+		$this->assertEquals( array( '' ), array_keys( $platform->get_setting_sections() ) );
+		$this->assertContains( 'config_set_simple_label', array_keys( $dhl->get_setting_sections() ) );
+
+		// Carriers deactivated stay deactivated after the next sync.
+		$dpd->deactivate();
+		$this->assertTrue( $platform->refresh_remote_products() );
+		$this->assertFalse( wc_stc_get_shipping_provider( 'multi_carrier_test_dpd' )->is_activated() );
+
+		// Labels of a carrier provider store its carrier, customers see the carrier.
+		$shipment = ShipmentHelper::create_simple_shipment( array( 'shipping_provider' => 'multi_carrier_test_dhl' ) );
+		$shipment->save();
+
+		$this->assertEquals( 'DHL', $shipment->get_shipping_provider_title() );
+		$this->assertNotWPError( $shipment->create_label( array( 'product_id' => 'dhl:paket' ) ) );
+		$this->assertEquals( 'dhl', wc_stc_get_shipment( $shipment->get_id() )->get_label()->get_carrier() );
 	}
 
 	public function test_products_by_carrier() {
