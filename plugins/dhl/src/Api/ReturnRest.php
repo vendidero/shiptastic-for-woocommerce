@@ -163,37 +163,66 @@ class ReturnRest extends PaketRest {
 		return $receiver_ids;
 	}
 
+	/**
+	 * @param \Vendidero\Shiptastic\DHL\Label\ReturnLabel $label
+	 *
+	 * @return string The labelType of the DHL Retoure API: SHIPMENT_LABEL (PDF), QR_LABEL (QR code for mobile returns) or BOTH.
+	 */
+	public static function get_api_label_type( $label ) {
+		$label_types = array(
+			'label' => 'SHIPMENT_LABEL',
+			'qr'    => 'QR_LABEL',
+			'both'  => 'BOTH',
+		);
+		$label_type  = is_callable( array( $label, 'get_retoure_label_type' ) ) ? $label->get_retoure_label_type() : 'label';
+
+		return isset( $label_types[ $label_type ] ) ? $label_types[ $label_type ] : 'SHIPMENT_LABEL';
+	}
+
+	/**
+	 * Stores the shipment number, the label (PDF) and the QR code (mobile returns) of a DHL Retoure API response. The QR code
+	 * is the label file in case no label has been requested, an additional file (qr) otherwise.
+	 *
+	 * @param \Vendidero\Shiptastic\DHL\Label\ReturnLabel $label
+	 * @param array                                       $response_body
+	 *
+	 * @return bool Whether a label file has been stored.
+	 */
+	public static function store_return_label_files( $label, $response_body ) {
+		if ( isset( $response_body['shipmentNo'] ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$label->set_number( $response_body['shipmentNo'] ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		}
+
+		$path = false;
+
+		if ( isset( $response_body['label']['b64'] ) ) {
+			$path = $label->upload_label_file( base64_decode( $response_body['label']['b64'] ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+		}
+
+		if ( isset( $response_body['qrLabel']['b64'] ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$qr_code = base64_decode( $response_body['qrLabel']['b64'] ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase,WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+
+			if ( ! $path ) {
+				$path = $label->upload_label_file( $qr_code );
+			} else {
+				$label->upload_label_file( $qr_code, 'qr' );
+			}
+		}
+
+		return (bool) $path;
+	}
+
 	public function create_return_label( $label ) {
 		try {
 			$request_args = $this->get_request_args( $label );
-
-			$args = array(
-				'labelType' => 'SHIPMENT_LABEL',
-			);
-
-			$endpoint = add_query_arg( $args, 'orders' );
-			$response = $this->post( $endpoint, $request_args );
+			$endpoint     = add_query_arg( array( 'labelType' => self::get_api_label_type( $label ) ), 'orders' );
+			$response     = $this->post( $endpoint, $request_args );
 
 			if ( $response->is_error() ) {
 				throw new \Exception( wp_kses_post( implode( "\n", $response->get_error()->get_error_messages() ) ), esc_html( $response->get_code() ) );
 			} else {
-				$response_body = $response->get_body();
-
 				try {
-					if ( isset( $response_body['shipmentNo'] ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-						$label->set_number( $response_body['shipmentNo'] ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-					}
-
-					$path = false;
-
-					if ( isset( $response_body['label']['b64'] ) ) {
-						$default_file = base64_decode( $response_body['label']['b64'] ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase,WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
-
-						// Store the downloaded label as default file
-						$path = $label->upload_label_file( $default_file );
-					}
-
-					if ( ! $path ) {
+					if ( ! self::store_return_label_files( $label, $response->get_body() ) ) {
 						throw new Exception( 'Error while uploading the return label' );
 					}
 				} catch ( Exception $e ) {

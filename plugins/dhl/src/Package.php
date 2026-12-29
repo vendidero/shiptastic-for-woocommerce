@@ -316,6 +316,49 @@ class Package {
 	public static function init_hooks() {
 		add_filter( 'woocommerce_shiptastic_shipment_label_types', array( __CLASS__, 'register_label_types' ), 10 );
 		add_filter( 'woocommerce_package_rates', array( '\\Vendidero\\Shiptastic\\DHL\\ParcelServices', 'filter_rates_by_warenpost_international_premium_destinations' ), 310, 2 );
+		add_filter( 'woocommerce_email_attachments', array( __CLASS__, 'attach_return_qr_code' ), 10, 4 );
+	}
+
+	/**
+	 * Attach the QR code (mobile returns) to the return email in case both, label and QR code, have been created.
+	 *
+	 * @param array          $attachments
+	 * @param string         $email_id
+	 * @param mixed          $email_object The order.
+	 * @param \WC_Email|null $email
+	 *
+	 * @return array
+	 */
+	public static function attach_return_qr_code( $attachments, $email_id, $email_object, $email = null ) {
+		if ( ! in_array( $email_id, array( 'customer_return_shipment', 'customer_inbound_shipment' ), true ) || ! $email || ! isset( $email->shipment ) || ! is_a( $email->shipment, '\Vendidero\Shiptastic\Shipment' ) ) {
+			return $attachments;
+		}
+
+		return self::add_return_qr_code_attachment( $attachments, $email->shipment->get_label() );
+	}
+
+	/**
+	 * @param array                                     $attachments
+	 * @param \Vendidero\Shiptastic\Labels\Label|false $label
+	 *
+	 * @return array The attachments incl. the QR code of DHL return labels created as label and QR code.
+	 */
+	public static function add_return_qr_code_attachment( $attachments, $label ) {
+		if ( $label && is_a( $label, '\Vendidero\Shiptastic\DHL\Label\DHLReturn' ) && 'both' === $label->get_retoure_label_type() ) {
+			$qr_code = $label->get_qr_code_file();
+
+			if ( '' !== $qr_code && file_exists( $qr_code ) && ! in_array( $qr_code, (array) $attachments, true ) ) {
+				$attachments[] = $qr_code;
+			}
+		}
+
+		return $attachments;
+	}
+
+	public static function register_clearable_transient_prefixes( $prefixes ) {
+		$prefixes[] = 'woocommerce_stc_dhl_preferred_days_';
+
+		return $prefixes;
 	}
 
 	public static function register_label_types( $types ) {

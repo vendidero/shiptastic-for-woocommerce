@@ -448,6 +448,17 @@ class DHL extends Auto {
 			),
 
 			array(
+				'title'   => _x( 'Return label', 'dhl', 'shiptastic-integration-for-dhl' ),
+				'desc'    => '<div class="wc-shiptastic-additional-desc">' . _x( 'Mobile returns: instead of printing the label, your customer shows the QR code at a DHL Packstation or post office where the label is printed. QR codes are valid for 30 days.', 'dhl', 'shiptastic-integration-for-dhl' ) . '</div>',
+				'id'      => 'retoure_label_type',
+				'value'   => $this->get_retoure_label_type(),
+				'default' => 'label',
+				'options' => self::get_retoure_label_types(),
+				'type'    => 'select',
+				'class'   => 'wc-enhanced-select',
+			),
+
+			array(
 				'type' => 'sectionend',
 				'id'   => 'dhl_retoure_options',
 			),
@@ -641,6 +652,38 @@ class DHL extends Auto {
 		return $has_ref && ! empty( $ref );
 	}
 
+	/**
+	 * @return array The return label types (DHL Retoure API labelType): label (PDF), QR code (mobile return) or both.
+	 */
+	public static function get_retoure_label_types() {
+		return array(
+			'label' => _x( 'Label (PDF)', 'dhl', 'shiptastic-integration-for-dhl' ),
+			'qr'    => _x( 'QR code (mobile return)', 'dhl', 'shiptastic-integration-for-dhl' ),
+			'both'  => _x( 'Label and QR code', 'dhl', 'shiptastic-integration-for-dhl' ),
+		);
+	}
+
+	/**
+	 * Reads the meta directly: get_setting() calls get_{$key}() in case it exists (recursion).
+	 *
+	 * @param string $context
+	 *
+	 * @return string label, qr or both
+	 */
+	public function get_retoure_label_type( $context = 'view' ) {
+		$type = (string) $this->get_meta( 'retoure_label_type', true, $context );
+
+		if ( 'view' === $context && ! array_key_exists( $type, self::get_retoure_label_types() ) ) {
+			$type = 'label';
+		}
+
+		return $type;
+	}
+
+	public function set_retoure_label_type( $type ) {
+		$this->update_meta_data( 'retoure_label_type', array_key_exists( $type, self::get_retoure_label_types() ) ? $type : 'label' );
+	}
+
 	public function get_retoure_receiver_ids( $context = 'view' ) {
 		$ids = (array) $this->get_meta( 'retoure_receiver_ids', true, $context );
 
@@ -682,6 +725,14 @@ class DHL extends Auto {
 				'type'        => 'select',
 				'options'     => wc_stc_dhl_get_return_receivers(),
 				'value'       => isset( $default_args['receiver_slug'] ) ? $default_args['receiver_slug'] : '',
+			),
+			array(
+				'id'          => 'retoure_label_type',
+				'label'       => _x( 'Return label', 'dhl', 'shiptastic-integration-for-dhl' ),
+				'description' => '',
+				'type'        => 'select',
+				'options'     => self::get_retoure_label_types(),
+				'value'       => isset( $default_args['retoure_label_type'] ) ? $default_args['retoure_label_type'] : 'label',
 			),
 		);
 	}
@@ -771,13 +822,18 @@ class DHL extends Auto {
 		$args = wp_parse_args(
 			$args,
 			array(
-				'receiver_slug' => '',
+				'receiver_slug'      => '',
+				'retoure_label_type' => $this->get_retoure_label_type(),
 			)
 		);
 
 		$error = new \WP_Error();
 
 		$args['receiver_slug'] = sanitize_key( $args['receiver_slug'] );
+
+		if ( ! array_key_exists( $args['retoure_label_type'], self::get_retoure_label_types() ) ) {
+			$args['retoure_label_type'] = 'label';
+		}
 
 		if ( empty( $args['receiver_slug'] ) ) {
 			$error->add( 500, _x( 'Receiver is missing or does not exist.', 'dhl', 'shiptastic-integration-for-dhl' ) );
@@ -846,8 +902,9 @@ class DHL extends Auto {
 		$defaults = wp_parse_args(
 			$defaults,
 			array(
-				'services'      => array(),
-				'receiver_slug' => wc_stc_dhl_get_default_return_receiver_slug( $shipment->get_sender_country() ),
+				'services'           => array(),
+				'receiver_slug'      => wc_stc_dhl_get_default_return_receiver_slug( $shipment->get_sender_country() ),
+				'retoure_label_type' => $this->get_retoure_label_type(),
 			)
 		);
 

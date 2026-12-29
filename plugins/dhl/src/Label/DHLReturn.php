@@ -18,8 +18,9 @@ class DHLReturn extends ReturnLabel {
 	 * @var array
 	 */
 	protected $extra_data = array(
-		'receiver_slug'  => '',
-		'sender_address' => array(),
+		'receiver_slug'      => '',
+		'sender_address'     => array(),
+		'retoure_label_type' => 'label',
 	);
 
 	protected function get_hook_prefix() {
@@ -64,6 +65,39 @@ class DHLReturn extends ReturnLabel {
 
 	public function set_receiver_slug( $receiver_slug ) {
 		$this->set_prop( 'receiver_slug', $receiver_slug );
+	}
+
+	/**
+	 * @param string $context
+	 *
+	 * @return string label (PDF), qr (QR code for mobile returns) or both
+	 */
+	public function get_retoure_label_type( $context = 'view' ) {
+		return $this->get_prop( 'retoure_label_type', $context );
+	}
+
+	public function set_retoure_label_type( $type ) {
+		$this->set_prop( 'retoure_label_type', in_array( $type, array( 'label', 'qr', 'both' ), true ) ? $type : 'label' );
+	}
+
+	/**
+	 * The QR code of mobile returns in case both, label and QR code, have been created.
+	 *
+	 * @return array
+	 */
+	public function get_additional_file_types() {
+		return array_unique( array_merge( parent::get_additional_file_types(), array( 'qr' ) ) );
+	}
+
+	/**
+	 * @return string The QR code (image) to be shown at a DHL Packstation or post office, empty if none.
+	 */
+	public function get_qr_code_file() {
+		if ( 'qr' === $this->get_retoure_label_type() ) {
+			return (string) $this->get_file();
+		}
+
+		return (string) $this->get_file( 'qr' );
 	}
 
 	/**
