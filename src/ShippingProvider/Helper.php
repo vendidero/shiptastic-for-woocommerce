@@ -579,16 +579,22 @@ class Helper {
 	 */
 	public function get_available_shipping_providers() {
 		if ( is_null( $this->available_shipping_providers ) || is_null( $this->shipping_providers ) ) {
-			$this->available_shipping_providers = array();
+			/**
+			 * Load the providers first: (re-)loading providers resets the available providers.
+			 */
+			$shipping_providers = $this->get_shipping_providers();
+			$available          = array();
 
-			foreach ( $this->get_shipping_providers() as $name => $shipping_provider ) {
+			foreach ( $shipping_providers as $name => $shipping_provider ) {
 				if ( $shipping_provider->is_activated() ) {
-					$this->available_shipping_providers[ $name ] = $shipping_provider;
+					$available[ $name ] = $shipping_provider;
 				}
 			}
+
+			$this->available_shipping_providers = $available;
 		}
 
-		return $this->available_shipping_providers;
+		return (array) $this->available_shipping_providers;
 	}
 
 	/**

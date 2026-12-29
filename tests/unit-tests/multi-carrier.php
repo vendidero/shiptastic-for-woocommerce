@@ -226,6 +226,24 @@ class MultiCarrierTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCas
 		$this->assertTrue( $provider->test_connection() );
 	}
 
+	/**
+	 * The first request for the available providers loads the providers (e.g. while installing): loading the providers
+	 * resets the available providers.
+	 */
+	public function test_available_providers_before_loading() {
+		$helper = \Vendidero\Shiptastic\ShippingProvider\Helper::instance();
+
+		foreach ( array( 'shipping_providers', 'available_shipping_providers' ) as $prop ) {
+			$reflection = new \ReflectionProperty( $helper, $prop );
+			$reflection->setAccessible( true );
+			$reflection->setValue( $helper, null );
+		}
+
+		$this->assertIsArray( $helper->get_selectable_shipping_providers() );
+		$this->assertArrayHasKey( 'multi_carrier_test', $helper->get_available_shipping_providers() );
+		$this->assertArrayNotHasKey( 'multi_carrier_test', wc_stc_get_shipping_provider_select( false ) );
+	}
+
 	public function test_handover_shipments_by_carrier() {
 		$carriers = array();
 
