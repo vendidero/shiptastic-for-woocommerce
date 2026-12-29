@@ -1165,26 +1165,7 @@ class Simple extends WC_Data implements ShippingProvider {
 	}
 
 	public function update_settings( $section = '', $data = null, $save = true ) {
-		$settings         = $this->get_settings( $section );
-		$settings_to_save = Settings::get_sanitized_settings( $settings, $data );
-		$settings_to_save = is_array( $settings_to_save ) ? $settings_to_save : array();
-		$posted_data      = is_null( $data ) ? $_POST : $data; // phpcs:ignore WordPress.Security.NonceVerification.Missing
-
-		/**
-		 * Stored passwords are not sent to the browser (see mask_password_settings()): an empty password field keeps the
-		 * stored password.
-		 */
-		foreach ( $settings as $setting ) {
-			if ( ! isset( $setting['id'], $setting['type'] ) || 'password' !== $setting['type'] || ! array_key_exists( $setting['id'], $settings_to_save ) ) {
-				continue;
-			}
-
-			$posted = isset( $posted_data[ $setting['id'] ] ) ? trim( (string) wp_unslash( $posted_data[ $setting['id'] ] ) ) : '';
-
-			if ( '' === $posted && '' !== (string) $this->get_setting( $setting['id'], '', 'edit' ) ) {
-				unset( $settings_to_save[ $setting['id'] ] );
-			}
-		}
+		$settings_to_save = Settings::get_sanitized_settings( $this->get_settings( $section ), $data );
 
 		foreach ( $settings_to_save as $option_name => $value ) {
 			$this->update_setting( $option_name, $value );
@@ -1261,48 +1242,7 @@ class Simple extends WC_Data implements ShippingProvider {
 		 *
 		 * @package Vendidero/Shiptastic
 		 */
-		$settings = apply_filters( $this->get_hook_prefix() . 'settings', $settings, $section, $this );
-
-		return $this->mask_password_settings( (array) $settings );
-	}
-
-	/**
-	 * Do not send stored passwords (e.g. API secrets) to the browser: password fields are rendered empty with a
-	 * placeholder, an empty field keeps the stored password while saving (see update_settings()).
-	 *
-	 * @param array $settings
-	 *
-	 * @return array
-	 */
-	protected function mask_password_settings( $settings ) {
-		/**
-		 * Filter whether stored passwords are masked within the provider settings.
-		 *
-		 * @param bool             $mask
-		 * @param ShippingProvider $provider The shipping provider.
-		 *
-		 * @package Vendidero/Shiptastic
-		 */
-		if ( ! apply_filters( 'woocommerce_shiptastic_shipping_provider_mask_password_settings', true, $this ) ) {
-			return $settings;
-		}
-
-		foreach ( $settings as $key => $setting ) {
-			if ( ! is_array( $setting ) || ! isset( $setting['type'], $setting['id'] ) || 'password' !== $setting['type'] ) {
-				continue;
-			}
-
-			$value = isset( $setting['value'] ) ? $setting['value'] : $this->get_setting( $setting['id'], '' );
-
-			if ( '' === (string) $value ) {
-				continue;
-			}
-
-			$settings[ $key ]['value']       = '';
-			$settings[ $key ]['placeholder'] = _x( 'Saved - leave empty to keep the current value', 'shipments', 'shiptastic-for-woocommerce' );
-		}
-
-		return $settings;
+		return apply_filters( $this->get_hook_prefix() . 'settings', $settings, $section, $this );
 	}
 
 	protected function get_return_settings() {
