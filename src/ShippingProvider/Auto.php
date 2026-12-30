@@ -68,7 +68,8 @@ abstract class Auto extends Simple implements ShippingProviderAuto {
 		$default_path = Package::get_path( "assets/icons/{$icon_file}" );
 
 		if ( file_exists( $default_path ) ) {
-			return Package::get_url( "assets/icons/{$icon_file}" );
+			// Versioned to load changed icons after updates.
+			return add_query_arg( array( 'ver' => Package::get_version() ), Package::get_url( "assets/icons/{$icon_file}" ) );
 		}
 
 		return '';

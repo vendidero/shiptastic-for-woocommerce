@@ -174,7 +174,7 @@ class Helper {
 						if ( 'dhl' === $slug && 'DE' === Package::get_base_country() ) {
 							$slug           = 'dhl_express';
 							$provider_title = _x( 'DHL Express', 'shipments', 'shiptastic-for-woocommerce' );
-							$provider_icon  = Package::get_url( 'assets/icons/dhl.svg' );
+							$provider_icon  = add_query_arg( array( 'ver' => Package::get_version() ), Package::get_url( 'assets/icons/dhl.svg' ) );
 						}
 
 						/**

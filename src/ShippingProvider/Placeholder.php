@@ -54,7 +54,7 @@ class Placeholder extends Auto {
 	public function get_icon() {
 		$icon_file    = sanitize_file_name( "{$this->get_original_name()}.svg" );
 		$default_path = Package::get_path( "assets/icons/{$icon_file}" );
-		$default_url  = file_exists( $default_path ) ? Package::get_url( "assets/icons/{$icon_file}" ) : '';
+		$default_url  = file_exists( $default_path ) ? add_query_arg( array( 'ver' => Package::get_version() ), Package::get_url( "assets/icons/{$icon_file}" ) ) : '';
 
 		if ( ! file_exists( $default_path ) && ! empty( $this->placeholder_args['icon'] ) ) {
 			$default_url = $this->placeholder_args['icon'];
