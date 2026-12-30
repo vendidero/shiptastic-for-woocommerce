@@ -1106,7 +1106,7 @@ class Admin {
 	 * @param array $metas
 	 */
 	public static function set_order_meta_hidden( $metas ) {
-		$metas = array_merge( $metas, array( 'shipping_provider', '_shipping_provider', '_packaged_items', '_cart_item_key' ) );
+		$metas = array_merge( $metas, array( 'shipping_provider', '_shipping_provider', '_packaged_items', '_cart_item_key', \Vendidero\Shiptastic\Warehouse\Orders::ITEM_META, \Vendidero\Shiptastic\Warehouse\Orders::REDUCED_META ) );
 
 		return $metas;
 	}

@@ -1548,4 +1548,12 @@ class Warehouses extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCase {
 		$this->assertEquals( 0, Backorders::get_item_backordered_quantity( $this->get_order_item( $order->get_id(), $product ) ) );
 		$this->assertEquals( 0, wc_get_product( $product->get_id() )->get_stock_quantity() );
 	}
+
+	public function test_warehouse_item_meta_is_hidden() {
+		$hidden = \Vendidero\Shiptastic\Admin\Admin::set_order_meta_hidden( array( '_qty' ) );
+
+		$this->assertContains( '_qty', $hidden );
+		$this->assertContains( '_stc_warehouse', $hidden );
+		$this->assertContains( '_stc_warehouse_reduced', $hidden );
+	}
 }
