@@ -71,7 +71,7 @@ class DHLRetoureQrTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCas
 
 		$this->assertEquals( '999990000001', $label->get_number() );
 		// The QR code is the label file.
-		$this->assertEquals( 'png', wc_stc_get_label_file_format_by_path( $label->get_file() ) );
+		$this->assertEquals( 'png', pathinfo( $label->get_file(), PATHINFO_EXTENSION ) );
 		$this->assertEquals( $label->get_file(), $label->get_qr_code_file() );
 	}
 
@@ -89,8 +89,8 @@ class DHLRetoureQrTest extends \Vendidero\Shiptastic\Tests\Framework\UnitTestCas
 			)
 		);
 
-		$this->assertEquals( 'pdf', wc_stc_get_label_file_format_by_path( $label->get_file() ) );
-		$this->assertEquals( 'png', wc_stc_get_label_file_format_by_path( $label->get_qr_code_file() ) );
+		$this->assertEquals( 'pdf', pathinfo( $label->get_file(), PATHINFO_EXTENSION ) );
+		$this->assertEquals( 'png', pathinfo( $label->get_qr_code_file(), PATHINFO_EXTENSION ) );
 		$this->assertFileExists( $label->get_qr_code_file() );
 
 		$label->save();

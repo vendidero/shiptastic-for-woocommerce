@@ -83,6 +83,23 @@ class DHLReturn extends ReturnLabel {
 	}
 
 	/**
+	 * QR codes (mobile returns) are PNG files: the QR code file or the label file in case the QR code only has been requested.
+	 *
+	 * @param string $file_type
+	 *
+	 * @return string
+	 */
+	protected function get_new_filename( $file_type = '' ) {
+		$filename = parent::get_new_filename( $file_type );
+
+		if ( 'qr' === $file_type || ( '' === $file_type && 'qr' === $this->get_retoure_label_type() ) ) {
+			$filename = preg_replace( '/\.pdf$/', '.png', $filename );
+		}
+
+		return $filename;
+	}
+
+	/**
 	 * @return bool Whether a QR code (mobile return) has been requested.
 	 */
 	public function has_qr_code() {
