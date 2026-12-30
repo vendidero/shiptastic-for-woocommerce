@@ -316,7 +316,79 @@ class Package {
 	public static function init_hooks() {
 		add_filter( 'woocommerce_shiptastic_shipment_label_types', array( __CLASS__, 'register_label_types' ), 10 );
 		add_filter( 'woocommerce_package_rates', array( '\\Vendidero\\Shiptastic\\DHL\\ParcelServices', 'filter_rates_by_warenpost_international_premium_destinations' ), 310, 2 );
-		add_filter( 'woocommerce_email_attachments', array( __CLASS__, 'attach_return_qr_code' ), 10, 4 );
+		// Run after the return label has been created while sending the return email, see Labels\Automation.
+		add_filter( 'woocommerce_email_attachments', array( __CLASS__, 'attach_return_qr_code' ), 20, 4 );
+		add_action( 'woocommerce_shiptastic_email_shipment_details', array( __CLASS__, 'email_mobile_return' ), 6, 4 );
+		add_action( 'woocommerce_shiptastic_return_shipment_after_instructions', array( __CLASS__, 'mobile_return' ), 10 );
+	}
+
+	/**
+	 * @param \Vendidero\Shiptastic\Shipment|false      $shipment
+	 * @param \Vendidero\Shiptastic\Labels\Label|null $label The shipment's label, loaded in case it is missing.
+	 *
+	 * @return \Vendidero\Shiptastic\DHL\Label\DHLReturn|false The DHL return label of a (not yet delivered) return shipment with a QR code (mobile return).
+	 */
+	public static function get_mobile_return_label( $shipment, $label = null ) {
+		if ( ! $shipment || ! is_a( $shipment, '\Vendidero\Shiptastic\Shipment' ) || 'return' !== $shipment->get_type() || $shipment->has_status( array( 'delivered', 'deleted', 'rejected' ) ) ) {
+			return false;
+		}
+
+		$label = $label ? $label : $shipment->get_label();
+
+		if ( $label && is_a( $label, '\Vendidero\Shiptastic\DHL\Label\DHLReturn' ) && $label->get_shipment_id() === $shipment->get_id() && $label->has_qr_code() && $label->get_return_id() ) {
+			return $label;
+		}
+
+		return false;
+	}
+
+	/**
+	 * Show the return ID (RET number, required as text next to the QR code), the link to the Post & DHL app and the
+	 * validity of the QR code within return emails to the customer.
+	 *
+	 * @param \Vendidero\Shiptastic\Shipment $shipment
+	 * @param bool                              $sent_to_admin
+	 * @param bool                              $plain_text
+	 * @param \WC_Email|string                 $email
+	 * @param \Vendidero\Shiptastic\Labels\Label|null $label
+	 */
+	public static function email_mobile_return( $shipment, $sent_to_admin = false, $plain_text = false, $email = '', $label = null ) {
+		if ( $sent_to_admin || ! $email || ! is_a( $email, 'WC_Email' ) || ! in_array( $email->id, array( 'customer_return_shipment', 'customer_inbound_shipment', 'customer_return_shipment_reminder' ), true ) ) {
+			return;
+		}
+
+		if ( $label = self::get_mobile_return_label( $shipment, $label ) ) {
+			wc_get_template(
+				$plain_text ? 'emails/plain/dhl/mobile-return.php' : 'emails/dhl/mobile-return.php',
+				array(
+					'shipment' => $shipment,
+					'label'    => $label,
+					'email'    => $email,
+				),
+				self::get_template_path(),
+				self::get_path() . '/templates/'
+			);
+		}
+	}
+
+	/**
+	 * Show the return ID, the link to the Post & DHL app and the validity of the QR code within the customer account.
+	 *
+	 * @param \Vendidero\Shiptastic\Shipment          $shipment
+	 * @param \Vendidero\Shiptastic\Labels\Label|null $label
+	 */
+	public static function mobile_return( $shipment, $label = null ) {
+		if ( $label = self::get_mobile_return_label( $shipment, $label ) ) {
+			wc_get_template(
+				'shipment/dhl/mobile-return.php',
+				array(
+					'shipment' => $shipment,
+					'label'    => $label,
+				),
+				self::get_template_path(),
+				self::get_path() . '/templates/'
+			);
+		}
 	}
 
 	/**
@@ -353,12 +425,6 @@ class Package {
 		}
 
 		return $attachments;
-	}
-
-	public static function register_clearable_transient_prefixes( $prefixes ) {
-		$prefixes[] = 'woocommerce_stc_dhl_preferred_days_';
-
-		return $prefixes;
 	}
 
 	public static function register_label_types( $types ) {

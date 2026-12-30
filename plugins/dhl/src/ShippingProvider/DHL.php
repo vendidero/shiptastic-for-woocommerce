@@ -449,13 +449,29 @@ class DHL extends Auto {
 
 			array(
 				'title'   => _x( 'Return label', 'dhl', 'shiptastic-integration-for-dhl' ),
-				'desc'    => '<div class="wc-shiptastic-additional-desc">' . _x( 'Mobile returns: instead of printing the label, your customer shows the QR code at a DHL Packstation or post office where the label is printed. QR codes are valid for 30 days.', 'dhl', 'shiptastic-integration-for-dhl' ) . '</div>',
+				'desc'    => '<div class="wc-shiptastic-additional-desc">' . _x( 'Mobile returns: instead of printing the label, your customer shows the QR code at a DHL Packstation or post office where the label is printed. Available for return shipments sent from Germany only, a label (PDF) is created otherwise.', 'dhl', 'shiptastic-integration-for-dhl' ) . '</div>',
 				'id'      => 'retoure_label_type',
 				'value'   => $this->get_retoure_label_type(),
 				'default' => 'label',
 				'options' => self::get_retoure_label_types(),
 				'type'    => 'select',
 				'class'   => 'wc-enhanced-select',
+			),
+
+			array(
+				'title'             => _x( 'QR code validity', 'dhl', 'shiptastic-integration-for-dhl' ),
+				'desc'              => _x( 'days', 'dhl', 'shiptastic-integration-for-dhl' ),
+				'desc_tip'          => _x( 'The number of days (7 to 180) the QR code of mobile returns may be used.', 'dhl', 'shiptastic-integration-for-dhl' ),
+				'id'                => 'retoure_qr_validity_period',
+				'value'             => $this->get_retoure_qr_validity_period(),
+				'default'           => 30,
+				'type'              => 'number',
+				'row_class'         => 'with-suffix',
+				'css'               => 'max-width: 60px',
+				'custom_attributes' => array(
+					'min' => 7,
+					'max' => 180,
+				),
 			),
 
 			array(
@@ -684,6 +700,42 @@ class DHL extends Auto {
 		$this->update_meta_data( 'retoure_label_type', array_key_exists( $type, self::get_retoure_label_types() ) ? $type : 'label' );
 	}
 
+	/**
+	 * @param int|string $days
+	 *
+	 * @return int The validity period (days) of QR codes (mobile returns) as accepted by the DHL Retoure API: 7 to 180 days, 30 by default.
+	 */
+	public static function sanitize_retoure_qr_validity_period( $days ) {
+		$days = absint( $days );
+
+		if ( ! $days ) {
+			return 30;
+		}
+
+		return max( 7, min( 180, $days ) );
+	}
+
+	/**
+	 * Reads the meta directly: get_setting() calls get_{$key}() in case it exists (recursion).
+	 *
+	 * @param string $context
+	 *
+	 * @return int
+	 */
+	public function get_retoure_qr_validity_period( $context = 'view' ) {
+		$days = $this->get_meta( 'retoure_qr_validity_period', true, $context );
+
+		if ( 'view' === $context ) {
+			$days = self::sanitize_retoure_qr_validity_period( $days );
+		}
+
+		return $days;
+	}
+
+	public function set_retoure_qr_validity_period( $days ) {
+		$this->update_meta_data( 'retoure_qr_validity_period', self::sanitize_retoure_qr_validity_period( $days ) );
+	}
+
 	public function get_retoure_receiver_ids( $context = 'view' ) {
 		$ids = (array) $this->get_meta( 'retoure_receiver_ids', true, $context );
 
@@ -824,10 +876,13 @@ class DHL extends Auto {
 			array(
 				'receiver_slug'      => '',
 				'retoure_label_type' => $this->get_retoure_label_type(),
+				'qr_validity_period' => $this->get_retoure_qr_validity_period(),
 			)
 		);
 
 		$error = new \WP_Error();
+
+		$args['qr_validity_period'] = self::sanitize_retoure_qr_validity_period( $args['qr_validity_period'] );
 
 		$args['receiver_slug'] = sanitize_key( $args['receiver_slug'] );
 
@@ -905,6 +960,7 @@ class DHL extends Auto {
 				'services'           => array(),
 				'receiver_slug'      => wc_stc_dhl_get_default_return_receiver_slug( $shipment->get_sender_country() ),
 				'retoure_label_type' => $this->get_retoure_label_type(),
+				'qr_validity_period' => $this->get_retoure_qr_validity_period(),
 			)
 		);
 

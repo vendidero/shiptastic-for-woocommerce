@@ -21,6 +21,8 @@ class DHLReturn extends ReturnLabel {
 		'receiver_slug'      => '',
 		'sender_address'     => array(),
 		'retoure_label_type' => 'label',
+		'qr_validity_period' => 0,
+		'qr_link'            => '',
 	);
 
 	protected function get_hook_prefix() {
@@ -78,6 +80,69 @@ class DHLReturn extends ReturnLabel {
 
 	public function set_retoure_label_type( $type ) {
 		$this->set_prop( 'retoure_label_type', in_array( $type, array( 'label', 'qr', 'both' ), true ) ? $type : 'label' );
+	}
+
+	/**
+	 * @return bool Whether a QR code (mobile return) has been requested.
+	 */
+	public function has_qr_code() {
+		return in_array( $this->get_retoure_label_type(), array( 'qr', 'both' ), true );
+	}
+
+	/**
+	 * @param string $context
+	 *
+	 * @return int The number of days the QR code (mobile return) may be used, 0 if unknown.
+	 */
+	public function get_qr_validity_period( $context = 'view' ) {
+		return $this->get_prop( 'qr_validity_period', $context );
+	}
+
+	public function set_qr_validity_period( $days ) {
+		$this->set_prop( 'qr_validity_period', absint( $days ) );
+	}
+
+	/**
+	 * @param string $context
+	 *
+	 * @return string Link to load the QR code (mobile return) into the Post & DHL app (national returns only).
+	 */
+	public function get_qr_link( $context = 'view' ) {
+		return $this->get_prop( 'qr_link', $context );
+	}
+
+	public function set_qr_link( $link ) {
+		$this->set_prop( 'qr_link', esc_url_raw( (string) $link ) );
+	}
+
+	/**
+	 * The return ID (RET number) needs to be shown, as text, next to the QR code. It is used for manual input in case
+	 * the QR code cannot be scanned.
+	 *
+	 * @return string The return ID, e.g. RET129900013151, empty if no QR code exists.
+	 */
+	public function get_return_id() {
+		if ( ! $this->has_qr_code() || ! $this->get_number() ) {
+			return '';
+		}
+
+		return 'RET' . $this->get_number();
+	}
+
+	/**
+	 * @return \WC_DateTime|null The date until the QR code (mobile return) may be used.
+	 */
+	public function get_qr_valid_until() {
+		$days = $this->get_qr_validity_period();
+
+		if ( ! $this->has_qr_code() || ! $days || ! $this->get_date_created() ) {
+			return null;
+		}
+
+		$date = clone $this->get_date_created();
+		$date->modify( "+{$days} days" );
+
+		return $date;
 	}
 
 	/**
