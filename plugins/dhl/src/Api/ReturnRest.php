@@ -176,7 +176,33 @@ class ReturnRest extends PaketRest {
 		);
 		$label_type  = is_callable( array( $label, 'get_retoure_label_type' ) ) ? $label->get_retoure_label_type() : 'label';
 
+		// Mobile returns (QR codes) are available for return shipments sent from Germany only.
+		if ( 'DE' !== $label->get_sender_country() ) {
+			$label_type = 'label';
+		}
+
 		return isset( $label_types[ $label_type ] ) ? $label_types[ $label_type ] : 'SHIPMENT_LABEL';
+	}
+
+	/**
+	 * @param \Vendidero\Shiptastic\DHL\Label\ReturnLabel $label
+	 *
+	 * @return array The query args of the order request: labelType and, for QR codes, qrValidityPeriod (days).
+	 */
+	public static function get_query_args( $label ) {
+		$label_type = self::get_api_label_type( $label );
+		$args       = array( 'labelType' => $label_type );
+
+		if ( 'SHIPMENT_LABEL' === $label_type ) {
+			// The label has been requested only, e.g. return shipments sent from abroad.
+			if ( is_callable( array( $label, 'set_retoure_label_type' ) ) ) {
+				$label->set_retoure_label_type( 'label' );
+			}
+		} elseif ( is_callable( array( $label, 'get_qr_validity_period' ) ) && $label->get_qr_validity_period() ) {
+			$args['qrValidityPeriod'] = $label->get_qr_validity_period();
+		}
+
+		return $args;
 	}
 
 	/**
@@ -193,6 +219,10 @@ class ReturnRest extends PaketRest {
 			$label->set_number( $response_body['shipmentNo'] ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 		}
 
+		if ( isset( $response_body['qrLink'] ) && is_callable( array( $label, 'set_qr_link' ) ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$label->set_qr_link( $response_body['qrLink'] ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		}
+
 		$path = false;
 
 		if ( isset( $response_body['label']['b64'] ) ) {
@@ -202,10 +232,12 @@ class ReturnRest extends PaketRest {
 		if ( isset( $response_body['qrLabel']['b64'] ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 			$qr_code = base64_decode( $response_body['qrLabel']['b64'] ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase,WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
 
-			if ( ! $path ) {
-				$path = $label->upload_label_file( $qr_code );
-			} else {
-				$label->upload_label_file( $qr_code, 'qr' );
+			if ( ! empty( $qr_code ) ) {
+				if ( ! $path ) {
+					$path = $label->upload_label_file( $qr_code );
+				} else {
+					$label->upload_label_file( $qr_code, 'qr' );
+				}
 			}
 		}
 
@@ -215,7 +247,7 @@ class ReturnRest extends PaketRest {
 	public function create_return_label( $label ) {
 		try {
 			$request_args = $this->get_request_args( $label );
-			$endpoint     = add_query_arg( array( 'labelType' => self::get_api_label_type( $label ) ), 'orders' );
+			$endpoint     = add_query_arg( self::get_query_args( $label ), 'orders' );
 			$response     = $this->post( $endpoint, $request_args );
 
 			if ( $response->is_error() ) {
